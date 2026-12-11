@@ -44,3 +44,14 @@ export const readInitials = (name: string) =>
     .split(" ")
     .map((word) => word[0])
     .join("");
+
+const EXAMPLE_VISIT_DAYS_AHEAD = 14;
+const EXAMPLE_VISIT_HOUR = 10;
+const EXAMPLE_VISIT_MINUTE = 30;
+
+export const findExampleVisitStart = (today: Date) => {
+  const start = new Date(today);
+  start.setDate(start.getDate() + EXAMPLE_VISIT_DAYS_AHEAD);
+  start.setHours(EXAMPLE_VISIT_HOUR, EXAMPLE_VISIT_MINUTE, 0, 0);
+  return start;
+};

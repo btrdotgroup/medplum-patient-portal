@@ -1,21 +1,25 @@
+import { styled } from "baseui";
 import type { FC } from "react";
 
+import { color } from "./landing-theme";
+
+const MarkDrawing = styled("svg", { flex: "none" });
+
 const BrandMark: FC = () => (
-  <svg
-    className="mark"
-    width="28"
-    height="28"
-    viewBox="0 0 28 28"
-    aria-hidden="true"
-  >
-    <rect width="28" height="28" rx="6" fill="#000" />
+  <MarkDrawing width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+    <rect width="28" height="28" rx="6" fill={color.ink} />
     <path
       d="M14 7v14M7 14h14"
-      stroke="#fff"
+      stroke={color.white}
       strokeWidth="3"
       strokeLinecap="round"
     />
-  </svg>
+  </MarkDrawing>
 );
 
-export default BrandMark;
+export const BrandName: FC = () => (
+  <>
+    <BrandMark />
+    <span>Patient portal</span>
+  </>
+);

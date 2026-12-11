@@ -2,41 +2,57 @@ import type { FC } from "react";
 
 import type { DemoPatient } from "../../types";
 import DemoPatientPicker from "./demo-patient-picker";
+import {
+  PageWidth,
+  Section,
+  SectionHead,
+  SectionHeading,
+  SectionSubheading,
+} from "./landing-styles";
 import PageTour from "./page-tour";
+import Reveal from "./reveal";
 
 export const PageTourSection: FC = () => (
-  <section id="inside" className="sec" aria-labelledby="inside-h">
-    <div className="wrap">
-      <div className="sec-head" data-reveal>
-        <h2 id="inside-h">What you find inside</h2>
-        <p className="sec-sub">
-          Eight pages, one record. Pick one, or watch the tour.
-        </p>
-      </div>
-      <div data-reveal>
+  <Section id="inside" aria-labelledby="inside-heading">
+    <PageWidth>
+      <Reveal>
+        <SectionHead>
+          <SectionHeading id="inside-heading">
+            What you find inside
+          </SectionHeading>
+          <SectionSubheading>
+            Eight pages, one record. Pick one, or watch the tour.
+          </SectionSubheading>
+        </SectionHead>
+      </Reveal>
+      <Reveal>
         <PageTour />
-      </div>
-    </div>
-  </section>
+      </Reveal>
+    </PageWidth>
+  </Section>
 );
 
 export const DemoPatientSection: FC<{ demoPatients: DemoPatient[] }> = ({
   demoPatients,
 }) => (
-  <section
+  <Section
     id="demo"
-    className="sec sec-gray"
-    aria-labelledby="demo-h"
+    $isGray
+    aria-labelledby="demo-heading"
     data-testid="demo-patients"
   >
-    <div className="wrap">
-      <div className="sec-head" data-reveal>
-        <h2 id="demo-h">Try a demo patient</h2>
-        <p className="sec-sub">Pick a journey. Every record is synthetic.</p>
-      </div>
-      <div data-reveal>
+    <PageWidth>
+      <Reveal>
+        <SectionHead>
+          <SectionHeading id="demo-heading">Try a demo patient</SectionHeading>
+          <SectionSubheading>
+            Pick a journey. Every record is synthetic.
+          </SectionSubheading>
+        </SectionHead>
+      </Reveal>
+      <Reveal>
         <DemoPatientPicker demoPatients={demoPatients} />
-      </div>
-    </div>
-  </section>
+      </Reveal>
+    </PageWidth>
+  </Section>
 );

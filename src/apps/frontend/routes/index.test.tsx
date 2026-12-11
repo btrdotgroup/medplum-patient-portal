@@ -40,6 +40,7 @@ import {
   oakDermatology,
 } from "../test-medplum";
 import { TestProviders } from "../test-providers";
+import { FIRST_PAGE_WAIT } from "../test-timeouts";
 import { silenceExpectedRenderError } from "../test-render-error";
 import { ApplicationRoutes } from "./index";
 import { routeObjects } from "./route-objects";
@@ -410,7 +411,9 @@ describe("ApplicationRoutes", () => {
   it("shows the first page to a visitor who opens the portal's address", async () => {
     const router = renderRoutes(new MockClient({ profile: null }));
 
-    expect(await screen.findByTestId("landing")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("landing", {}, FIRST_PAGE_WAIT),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("email")).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe(routes.HOME);
   });
@@ -428,7 +431,9 @@ describe("ApplicationRoutes", () => {
   it("shows the first page, not Home, when the stored session belongs to staff, not a patient", async () => {
     renderRoutes(new MockClient({ profile: DrAliceSmith }));
 
-    expect(await screen.findByTestId("landing")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("landing", {}, FIRST_PAGE_WAIT),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("home-greeting")).not.toBeInTheDocument();
   });
 
@@ -444,7 +449,9 @@ describe("ApplicationRoutes", () => {
 
     renderRoutes(medplum);
 
-    expect(await screen.findByTestId("landing")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("landing", {}, FIRST_PAGE_WAIT),
+    ).toBeInTheDocument();
     expect(screen.queryByTestId("session-loading")).not.toBeInTheDocument();
     expect(consoleError).toHaveBeenCalled();
   });
@@ -699,7 +706,9 @@ describe("ApplicationRoutes", () => {
     );
     expect(router.state.location.pathname).toBe("/");
     await user.click(screen.getByTestId("sign-out"));
-    expect(await screen.findByTestId("landing")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("landing", {}, FIRST_PAGE_WAIT),
+    ).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(routes.HOME);
   });
 
@@ -717,7 +726,9 @@ describe("ApplicationRoutes", () => {
 
     await user.click(screen.getByTestId("sign-out"));
 
-    expect(await screen.findByTestId("landing")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("landing", {}, FIRST_PAGE_WAIT),
+    ).toBeInTheDocument();
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
   });
 

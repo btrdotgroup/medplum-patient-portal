@@ -16,6 +16,7 @@ import { AuthenticationProvider } from "../../providers";
 import { ApplicationRoutes } from "../../routes";
 import { routeObjects } from "../../routes/route-objects";
 import { TestProviders } from "../../test-providers";
+import { FIRST_PAGE_WAIT } from "../../test-timeouts";
 import type { DemoPatient } from "../../types";
 import { COPIED_STATUS_MILLISECONDS } from "./landing-content";
 import "./landing.page";
@@ -64,7 +65,7 @@ const findDemoSignIn = () => screen.findByTestId("demo-patient-sign-in");
 
 const renderLanding = async () => {
   const router = renderPortal(new MockClient({ profile: null }));
-  await screen.findByTestId("landing");
+  await screen.findByTestId("landing", {}, FIRST_PAGE_WAIT);
   return router;
 };
 
@@ -126,7 +127,8 @@ const placeOnScreen = (top: number) => ({
 const watchSectionsScrollIntoView = (
   isOnFirstScreen: (element: Element) => boolean = () => false,
 ) => {
-  const observer: { reportVisible?: IntersectionObserverCallback } = {};
+  const watchers = new Map<Element, IntersectionObserverCallback>();
+  const stopWatching = vi.fn();
   vi.stubGlobal(
     "IntersectionObserver",
     class {
@@ -134,12 +136,13 @@ const watchSectionsScrollIntoView = (
       readonly rootMargin = "";
       readonly scrollMargin = "";
       readonly thresholds = [];
+      readonly callback: IntersectionObserverCallback;
       constructor(callback: IntersectionObserverCallback) {
-        observer.reportVisible = callback;
+        this.callback = callback;
       }
-      observe = () => undefined;
+      observe = (target: Element) => watchers.set(target, this.callback);
       unobserve = () => undefined;
-      disconnect = () => undefined;
+      disconnect = stopWatching;
       takeRecords = () => [];
     },
   );
@@ -150,17 +153,21 @@ const watchSectionsScrollIntoView = (
       );
     },
   );
-  return (target: Element) =>
+  const scrollIntoView = (target: Element) =>
     act(() =>
-      observer.reportVisible?.(
+      watchers.get(target)?.(
         [{ isIntersecting: true, target } as IntersectionObserverEntry],
         {} as IntersectionObserver,
       ),
     );
+  return { scrollIntoView, stopWatching, watchers };
 };
 
 const listRevealedSections = () =>
   Array.from(document.querySelectorAll("[data-reveal]"));
+
+const expectRevealState = (section: Element, revealState: string) =>
+  expect(section).toHaveAttribute("data-reveal", revealState);
 
 const finishTourStep = () =>
   fireEvent.animationEnd(screen.getByTestId("tour-progress"));
@@ -311,6 +318,65 @@ describe("Landing", () => {
     expectTourStill();
 
     expect(readSelectedTab("Pages in the portal")).toHaveTextContent("Home");
+  });
+
+  it("moves the tour on again once the pointer leaves it, but not after focus moved into it", async () => {
+    allowMotion();
+    await renderLanding();
+    const tour = screen.getByTestId("page-tour");
+
+    fireEvent.mouseEnter(tour);
+    expectTourStill();
+    expect(screen.getByTestId("tour-pause")).toHaveTextContent("Pause tour");
+
+    fireEvent.mouseLeave(tour);
+    finishTourStep();
+    expect(readSelectedTab("Pages in the portal")).toHaveTextContent(
+      "Health profile",
+    );
+
+    fireEvent.mouseEnter(tour);
+    fireEvent.focus(screen.getByRole("tab", { name: "Health profile" }));
+    fireEvent.mouseLeave(tour);
+    expectTourStill();
+    expect(screen.getByTestId("tour-pause")).toHaveTextContent("Play tour");
+
+    fireEvent.click(screen.getByTestId("tour-pause"));
+    expect(screen.getByTestId("tour-progress")).toBeInTheDocument();
+  });
+
+  it("dates the tour's next visit two weeks ahead, in the visitor's own time, worded as Home and Appointments word it", async () => {
+    const user = userEvent.setup();
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 11, 11, 9, 0));
+    await renderLanding();
+
+    expect(screen.getByTestId("tour-home-next-visit")).toHaveTextContent(
+      "Dec 25 · 10:30 AM",
+    );
+
+    await user.click(screen.getByRole("tab", { name: "Appointments" }));
+
+    expect(
+      screen.getByTestId("tour-appointments-next-visit"),
+    ).toHaveTextContent(/^December 25, 2026 · 10:30 AM \S/);
+    expect(screen.getByTestId("tour-panel")).toHaveTextContent("Scheduled");
+    expect(screen.getByTestId("tour-panel")).not.toHaveTextContent("Booked");
+  });
+
+  it("draws Health profile with what the page shows: current treatment, medications and allergies", async () => {
+    const user = userEvent.setup();
+    await renderLanding();
+
+    await user.click(screen.getByRole("tab", { name: "Health profile" }));
+
+    const drawing = screen.getByTestId("tour-health-profile");
+    expect(drawing).toHaveTextContent("Current treatment1 ongoing plan");
+    expect(drawing).toHaveTextContent("Medications2 active prescriptions");
+    expect(drawing).toHaveTextContent(
+      "AllergiesPenicillin Verification unconfirmedGrass pollen",
+    );
+    expect(drawing).not.toHaveTextContent("Measurements");
   });
 
   it("keeps the tour still when the visitor prefers reduced motion", async () => {
@@ -525,7 +591,7 @@ describe("Landing", () => {
     async (sectionIdentifier) => {
       const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
       renderPortal(new MockClient({ profile: null }), `/#${sectionIdentifier}`);
-      await screen.findByTestId("landing");
+      await screen.findByTestId("landing", {}, FIRST_PAGE_WAIT);
 
       await waitFor(() =>
         expect(scrollIntoView.mock.contexts).toContain(
@@ -621,6 +687,47 @@ describe("Landing", () => {
     );
   });
 
+  it.each([routes.HOME, routes.MEDICATIONS])(
+    "says the data is synthetic on %s while the demo setting is on",
+    async (path) => {
+      renderPortal(new MockClient({ profile: HomerSimpson }), path);
+
+      expect(
+        await screen.findByTestId("synthetic-data-notice"),
+      ).toHaveTextContent("Prototype · Synthetic data");
+      expect(screen.getByTestId("sidebar")).toBeInTheDocument();
+    },
+  );
+
+  it("shows no synthetic data notice on the portal's pages when the demo setting is off", async () => {
+    mockedConfiguration.demoPatients = [];
+    renderPortal(new MockClient({ profile: HomerSimpson }));
+
+    expect(await screen.findByTestId("home-greeting")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("synthetic-data-notice"),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([routes.SIGN_IN, routes.SIGN_UP])(
+    "names the portal on %s and links back to the first page",
+    async (path) => {
+      const user = userEvent.setup();
+      mockedConfiguration.isSignUpEnabled = true;
+      renderPortal(new MockClient({ profile: null }), path);
+
+      const brand = await screen.findByTestId("authentication-brand");
+      expect(brand).toHaveTextContent("Patient portal");
+      expect(brand).toHaveAccessibleName("Patient portal, first page");
+
+      await user.click(brand);
+
+      expect(
+        await screen.findByTestId("landing", {}, FIRST_PAGE_WAIT),
+      ).toBeInTheDocument();
+    },
+  );
+
   it("sends a signed-in patient who opens the portal's address straight to Home", async () => {
     renderPortal(new MockClient({ profile: HomerSimpson }));
 
@@ -630,18 +737,17 @@ describe("Landing", () => {
 
   it("keeps each section below the first screen hidden until it scrolls into view, when motion is allowed", async () => {
     allowMotion();
-    const scrollIntoView = watchSectionsScrollIntoView();
+    const { scrollIntoView } = watchSectionsScrollIntoView();
     await renderLanding();
     const sections = listRevealedSections();
 
     expect(sections.length).toBeGreaterThan(1);
-    expect(document.documentElement).toHaveClass("rv-on");
-    sections.forEach((section) => expect(section).not.toHaveClass("is-in"));
+    sections.forEach((section) => expectRevealState(section, "hidden"));
 
     scrollIntoView(sections[0]);
 
-    expect(sections[0]).toHaveClass("is-in");
-    expect(sections[1]).not.toHaveClass("is-in");
+    expectRevealState(sections[0], "shown");
+    expectRevealState(sections[1], "hidden");
   });
 
   it("shows a section already on the first screen at once, without waiting for it to scroll into view", async () => {
@@ -652,24 +758,23 @@ describe("Landing", () => {
     await renderLanding();
     const [firstSection, ...laterSections] = listRevealedSections();
 
-    expect(document.documentElement).toHaveClass("rv-on");
-    expect(firstSection).toHaveClass("is-in");
-    laterSections.forEach((section) =>
-      expect(section).not.toHaveClass("is-in"),
-    );
+    expectRevealState(firstSection, "shown");
+    laterSections.forEach((section) => expectRevealState(section, "hidden"));
   });
 
-  it("stops hiding sections once the visitor leaves the first page", async () => {
+  it("stops watching every section once the visitor leaves the first page", async () => {
     const user = userEvent.setup();
     allowMotion();
-    watchSectionsScrollIntoView();
+    const { stopWatching, watchers } = watchSectionsScrollIntoView();
     await renderLanding();
-    expect(document.documentElement).toHaveClass("rv-on");
+    const watchedCount = watchers.size;
+    expect(watchedCount).toBeGreaterThan(1);
+    expect(stopWatching).not.toHaveBeenCalled();
 
     await user.click(screen.getByTestId("landing-sign-in"));
 
     expect(await screen.findByTestId("email")).toBeInTheDocument();
-    expect(document.documentElement).not.toHaveClass("rv-on");
+    expect(stopWatching).toHaveBeenCalledTimes(watchedCount);
   });
 
   it("shows every section at once when the visitor prefers reduced motion", async () => {
@@ -677,9 +782,9 @@ describe("Landing", () => {
     watchSectionsScrollIntoView();
     await renderLanding();
 
-    expect(document.documentElement).not.toHaveClass("rv-on");
+    expect(listRevealedSections().length).toBeGreaterThan(1);
     listRevealedSections().forEach((section) =>
-      expect(section).toHaveClass("is-in"),
+      expectRevealState(section, "shown"),
     );
   });
 

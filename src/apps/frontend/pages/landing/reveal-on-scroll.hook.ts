@@ -1,50 +1,39 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 
-const REVEAL_SELECTOR = "[data-reveal]";
+export type RevealState = "waiting" | "hidden" | "shown";
+
 const REVEAL_THRESHOLD = 0.12;
-const REVEALED_CLASS = "is-in";
-const REVEALING_CLASS = "rv-on";
+const IN_VIEW_SHARE = 0.92;
 
-const revealOnceVisible = (elements: HTMLElement[]) => {
-  const observer = new IntersectionObserver(
-    (entries) =>
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          entry.target.classList.add(REVEALED_CLASS);
-          observer.unobserve(entry.target);
-        }
-      }),
-    { threshold: REVEAL_THRESHOLD, rootMargin: "0px 0px -6% 0px" },
-  );
-  elements
-    .filter((element) => !element.classList.contains(REVEALED_CLASS))
-    .forEach((element) => observer.observe(element));
-  return observer;
-};
+const isRevealedAtOnce = (element: HTMLElement) =>
+  window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+  element.getBoundingClientRect().top < window.innerHeight * IN_VIEW_SHARE;
 
-const useRevealOnScroll = () => {
+const useRevealOnScroll = <Revealed extends HTMLElement>() => {
+  const reference = useRef<Revealed>(null);
+  const [revealState, setRevealState] = useState<RevealState>("waiting");
+
   useEffect(() => {
-    const elements = Array.from(
-      document.querySelectorAll<HTMLElement>(REVEAL_SELECTOR),
-    );
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      elements.forEach((element) => element.classList.add(REVEALED_CLASS));
+    const element = reference.current;
+    if (element === null || isRevealedAtOnce(element)) {
+      setRevealState("shown");
       return;
     }
-    const viewportHeight = window.innerHeight;
-    elements
-      .filter(
-        (element) =>
-          element.getBoundingClientRect().top < viewportHeight * 0.92,
-      )
-      .forEach((element) => element.classList.add(REVEALED_CLASS));
-    document.documentElement.classList.add(REVEALING_CLASS);
-    const observer = revealOnceVisible(elements);
-    return () => {
-      observer.disconnect();
-      document.documentElement.classList.remove(REVEALING_CLASS);
-    };
+    setRevealState("hidden");
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setRevealState("shown");
+          observer.disconnect();
+        }
+      },
+      { threshold: REVEAL_THRESHOLD, rootMargin: "0px 0px -6% 0px" },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
   }, []);
+
+  return { reference, revealState };
 };
 
 export default useRevealOnScroll;
