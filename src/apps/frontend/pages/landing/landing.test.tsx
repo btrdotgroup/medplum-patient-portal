@@ -16,9 +16,11 @@ import { AuthenticationProvider } from "../../providers";
 import { ApplicationRoutes } from "../../routes";
 import { routeObjects } from "../../routes/route-objects";
 import { TestProviders } from "../../test-providers";
+import { KEY_CODE } from "../../test-key-code";
 import { FIRST_PAGE_WAIT } from "../../test-timeouts";
 import type { DemoPatient } from "../../types";
 import { COPIED_STATUS_MILLISECONDS } from "./landing-content";
+import { TOUR_STEP_MILLISECONDS } from "./landing-theme";
 import "./landing.page";
 
 const DEMO_PATIENTS: DemoPatient[] = [
@@ -100,77 +102,29 @@ const controlMotion = (isAllowed: boolean) => {
   };
 };
 
-const preferReducedMotion = () => {
-  const matchMedia = window.matchMedia;
-  vi.spyOn(window, "matchMedia").mockImplementation((query: string) =>
-    Object.assign(matchMedia(query), {
-      matches: query === "(prefers-reduced-motion: reduce)",
-    }),
-  );
-};
-
-const FIRST_SCREEN_TOP = 200;
-const BELOW_FIRST_SCREEN_TOP = 5000;
-
-const placeOnScreen = (top: number) => ({
-  top,
-  bottom: top + 100,
-  left: 0,
-  right: 0,
-  width: 0,
-  height: 100,
-  x: 0,
-  y: top,
-  toJSON: () => ({}),
-});
-
-const watchSectionsScrollIntoView = (
-  isOnFirstScreen: (element: Element) => boolean = () => false,
-) => {
-  const watchers = new Map<Element, IntersectionObserverCallback>();
-  const stopWatching = vi.fn();
-  vi.stubGlobal(
-    "IntersectionObserver",
-    class {
-      readonly root = null;
-      readonly rootMargin = "";
-      readonly scrollMargin = "";
-      readonly thresholds = [];
-      readonly callback: IntersectionObserverCallback;
-      constructor(callback: IntersectionObserverCallback) {
-        this.callback = callback;
-      }
-      observe = (target: Element) => watchers.set(target, this.callback);
-      unobserve = () => undefined;
-      disconnect = stopWatching;
-      takeRecords = () => [];
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-    function (this: HTMLElement) {
-      return placeOnScreen(
-        isOnFirstScreen(this) ? FIRST_SCREEN_TOP : BELOW_FIRST_SCREEN_TOP,
-      );
-    },
-  );
-  const scrollIntoView = (target: Element) =>
-    act(() =>
-      watchers.get(target)?.(
-        [{ isIntersecting: true, target } as IntersectionObserverEntry],
-        {} as IntersectionObserver,
-      ),
-    );
-  return { scrollIntoView, stopWatching, watchers };
-};
-
-const listRevealedSections = () =>
-  Array.from(document.querySelectorAll("[data-reveal]"));
-
-const expectRevealState = (section: Element, revealState: string) =>
-  expect(section).toHaveAttribute("data-reveal", revealState);
+const fakeTourTimers = () =>
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 
 const finishTourStep = () =>
-  fireEvent.animationEnd(screen.getByTestId("tour-progress"));
+  act(() => vi.advanceTimersByTime(TOUR_STEP_MILLISECONDS));
+
+const pressKey = (key: keyof typeof ARROW_KEYS) =>
+  fireEvent.keyDown(document.activeElement ?? document.body, {
+    key,
+    keyCode: ARROW_KEYS[key],
+  });
+
+const ARROW_KEYS = {
+  ArrowUp: KEY_CODE.ARROW_UP,
+  ArrowDown: KEY_CODE.ARROW_DOWN,
+} as const;
+
+const smallScreenMatchMedia = window.matchMedia;
+
+const matchLaptopWidth = (query: string) =>
+  Object.assign(smallScreenMatchMedia(query), {
+    matches: query.startsWith("(min-width:"),
+  });
 
 const expectTourStill = () =>
   expect(screen.queryByTestId("tour-progress")).not.toBeInTheDocument();
@@ -187,11 +141,13 @@ const readSelectedTab = (tabListName: string) =>
     .find((tab) => tab.getAttribute("aria-selected") === "true");
 
 beforeEach(() => {
+  window.matchMedia = matchLaptopWidth;
   mockedConfiguration.isSignUpEnabled = false;
   mockedConfiguration.demoPatients = DEMO_PATIENTS;
 });
 
 afterEach(() => {
+  window.matchMedia = smallScreenMatchMedia;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -282,11 +238,10 @@ describe("Landing", () => {
   });
 
   it("moves the tour by keyboard", async () => {
-    const user = userEvent.setup();
     await renderLanding();
 
     act(() => screen.getByRole("tab", { name: "Home" }).focus());
-    await user.keyboard("{ArrowRight}");
+    pressKey("ArrowDown");
 
     expect(readSelectedTab("Pages in the portal")).toHaveTextContent(
       "Health profile",
@@ -295,6 +250,7 @@ describe("Landing", () => {
   });
 
   it("moves the tour to the next page on its own when motion is allowed, until the visitor points at it", async () => {
+    fakeTourTimers();
     allowMotion();
     await renderLanding();
 
@@ -321,6 +277,7 @@ describe("Landing", () => {
   });
 
   it("moves the tour on again once the pointer leaves it, but not after focus moved into it", async () => {
+    fakeTourTimers();
     allowMotion();
     await renderLanding();
     const tour = screen.getByTestId("page-tour");
@@ -386,21 +343,20 @@ describe("Landing", () => {
     expect(readSelectedTab("Pages in the portal")).toHaveTextContent("Home");
   });
   it("moves between demo patients with the arrow keys, wrapping at either end", async () => {
-    const user = userEvent.setup();
     await renderLanding();
     const eleanorTab = screen.getByRole("tab", { name: /Eleanor Walsh/ });
 
     act(() => eleanorTab.focus());
-    await user.keyboard("{ArrowDown}");
+    pressKey("ArrowDown");
     expect(screen.getByRole("tab", { name: /Liam Carter/ })).toHaveFocus();
     expect(readSelectedTab("Demo patients")).toHaveTextContent("Liam Carter");
     expect(screen.getByTestId("demo-patient-email")).toHaveTextContent(
       "liam.carter@example.com",
     );
 
-    await user.keyboard("{ArrowDown}");
+    pressKey("ArrowDown");
     expect(eleanorTab).toHaveFocus();
-    await user.keyboard("{ArrowUp}");
+    pressKey("ArrowUp");
     expect(readSelectedTab("Demo patients")).toHaveTextContent("Liam Carter");
     expect(
       screen
@@ -735,59 +691,6 @@ describe("Landing", () => {
     expect(screen.queryByTestId("landing")).not.toBeInTheDocument();
   });
 
-  it("keeps each section below the first screen hidden until it scrolls into view, when motion is allowed", async () => {
-    allowMotion();
-    const { scrollIntoView } = watchSectionsScrollIntoView();
-    await renderLanding();
-    const sections = listRevealedSections();
-
-    expect(sections.length).toBeGreaterThan(1);
-    sections.forEach((section) => expectRevealState(section, "hidden"));
-
-    scrollIntoView(sections[0]);
-
-    expectRevealState(sections[0], "shown");
-    expectRevealState(sections[1], "hidden");
-  });
-
-  it("shows a section already on the first screen at once, without waiting for it to scroll into view", async () => {
-    allowMotion();
-    watchSectionsScrollIntoView(
-      (element) => element === document.querySelector("[data-reveal]"),
-    );
-    await renderLanding();
-    const [firstSection, ...laterSections] = listRevealedSections();
-
-    expectRevealState(firstSection, "shown");
-    laterSections.forEach((section) => expectRevealState(section, "hidden"));
-  });
-
-  it("stops watching every section once the visitor leaves the first page", async () => {
-    const user = userEvent.setup();
-    allowMotion();
-    const { stopWatching, watchers } = watchSectionsScrollIntoView();
-    await renderLanding();
-    const watchedCount = watchers.size;
-    expect(watchedCount).toBeGreaterThan(1);
-    expect(stopWatching).not.toHaveBeenCalled();
-
-    await user.click(screen.getByTestId("landing-sign-in"));
-
-    expect(await screen.findByTestId("email")).toBeInTheDocument();
-    expect(stopWatching).toHaveBeenCalledTimes(watchedCount);
-  });
-
-  it("shows every section at once when the visitor prefers reduced motion", async () => {
-    preferReducedMotion();
-    watchSectionsScrollIntoView();
-    await renderLanding();
-
-    expect(listRevealedSections().length).toBeGreaterThan(1);
-    listRevealedSections().forEach((section) =>
-      expectRevealState(section, "shown"),
-    );
-  });
-
   it("clears an earlier sign-in error once the visitor tries again", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: null });
@@ -871,10 +774,11 @@ describe("Landing", () => {
     expect(screen.getByTestId("demo-patient-email-copy")).toHaveTextContent(
       "Copied",
     );
+    await act(async () => undefined);
     act(() => vi.advanceTimersByTime(COPIED_STATUS_MILLISECONDS));
 
     expect(screen.getByTestId("demo-patient-email-copy")).toHaveTextContent(
-      "Copy",
+      /^Copy$/,
     );
     expect(screen.getAllByRole("status")[0]).toBeEmptyDOMElement();
   });
@@ -887,7 +791,9 @@ describe("Landing", () => {
         screen.getByRole("tablist", { name: tabListName }),
       ).getAllByRole("tab");
 
-      expect(fireEvent.keyDown(firstTab, { key: "ArrowDown" })).toBe(false);
+      act(() => firstTab.focus());
+
+      expect(pressKey("ArrowDown")).toBe(false);
     },
   );
 
@@ -907,6 +813,20 @@ describe("Landing", () => {
     expect(readSelectedTab("Pages in the portal")).toHaveTextContent("Home");
   });
 
+  it("jumps to the first and last demo patient with Home and End", async () => {
+    const user = userEvent.setup();
+    await renderLanding();
+
+    act(() => screen.getByRole("tab", { name: /Eleanor Walsh/ }).focus());
+    await user.keyboard("{End}");
+    expect(screen.getByRole("tab", { name: /Liam Carter/ })).toHaveFocus();
+    expect(readSelectedTab("Demo patients")).toHaveTextContent("Liam Carter");
+
+    await user.keyboard("{Home}");
+    expect(screen.getByRole("tab", { name: /Eleanor Walsh/ })).toHaveFocus();
+    expect(readSelectedTab("Demo patients")).toHaveTextContent("Eleanor Walsh");
+  });
+
   it("lets a keyboard reach the tour's page after its tabs", async () => {
     await renderLanding();
 
@@ -918,6 +838,7 @@ describe("Landing", () => {
   });
 
   it("pauses and plays the tour from its button", async () => {
+    fakeTourTimers();
     allowMotion();
     await renderLanding();
 
@@ -952,6 +873,7 @@ describe("Landing", () => {
   });
 
   it("stops the tour when the visitor turns on reduced motion while the page is open", async () => {
+    fakeTourTimers();
     const setMotionAllowed = controlMotion(true);
     await renderLanding();
 
@@ -969,6 +891,7 @@ describe("Landing", () => {
   });
 
   it("starts the tour when the visitor turns off reduced motion while the page is open", async () => {
+    fakeTourTimers();
     const setMotionAllowed = controlMotion(false);
     await renderLanding();
 

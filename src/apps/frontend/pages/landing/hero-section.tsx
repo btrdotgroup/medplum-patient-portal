@@ -1,154 +1,172 @@
-import { styled, withStyle } from "baseui";
-import { Button } from "baseui/button";
+import { Block } from "baseui/block";
+import { Button, KIND } from "baseui/button";
 import type { FC } from "react";
 
+import { RouterLink } from "../../components";
 import routes from "../../constants/routes";
 import HeroDiagram from "./hero-diagram";
-import LandingIcon from "./landing-icon";
-import { color, media, size, text } from "./landing-theme";
-import { Eyebrow, landingButton, PageWidth, PlainList } from "./landing-styles";
+import LandingIcon, { type LandingIconName } from "./landing-icon";
+import { Eyebrow, PageWidth, PlainList, PlainListItem } from "./landing-parts";
 
 interface HeroSectionProperties {
   hasDemoPatients: boolean;
   isSignUpEnabled: boolean;
 }
 
-const HeroBand = styled("section", {
-  paddingTop: size.heroTop,
-  paddingBottom: size.heroBottom,
-  borderBottom: `${size.hairline} solid ${color.gray200}`,
-  [media.tablet]: {
-    paddingTop: size.heroTopTablet,
-    paddingBottom: size.heroBottomTablet,
-  },
-});
-
-const HeroGrid = styled("div", {
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 0.9fr) minmax(0, 1.1fr)",
-  gap: "56px",
-  alignItems: "center",
-  [media.wide]: { gridTemplateColumns: "minmax(0, 1fr)", gap: "48px" },
-});
-
-const HeroHeading = styled("h1", {
-  ...text.display,
-  letterSpacing: "-0.035em",
-  maxWidth: size.displayWidth,
-  textWrap: "balance",
-  marginTop: 0,
-  marginBottom: 0,
-  color: color.ink,
-});
-
-const Lede = styled("p", {
-  ...text.lede,
-  textWrap: "pretty",
-  maxWidth: size.ledeWidth,
-  marginTop: "22px",
-  marginBottom: 0,
-  [media.phone]: text.ledeSmall,
-});
-
-const Actions = styled("div", {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "12px",
-  marginTop: "32px",
-});
-
-const Audiences = withStyle(PlainList, {
-  display: "flex",
-  flexWrap: "wrap",
-  gap: "8px 20px",
-  marginTop: "28px",
-  ...text.small,
-  color: color.secondary,
-});
-
-const Audience = styled("li", {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: "6px",
+const routerLinkButton = (testIdentifier: string) => ({
+  BaseButton: { props: { $as: RouterLink, "data-testid": testIdentifier } },
 });
 
 const HeroActions: FC<HeroSectionProperties> = ({
   hasDemoPatients,
   isSignUpEnabled,
 }) => (
-  <Actions>
+  <Block
+    display="flex"
+    flexWrap
+    gridGap="landingSpace12"
+    marginTop="landingSpace32"
+  >
     {hasDemoPatients && (
       <Button
         href="#demo"
-        overrides={landingButton({ look: "primary", isFlexibleOnPhones: true })}
+        endEnhancer={<LandingIcon name="arrow" size={18} />}
         data-testid="try-demo-patient"
       >
-        Try a demo patient <LandingIcon name="arrow" size={18} />
+        Try a demo patient
       </Button>
     )}
     {isSignUpEnabled && (
       <Button
         href={routes.SIGN_UP}
-        overrides={landingButton({
-          look: "secondary",
-          isFlexibleOnPhones: true,
-          isRouterLink: true,
-        })}
-        data-testid="landing-create-account"
+        kind={KIND.secondary}
+        overrides={routerLinkButton("landing-create-account")}
       >
         Create account
       </Button>
     )}
     <Button
       href={routes.SIGN_IN}
-      overrides={landingButton({
-        look: "secondary",
-        isFlexibleOnPhones: true,
-        isRouterLink: true,
-      })}
-      data-testid="landing-sign-in"
+      kind={KIND.secondary}
+      overrides={routerLinkButton("landing-sign-in")}
     >
       Sign in
     </Button>
-  </Actions>
+  </Block>
+);
+
+const Audience: FC<{
+  icon: LandingIconName;
+  label: string;
+  testIdentifier: string;
+}> = ({ icon, label, testIdentifier }) => (
+  <PlainListItem
+    display="grid"
+    gridAutoFlow="column"
+    alignItems="center"
+    gridColumnGap="landingSpace6"
+    data-testid={testIdentifier}
+  >
+    <LandingIcon name={icon} size={18} />
+    {label}
+  </PlainListItem>
 );
 
 const HeroSection: FC<HeroSectionProperties> = ({
   hasDemoPatients,
   isSignUpEnabled,
 }) => (
-  <HeroBand id="top" aria-labelledby="top-heading">
+  <Block
+    as="section"
+    id="top"
+    aria-labelledby="top-heading"
+    paddingTop={[
+      "landingHeroTopTablet",
+      "landingHeroTopTablet",
+      "landingHeroTop",
+      "landingHeroTop",
+    ]}
+    paddingBottom={[
+      "landingHeroBottomTablet",
+      "landingHeroBottomTablet",
+      "landingHeroBottom",
+      "landingHeroBottom",
+    ]}
+  >
     <PageWidth>
-      <HeroGrid>
+      <Block
+        display="grid"
+        gridTemplateColumns={[
+          "minmax(0, 1fr)",
+          "minmax(0, 1fr)",
+          "minmax(0, 1fr)",
+          "minmax(0, 0.9fr) minmax(0, 1.1fr)",
+        ]}
+        gridGap={[
+          "landingSpace48",
+          "landingSpace48",
+          "landingSpace48",
+          "landingSpace56",
+        ]}
+        alignItems="center"
+      >
         <div>
           <Eyebrow>Patient portal · open source</Eyebrow>
-          <HeroHeading id="top-heading">Your health, connected</HeroHeading>
-          <Lede>
+          <Block
+            as="h1"
+            id="top-heading"
+            font="landingDisplay"
+            color="contentPrimary"
+            maxWidth="landingDisplayWidth"
+            margin="0"
+          >
+            Your health, connected
+          </Block>
+          <Block
+            as="p"
+            font={["landingLedeSmall", "landingLede"]}
+            maxWidth="landingLedeWidth"
+            marginTop="landingSpace22"
+            marginBottom="0"
+          >
             One account for the records of every clinic and hospital you visit.
             Each record shows where it came from.
-          </Lede>
+          </Block>
           <HeroActions
             hasDemoPatients={hasDemoPatients}
             isSignUpEnabled={isSignUpEnabled}
           />
-          <Audiences>
-            <Audience data-testid="landing-audience-patients">
-              <LandingIcon name="user" size={18} /> For patients
-            </Audience>
-            <Audience data-testid="landing-audience-developers">
-              <LandingIcon name="command" size={18} /> For developers
-            </Audience>
+          <PlainList
+            display="flex"
+            flexWrap
+            gridGap="landingSpace20"
+            marginTop="landingSpace28"
+            font="landingSmall"
+            color="contentSecondary"
+          >
+            <Audience
+              icon="user"
+              label="For patients"
+              testIdentifier="landing-audience-patients"
+            />
+            <Audience
+              icon="command"
+              label="For developers"
+              testIdentifier="landing-audience-developers"
+            />
             {hasDemoPatients && (
-              <Audience data-testid="landing-synthetic-demo-data">
-                <LandingIcon name="shield" size={18} /> Synthetic demo data
-              </Audience>
+              <Audience
+                icon="shield"
+                label="Synthetic demo data"
+                testIdentifier="landing-synthetic-demo-data"
+              />
             )}
-          </Audiences>
+          </PlainList>
         </div>
         <HeroDiagram />
-      </HeroGrid>
+      </Block>
     </PageWidth>
-  </HeroBand>
+  </Block>
 );
 
 export default HeroSection;

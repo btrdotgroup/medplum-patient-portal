@@ -1,101 +1,17 @@
-import { styled, withStyle } from "baseui";
+import { Block } from "baseui/block";
+import type { FC, ReactNode } from "react";
 
 import {
-  Avatar,
   BigTitle,
   Byline,
-  Card,
   CardHeader,
   Drawing,
-  DrawingStack,
+  DrawingAvatar,
+  DrawingCard,
+  StatusTag,
   Strong,
-} from "./drawing-styles";
-import { corners, padding } from "./landing-styles";
-import { color, media, size, text } from "./landing-theme";
+} from "./drawing-parts";
 import SourceBadge from "./source-badge";
-import { StatusTag } from "./tour-marks";
-
-const PlansGrid = withStyle(Drawing, {
-  display: "grid",
-  gridTemplateColumns: "1.4fr 1fr",
-  gap: "12px",
-  alignItems: "start",
-  [media.phone]: { gridTemplateColumns: "1fr" },
-});
-
-const PlanDetails = styled("dl", {
-  marginTop: "6px",
-  marginBottom: 0,
-  display: "grid",
-  gap: 0,
-});
-
-const PlanDetail = styled("div", {
-  display: "grid",
-  gridTemplateColumns: `${size.labelRow} 1fr`,
-  gap: "10px",
-  ...padding("8px", "0"),
-  borderTop: `${size.hairline} solid ${color.gray100}`,
-  ...text.drawingText,
-});
-
-const PlanDetailName = styled("dt", { color: color.secondary });
-
-const PlanDetailValue = styled<"dd", { $isMuted?: boolean }>(
-  "dd",
-  ({ $isMuted = false }) => ({
-    marginLeft: 0,
-    fontWeight: 600,
-    color: $isMuted ? color.secondary : color.ink,
-  }),
-);
-
-const PersonRow = withStyle(Card, {
-  gridTemplateColumns: `${size.avatarRow} minmax(0, 1fr) auto`,
-  gap: "14px",
-  alignItems: "center",
-  ...padding("14px", "16px"),
-  [media.phone]: {
-    gridTemplateColumns: `${size.avatarRowSmall} minmax(0, 1fr)`,
-  },
-});
-
-const PersonName = withStyle(Strong, { display: "block", fontSize: "15px" });
-
-const PersonNote = styled("span", {
-  ...text.drawingKind,
-  fontWeight: 400,
-  lineHeight: 1.6,
-  color: color.secondary,
-});
-
-const AccessLevel = styled("span", {
-  ...text.drawingAccess,
-  backgroundColor: color.gray100,
-  ...corners(size.tabIconRadius),
-  ...padding("4px", "10px"),
-  whiteSpace: "nowrap",
-  [media.phone]: { gridColumn: 2, justifySelf: "start" },
-});
-
-const FamilyHeading = styled("p", {
-  marginTop: "6px",
-  marginBottom: 0,
-  fontWeight: 700,
-  fontSize: "15px",
-});
-
-const ManageFamilyCare = styled("span", {
-  justifySelf: "start",
-  display: "inline-flex",
-  alignItems: "center",
-  minHeight: "40px",
-  ...padding("0", "16px"),
-  ...corners(size.radius),
-  backgroundColor: color.ink,
-  color: color.white,
-  ...text.drawingButtonSmall,
-});
 
 interface CarePlan {
   title: string;
@@ -130,14 +46,17 @@ const CARE_PLANS: CarePlan[] = [
 ];
 
 export const CARE_PLANS_DRAWING = (
-  <PlansGrid>
+  <Drawing
+    columns={["minmax(0, 1fr)", "minmax(0, 1.4fr) minmax(0, 1fr)"]}
+    alignItems="start"
+  >
     {CARE_PLANS.map((plan) => {
       const isPast = plan.status === "Completed";
       return (
-        <Card key={plan.title} $isPast={isPast}>
+        <DrawingCard key={plan.title}>
           <CardHeader>
             {isPast ? (
-              <Strong $isMuted>{plan.title}</Strong>
+              <Strong isMuted>{plan.title}</Strong>
             ) : (
               <BigTitle>{plan.title}</BigTitle>
             )}
@@ -146,43 +65,99 @@ export const CARE_PLANS_DRAWING = (
           <Byline>
             {plan.when} · <SourceBadge source={plan.source} />
           </Byline>
-          <PlanDetails>
+          <Block as="dl" display="grid" margin="0" marginTop="landingSpace6">
             {plan.details.map((detail) => (
-              <PlanDetail key={detail.name}>
-                <PlanDetailName>{detail.name}</PlanDetailName>
-                <PlanDetailValue $isMuted={isPast}>
+              <Block
+                key={detail.name}
+                display="grid"
+                gridTemplateColumns="minmax(0, 1fr) minmax(0, 2fr)"
+                gridColumnGap="landingSpace10"
+                paddingTop="landingSpace8"
+                paddingBottom="landingSpace8"
+                font="landingDrawingText"
+              >
+                <Block as="dt" color="contentSecondary">
+                  {detail.name}
+                </Block>
+                <Block
+                  as="dd"
+                  margin="0"
+                  font="landingDrawingTextStrong"
+                  color={isPast ? "contentSecondary" : "contentPrimary"}
+                >
                   {detail.value}
-                </PlanDetailValue>
-              </PlanDetail>
+                </Block>
+              </Block>
             ))}
-          </PlanDetails>
-        </Card>
+          </Block>
+        </DrawingCard>
       );
     })}
-  </PlansGrid>
+  </Drawing>
+);
+
+interface PersonRowProperties {
+  name: string;
+  displayName: string;
+  note: string;
+}
+
+const PersonRow: FC<PersonRowProperties> = ({ displayName, name, note }) => (
+  <DrawingCard>
+    <Block
+      display="grid"
+      gridTemplateColumns={[
+        "max-content minmax(0, 1fr)",
+        "max-content minmax(0, 1fr) max-content",
+      ]}
+      alignItems="center"
+      gridGap="landingSpace14"
+    >
+      <DrawingAvatar name={name} isSmall />
+      <div>
+        <Strong>{displayName}</Strong>
+        <Block
+          as="span"
+          display="block"
+          font="landingSmaller"
+          color="contentSecondary"
+        >
+          {note}
+        </Block>
+      </div>
+      <Block gridColumn={["2", "auto"]}>
+        <StatusTag text="Full access" />
+      </Block>
+    </Block>
+  </DrawingCard>
+);
+
+const Heading: FC<{ children: ReactNode }> = ({ children }) => (
+  <Block
+    as="p"
+    font="landingDrawingStrong"
+    margin="0"
+    marginTop="landingSpace6"
+  >
+    {children}
+  </Block>
 );
 
 export const PEOPLE_AND_ACCESS_DRAWING = (
-  <DrawingStack>
-    <PersonRow>
-      <Avatar $isSmall>EW</Avatar>
-      <div>
-        <PersonName>Eleanor Walsh</PersonName>
-        <PersonNote>Account owner · access to your own record</PersonNote>
-      </div>
-      <AccessLevel>Full access</AccessLevel>
-    </PersonRow>
-    <FamilyHeading>Family members</FamilyHeading>
-    <PersonRow>
-      <Avatar $isSmall $isLight>
-        TW
-      </Avatar>
-      <div>
-        <PersonName>Theo Walsh · Your child</PersonName>
-        <PersonNote>Basis: parent of a minor · ends May 28, 2037</PersonNote>
-      </div>
-      <AccessLevel>Full access</AccessLevel>
-    </PersonRow>
-    <ManageFamilyCare>Manage family care</ManageFamilyCare>
-  </DrawingStack>
+  <Drawing>
+    <PersonRow
+      name="Eleanor Walsh"
+      displayName="Eleanor Walsh"
+      note="Account owner · access to your own record"
+    />
+    <Heading>Family members</Heading>
+    <PersonRow
+      name="Theo Walsh"
+      displayName="Theo Walsh · Your child"
+      note="Basis: parent of a minor · ends May 28, 2037"
+    />
+    <div>
+      <StatusTag text="Manage family care" isHighlighted />
+    </div>
+  </Drawing>
 );

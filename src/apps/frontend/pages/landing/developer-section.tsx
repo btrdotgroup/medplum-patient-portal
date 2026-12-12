@@ -1,306 +1,223 @@
-import { styled, withStyle } from "baseui";
-import { Button } from "baseui/button";
+import { ThemeProvider } from "baseui";
+import { Avatar } from "baseui/avatar";
+import { Block } from "baseui/block";
+import { Button, KIND } from "baseui/button";
+import { Card } from "baseui/card";
+import { KIND as TAG_KIND, SIZE as TAG_SIZE, Tag } from "baseui/tag";
 import type { FC } from "react";
 
-import LandingIcon from "./landing-icon";
+import LandingIcon, { type LandingIconName } from "./landing-icon";
 import { DEVELOPER_LINKS, DEVELOPER_STEPS } from "./landing-content";
-import { TRAVEL } from "./landing-motion";
 import {
-  centered,
-  corners,
   Eyebrow,
-  buttonStates,
-  padding,
-  PageWidth,
   PlainList,
+  PlainListItem,
   Section,
-  SectionHeading,
-} from "./landing-styles";
-import { color, media, motion, size, text } from "./landing-theme";
-import Reveal from "./reveal";
+  SectionHead,
+} from "./landing-parts";
+import { landingDarkSurfaceTheme, landingDarkTheme } from "./landing-theme";
+import useMotionAllowed from "./motion-allowed.hook";
 
-const DarkSection = withStyle(Section, {
-  backgroundColor: color.ink,
-  color: color.white,
-});
+const { colors } = landingDarkTheme;
 
-const DeveloperHead = styled("div", {
-  display: "grid",
-  justifyItems: "center",
-  textAlign: "center",
-  marginBottom: "48px",
-});
+const Steps: FC = () => (
+  <Block
+    as="ol"
+    display="grid"
+    gridTemplateColumns={[
+      "minmax(0, 1fr)",
+      "minmax(0, 1fr)",
+      "repeat(3, minmax(0, 1fr))",
+      "repeat(3, minmax(0, 1fr))",
+    ]}
+    gridGap="landingSpace24"
+    margin="0"
+    padding="0"
+  >
+    {DEVELOPER_STEPS.map((step, index) => (
+      <Block
+        as="li"
+        key={step.command}
+        display="grid"
+        gridTemplateColumns={[
+          "max-content minmax(0, 1fr)",
+          "max-content minmax(0, 1fr)",
+          "minmax(0, 1fr)",
+          "minmax(0, 1fr)",
+        ]}
+        justifyItems={["start", "start", "center", "center"]}
+        alignItems="center"
+        gridGap="landingSpace10"
+      >
+        <Avatar
+          name={String(index + 1)}
+          size="landingAvatarTab"
+          overrides={{ Root: { props: { "aria-hidden": "true" } } }}
+        />
+        <Tag
+          closeable={false}
+          kind={TAG_KIND.neutral}
+          size={TAG_SIZE.medium}
+          contentMaxWidth={null}
+        >
+          <Block as="code" font="landingMonoStep" color="contentPrimary">
+            {step.command}
+          </Block>
+        </Tag>
+        <Block
+          as="span"
+          gridColumn={["2", "2", "1", "1"]}
+          font="landingSmall"
+          color="contentSecondary"
+        >
+          {step.purpose}
+        </Block>
+      </Block>
+    ))}
+  </Block>
+);
 
-const License = styled("span", {
-  marginTop: "18px",
-  ...text.license,
-  border: `${size.hairline} solid ${color.darkLine}`,
-  ...corners(size.pillRadius),
-  ...padding("5px", "14px"),
-  color: color.white,
-});
-
-const Steps = styled("ol", {
-  listStyleType: "none",
-  marginTop: 0,
-  marginBottom: 0,
-  paddingLeft: 0,
-  display: "grid",
-  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-  gap: 0,
-  position: "relative",
-  [media.tablet]: {
-    gridTemplateColumns: "minmax(0, 1fr)",
-    gap: "24px",
-    maxWidth: size.stepsWidthTablet,
-    marginLeft: "auto",
-    marginRight: "auto",
-  },
-});
-
-const Step = styled("li", {
-  position: "relative",
-  display: "grid",
-  gap: "10px",
-  alignContent: "start",
-  justifyItems: "center",
-  textAlign: "center",
-  ...padding("0", "16px"),
-  ":not(:last-child)::after": {
-    content: '""',
-    position: "absolute",
-    left: size.stepWireStart,
-    right: size.stepWireEnd,
-    top: "18px",
-    height: size.rule,
-    background: `repeating-linear-gradient(90deg, ${color.white} 0 6px, transparent 6px 12px)`,
-    opacity: 0.5,
-  },
-  [media.tablet]: {
-    gridTemplateColumns: `${size.stepNumber} minmax(0, 1fr)`,
-    justifyItems: "start",
-    textAlign: "left",
-    ...padding("0", "0"),
-    ":not(:last-child)::after": { display: "none" },
-  },
-});
-
-const StepNumber = styled("span", {
-  ...centered,
-  width: size.stepNumber,
-  height: size.stepNumber,
-  ...corners("50%"),
-  backgroundColor: color.white,
-  color: color.ink,
-  ...text.stepNumber,
-  position: "relative",
-  zIndex: 1,
-});
-
-const StepCommand = styled("code", {
-  justifySelf: "center",
-  ...text.monoStep,
-  backgroundColor: color.darkSurface,
-  border: `${size.hairline} solid ${color.darkBorder}`,
-  ...corners(size.tabIconRadius),
-  ...padding("8px", "12px"),
-  overflowWrap: "anywhere",
-  maxWidth: "100%",
-  [media.tablet]: { gridColumn: 2, gridRow: 1, justifySelf: "start" },
-});
-
-const StepPurpose = styled("span", {
-  color: color.darkMuted,
-  fontSize: "15px",
-  [media.tablet]: { gridColumn: 2 },
-});
-
-const Architecture = styled("div", {
-  display: "grid",
-  gridTemplateColumns: `minmax(0, 1fr) ${size.architectureWire} minmax(0, 1fr)`,
-  alignItems: "center",
-  gap: 0,
-  marginTop: "56px",
-  maxWidth: size.architectureWidth,
-  marginLeft: "auto",
-  marginRight: "auto",
-  [media.phone]: { gridTemplateColumns: "minmax(0, 1fr)" },
-});
-
-const ArchitectureNode = styled("div", {
-  display: "grid",
-  justifyItems: "center",
-  gap: "4px",
-  backgroundColor: color.darkSurface,
-  border: `${size.hairline} solid ${color.darkBorder}`,
-  ...corners(size.architectureRadius),
-  ...padding("24px", "24px"),
-  textAlign: "center",
-});
-
-const ArchitectureTitle = styled("b", text.architectureTitle);
-
-const ArchitectureNote = styled("small", {
-  color: color.darkMuted,
-  fontSize: "13px",
-});
-
-const ArchitectureWire = styled("div", {
-  position: "relative",
-  height: "40px",
-  "::before": {
-    content: '""',
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: "50%",
-    height: size.rule,
-    backgroundColor: color.darkLine,
-  },
-  [media.phone]: {
-    height: "48px",
-    width: size.rule,
-    justifySelf: "center",
-    "::before": {
-      left: 0,
-      right: "auto",
-      top: 0,
-      bottom: 0,
-      width: size.rule,
-      height: "auto",
-    },
-  },
-});
-
-const WIRE_DOT_PLACES = ["0", size.wirePercent, size.wireEnd];
-
-const WireDot = styled<"i", { $index: number }>("i", ({ $index }) => ({
-  position: "absolute",
-  top: "50%",
-  width: size.wireDot,
-  height: size.wireDot,
-  marginTop: size.wireDotOffset,
-  ...corners("50%"),
-  backgroundColor: color.white,
-  left: WIRE_DOT_PLACES[$index],
-  [media.motion]: {
-    animationName: TRAVEL,
-    animationDuration: motion.travel,
-    animationTimingFunction: "linear",
-    animationIterationCount: "infinite",
-    animationDelay: `${$index * 0.8}s`,
-  },
-  [media.phone]: { display: "none" },
-}));
-
-const ExampleDataNote = styled("p", {
-  gridColumn: "1 / -1",
-  marginTop: "18px",
-  marginBottom: 0,
-  color: color.darkMuted,
-  fontSize: "15px",
-  textAlign: "center",
-});
-
-const InlineCommand = styled("code", {
-  ...text.monoInline,
-  color: color.white,
-  backgroundColor: color.darkSurface,
-  ...corners("4px"),
-  ...padding("2px", "6px"),
-});
-
-const DeveloperLinks = withStyle(PlainList, {
-  display: "flex",
-  flexWrap: "wrap",
-  justifyContent: "center",
-  gap: "10px",
-  marginTop: "48px",
-});
-
-const DEVELOPER_LINK_OVERRIDES = {
-  BaseButton: {
-    style: {
-      gap: "8px",
-      minHeight: "44px",
-      ...padding("0", "16px"),
-      ...corners(size.radius),
-      border: `${size.hairline} solid ${color.darkLine}`,
-      color: color.white,
-      textDecoration: "none",
-      ...text.developerLink,
-      ...buttonStates({
-        fill: "transparent",
-        hover: color.darkSurface,
-        ringColor: color.white,
-      }),
-    },
-  },
+const ArchitectureWire: FC = () => {
+  const isMotionAllowed = useMotionAllowed();
+  return (
+    <Block display={["none", "block"]} aria-hidden="true">
+      <svg
+        width="100%"
+        height="40"
+        viewBox="0 0 120 40"
+        preserveAspectRatio="none"
+      >
+        <line
+          x1="0"
+          y1="20"
+          x2="120"
+          y2="20"
+          stroke={colors.borderOpaque}
+          strokeWidth="1"
+        />
+        {isMotionAllowed &&
+          [0, 1, 2].map((index) => (
+            <circle key={index} cy="20" r="3" fill={colors.contentPrimary}>
+              <animate
+                attributeName="cx"
+                from="0"
+                to="120"
+                dur="2.4s"
+                begin={`${index * 0.8}s`}
+                repeatCount="indefinite"
+              />
+            </circle>
+          ))}
+      </svg>
+    </Block>
+  );
 };
 
+const ArchitectureNode: FC<{
+  icon: LandingIconName;
+  title: string;
+  note: string;
+}> = ({ icon, note, title }) => (
+  <ThemeProvider theme={landingDarkSurfaceTheme}>
+    <Card>
+      <Block
+        display="grid"
+        justifyItems="center"
+        gridGap="landingSpace4"
+        paddingTop="landingSpace8"
+        paddingBottom="landingSpace8"
+      >
+        <LandingIcon name={icon} size={20} />
+        <Block as="b" font="landingArchitectureTitle">
+          {title}
+        </Block>
+        <Block as="small" font="landingSmaller" color="contentSecondary">
+          {note}
+        </Block>
+      </Block>
+    </Card>
+  </ThemeProvider>
+);
+
 const DeveloperArchitecture: FC = () => (
-  <Architecture>
-    <ArchitectureNode>
-      <LandingIcon name="spark" size={20} />
-      <ArchitectureTitle>Your portal</ArchitectureTitle>
-      <ArchitectureNote>this code</ArchitectureNote>
-    </ArchitectureNode>
-    <ArchitectureWire aria-hidden="true">
-      {WIRE_DOT_PLACES.map((place, index) => (
-        <WireDot key={place} $index={index} />
-      ))}
-    </ArchitectureWire>
-    <ArchitectureNode>
-      <LandingIcon name="folder" size={20} />
-      <ArchitectureTitle>Your Medplum project</ArchitectureTitle>
-      <ArchitectureNote>accounts and records</ArchitectureNote>
-    </ArchitectureNode>
-    <ExampleDataNote>
-      <InlineCommand>npm run load:example</InlineCommand> adds the seven example
-      patients.
-    </ExampleDataNote>
-  </Architecture>
+  <Block
+    display="grid"
+    gridTemplateColumns={[
+      "minmax(0, 1fr)",
+      "minmax(0, 1fr) minmax(0, 0.3fr) minmax(0, 1fr)",
+    ]}
+    gridRowGap="landingSpace12"
+    alignItems="center"
+    justifyItems="stretch"
+    maxWidth="landingArchitecture"
+    marginTop="landingSpace56"
+    marginLeft="auto"
+    marginRight="auto"
+    data-testid="developer-architecture"
+  >
+    <ArchitectureNode icon="spark" title="Your portal" note="this code" />
+    <ArchitectureWire />
+    <ArchitectureNode
+      icon="folder"
+      title="Your Medplum project"
+      note="accounts and records"
+    />
+    <Block
+      as="p"
+      gridColumn="1 / -1"
+      justifySelf="center"
+      font="landingSmall"
+      color="contentSecondary"
+      margin="0"
+      marginTop="landingSpace12"
+    >
+      <Block as="code" font="landingMonoStep" color="contentPrimary">
+        npm run load:example
+      </Block>{" "}
+      adds the seven example patients.
+    </Block>
+  </Block>
+);
+
+const DeveloperLinks: FC = () => (
+  <PlainList
+    display="flex"
+    flexWrap
+    justifyContent="center"
+    gridGap="landingSpace12"
+    marginTop="landingSpace48"
+  >
+    {DEVELOPER_LINKS.map((link) => (
+      <PlainListItem key={link.title}>
+        <Button
+          href={link.address}
+          kind={KIND.secondary}
+          endEnhancer={<LandingIcon name="arrowUpRight" size={18} />}
+        >
+          {link.title}
+        </Button>
+      </PlainListItem>
+    ))}
+  </PlainList>
 );
 
 const DeveloperSection: FC = () => (
-  <DarkSection id="developers" aria-labelledby="developers-heading">
-    <PageWidth>
-      <Reveal>
-        <DeveloperHead>
-          <Eyebrow $isInverse>For developers</Eyebrow>
-          <SectionHeading id="developers-heading" $isInverse>
-            Open source, built on Medplum
-          </SectionHeading>
-          <License>Apache License 2.0</License>
-        </DeveloperHead>
-      </Reveal>
-      <Reveal>
-        <Steps>
-          {DEVELOPER_STEPS.map((step, index) => (
-            <Step key={step.command}>
-              <StepNumber>{index + 1}</StepNumber>
-              <StepCommand>{step.command}</StepCommand>
-              <StepPurpose>{step.purpose}</StepPurpose>
-            </Step>
-          ))}
-        </Steps>
-      </Reveal>
-      <Reveal>
-        <DeveloperArchitecture />
-      </Reveal>
-      <Reveal>
-        <DeveloperLinks>
-          {DEVELOPER_LINKS.map((link) => (
-            <li key={link.title}>
-              <Button href={link.address} overrides={DEVELOPER_LINK_OVERRIDES}>
-                {link.title} <LandingIcon name="arrowUpRight" size={18} />
-              </Button>
-            </li>
-          ))}
-        </DeveloperLinks>
-      </Reveal>
-    </PageWidth>
-  </DarkSection>
+  <ThemeProvider theme={landingDarkTheme}>
+    <Section identifier="developers" color="contentPrimary">
+      <Block display="grid" justifyItems="center">
+        <Eyebrow>For developers</Eyebrow>
+      </Block>
+      <SectionHead
+        identifier="developers"
+        heading="Open source, built on Medplum"
+        subheading="Apache License 2.0"
+        isCentered
+      />
+      <Steps />
+      <DeveloperArchitecture />
+      <DeveloperLinks />
+    </Section>
+  </ThemeProvider>
 );
 
 export default DeveloperSection;

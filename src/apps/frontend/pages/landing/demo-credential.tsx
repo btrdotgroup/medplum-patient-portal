@@ -1,11 +1,9 @@
-import { styled } from "baseui";
-import { Button } from "baseui/button";
+import { Block } from "baseui/block";
+import { Button, KIND, SIZE } from "baseui/button";
 import type { FC } from "react";
 
 import useCopyValue from "./copy-value.hook";
 import LandingIcon from "./landing-icon";
-import { buttonStates, corners, padding } from "./landing-styles";
-import { color, size, text } from "./landing-theme";
 
 interface DemoCredentialProperties {
   label: string;
@@ -13,62 +11,6 @@ interface DemoCredentialProperties {
   patientName: string;
   testIdentifier: string;
 }
-
-const Credential = styled("div", {
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) auto",
-  gridTemplateAreas: '"label button" "value button"',
-  gap: "0 8px",
-  backgroundColor: color.gray50,
-  ...corners(size.radius),
-  paddingTop: "8px",
-  paddingRight: size.credentialEnd,
-  paddingBottom: "8px",
-  paddingLeft: "12px",
-  alignItems: "center",
-});
-
-const CredentialName = styled("dt", {
-  gridArea: "label",
-  ...text.smallest,
-  fontWeight: 500,
-  color: color.secondary,
-});
-
-const CredentialValue = styled("dd", { display: "contents" });
-
-const Value = styled("code", {
-  gridArea: "value",
-  minWidth: 0,
-  ...text.mono,
-  overflowWrap: "anywhere",
-  userSelect: "all",
-});
-
-const CopyError = styled("span", {
-  gridColumn: "1 / -1",
-  ...text.copyError,
-  color: color.negative,
-});
-
-const COPY_BUTTON_OVERRIDES = {
-  BaseButton: {
-    style: {
-      gridArea: "button",
-      gap: "4px",
-      minHeight: size.copyHeight,
-      ...padding("0", "10px"),
-      ...corners(size.tabIconRadius),
-      color: color.ink,
-      ...text.copy,
-      ...buttonStates({
-        fill: color.white,
-        hover: color.gray100,
-        shadow: `inset 0 0 0 ${size.hairline} ${color.gray200}`,
-      }),
-    },
-  },
-};
 
 const DemoCredential: FC<DemoCredentialProperties> = ({
   label,
@@ -79,30 +21,61 @@ const DemoCredential: FC<DemoCredentialProperties> = ({
   const { copyStatus, copyValue } = useCopyValue(value);
   const isCopied = copyStatus === "copied";
   return (
-    <Credential>
-      <CredentialName>{label}</CredentialName>
-      <CredentialValue>
-        <Value data-testid={testIdentifier}>{value}</Value>
+    <Block
+      display="grid"
+      gridTemplateColumns="minmax(0, 1fr) max-content"
+      alignItems="center"
+      gridColumnGap="landingSpace8"
+      backgroundColor="backgroundSecondary"
+      paddingTop="landingSpace8"
+      paddingBottom="landingSpace8"
+      paddingLeft="landingSpace12"
+      paddingRight="landingSpace8"
+    >
+      <Block as="dt" font="landingSmaller" color="contentSecondary">
+        {label}
+      </Block>
+      <Block as="dd" margin="0" gridColumn="1" minWidth="0">
+        <Block
+          as="code"
+          font="landingMonoEmail"
+          overflow="hidden"
+          data-testid={testIdentifier}
+        >
+          {value}
+        </Block>
+      </Block>
+      <Block gridColumn="2" gridRow="1 / span 2">
         <Button
           type="button"
+          kind={KIND.secondary}
+          size={SIZE.mini}
           onClick={() => void copyValue()}
           aria-label={`Copy ${patientName}'s ${label.toLowerCase()}`}
-          overrides={COPY_BUTTON_OVERRIDES}
+          startEnhancer={
+            <LandingIcon name={isCopied ? "check" : "file"} size={15} />
+          }
           data-testid={`${testIdentifier}-copy`}
         >
-          <LandingIcon name={isCopied ? "check" : "file"} size={15} />
           <span aria-hidden="true">{isCopied ? "Copied" : "Copy"}</span>
         </Button>
-        <span className="visually-hidden" role="status">
-          {isCopied ? "Copied" : ""}
-        </span>
-        {copyStatus === "failed" && (
-          <CopyError role="alert" data-testid={`${testIdentifier}-copy-error`}>
-            Could not copy. Select the text to copy it.
-          </CopyError>
-        )}
-      </CredentialValue>
-    </Credential>
+      </Block>
+      <span className="visually-hidden" role="status">
+        {isCopied ? "Copied" : ""}
+      </span>
+      {copyStatus === "failed" && (
+        <Block
+          as="span"
+          gridColumn="1 / -1"
+          font="landingSmaller"
+          color="contentNegative"
+          role="alert"
+          data-testid={`${testIdentifier}-copy-error`}
+        >
+          Could not copy. Select the text to copy it.
+        </Block>
+      )}
+    </Block>
   );
 };
 

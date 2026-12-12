@@ -1,11 +1,14 @@
-import { styled } from "baseui";
 import type { FC } from "react";
 
 import type { DemoPatient } from "../../types";
 import { readInitials } from "./landing-content";
-import { DRAW_SMALL, POP } from "./landing-motion";
-import { color, media, motion, shade, size, text } from "./landing-theme";
+import { landingTheme, SOURCE_SHADES } from "./landing-theme";
+import useMotionAllowed from "./motion-allowed.hook";
 import findShadeIndex from "./source-shade";
+
+const { colors, typography } = landingTheme;
+const FONT_FAMILY = typography.landingBody.fontFamily;
+const LINK_LENGTH = 80;
 
 interface Place {
   x: number;
@@ -20,118 +23,103 @@ const placeSource = (index: number, sourceCount: number): Place => {
   return { x: 100 + Math.cos(angle) * 74, y: 70 + Math.sin(angle) * 50 };
 };
 
-const Network = styled("svg", {
-  display: "block",
-  width: "100%",
-  maxWidth: size.networkWidth,
-  height: "auto",
-  marginTop: 0,
-  marginBottom: 0,
-  marginLeft: "auto",
-  marginRight: "auto",
-  overflow: "visible",
-  [media.wide]: { maxWidth: size.networkWidthTablet },
-});
-
-const Link = styled<"line", { $index: number; $shadeIndex: number }>(
-  "line",
-  ({ $index, $shadeIndex }) => ({
-    strokeWidth: 2.5,
-    opacity: 0.6,
-    stroke: shade[$shadeIndex],
-    [media.motion]: {
-      strokeDasharray: 80,
-      animationName: DRAW_SMALL,
-      animationDuration: motion.drawSmall,
-      animationTimingFunction: "ease",
-      animationFillMode: "both",
-      animationDelay: `${$index * 0.12}s`,
-    },
-  }),
-);
-
-const Node = styled<"g", { $index: number; $place: Place }>(
-  "g",
-  ({ $index, $place }) => ({
-    transformOrigin: `${$place.x}px ${$place.y}px`,
-    [media.motion]: {
-      animationName: POP,
-      animationDuration: motion.pop,
-      animationTimingFunction: motion.springOut,
-      animationFillMode: "both",
-      animationDelay: `${0.2 + $index * 0.12}s`,
-    },
-  }),
-);
-
-const SourceName = styled("text", {
-  ...text.drawingNetwork,
-  letterSpacing: 0,
-  fill: color.ink,
-});
-
-const PatientInitials = styled("text", {
-  ...text.drawingInitials,
-  fill: color.ink,
-});
+const shadeOf = (source: string) =>
+  colors[SOURCE_SHADES[findShadeIndex(source)]];
 
 const DemoPatientNetwork: FC<{ patient: DemoPatient }> = ({ patient }) => {
+  const isMotionAllowed = useMotionAllowed();
   const places = patient.sources.map((_, index) =>
     placeSource(index, patient.sources.length),
   );
   return (
-    <Network viewBox="0 -12 200 172" aria-hidden="true">
+    <svg
+      width="100%"
+      viewBox="0 -12 200 172"
+      overflow="visible"
+      aria-hidden="true"
+    >
       {places.map((place, index) => (
-        <Link
+        <line
           key={patient.sources[index]}
           x1="100"
           y1="70"
           x2={place.x}
           y2={place.y}
-          $index={index}
-          $shadeIndex={findShadeIndex(patient.sources[index])}
-        />
+          strokeWidth="2.5"
+          opacity="0.6"
+          stroke={shadeOf(patient.sources[index])}
+          strokeDasharray={isMotionAllowed ? LINK_LENGTH : undefined}
+          strokeDashoffset={isMotionAllowed ? LINK_LENGTH : undefined}
+        >
+          {isMotionAllowed && (
+            <animate
+              attributeName="stroke-dashoffset"
+              from={LINK_LENGTH}
+              to="0"
+              dur="0.7s"
+              begin={`${index * 0.12}s`}
+              fill="freeze"
+            />
+          )}
+        </line>
       ))}
       {places.map((place, index) => (
-        <Node
+        <g
           key={`node-${patient.sources[index]}`}
-          $index={index}
-          $place={place}
+          opacity={isMotionAllowed ? 0 : 1}
         >
+          {isMotionAllowed && (
+            <animate
+              attributeName="opacity"
+              from="0"
+              to="1"
+              dur="0.4s"
+              begin={`${0.2 + index * 0.12}s`}
+              fill="freeze"
+            />
+          )}
           <circle
             cx={place.x}
             cy={place.y}
             r="9"
-            fill={shade[findShadeIndex(patient.sources[index])]}
-            stroke={color.ink}
+            fill={shadeOf(patient.sources[index])}
+            stroke={colors.contentPrimary}
             strokeWidth="1.5"
           />
-          <SourceName
+          <text
             x={place.x}
             y={place.y < 60 ? place.y - 15 : place.y + 23}
             textAnchor="middle"
+            fontFamily={FONT_FAMILY}
+            fontSize="10.5"
+            fontWeight="600"
+            fill={colors.contentPrimary}
           >
             {patient.sources[index]}
-          </SourceName>
-        </Node>
+          </text>
+        </g>
       ))}
       <circle
         cx="100"
         cy="70"
         r="22"
-        fill={color.white}
-        stroke={color.ink}
+        fill={colors.backgroundPrimary}
+        stroke={colors.contentPrimary}
         strokeWidth="2"
       />
-      <PatientInitials
+      <text
         x="100"
         y="75"
         textAnchor="middle"
+        fontFamily={FONT_FAMILY}
+        fontSize="14"
+        fontWeight="700"
+        fill={colors.contentPrimary}
         data-testid="demo-patient-initials"
       >
         {readInitials(patient.name)}
-      </PatientInitials>
-    </Network>
+      </text>
+    </svg>
   );
 };
 

@@ -1,19 +1,13 @@
-import { styled } from "baseui";
-import { Button } from "baseui/button";
+import { Block } from "baseui/block";
+import { Button, KIND, SIZE } from "baseui/button";
+import { Card } from "baseui/card";
+import { ProgressBar, SIZE as PROGRESS_SIZE } from "baseui/progress-bar";
+import { ORIENTATION, Tab, Tabs } from "baseui/tabs-motion";
 import type { FC, ReactNode } from "react";
 
 import LandingIcon, { type LandingIconName } from "./landing-icon";
-import { FADE, TICK } from "./landing-motion";
-import {
-  centered,
-  corners,
-  focusRing,
-  landingButton,
-  padding,
-} from "./landing-styles";
-import { color, media, motion, size, text } from "./landing-theme";
+import { landingTheme } from "./landing-theme";
 import usePageTour from "./page-tour.hook";
-import useTabListKeyboard from "./tab-list-keyboard.hook";
 import {
   CARE_PLANS_DRAWING,
   PEOPLE_AND_ACCESS_DRAWING,
@@ -28,6 +22,10 @@ import {
   MEDICATIONS_DRAWING,
   TEST_RESULTS_DRAWING,
 } from "./tour-later-pages";
+import useTabListEnds from "./tab-list-keyboard.hook";
+import useWideLayout from "./wide-layout.hook";
+
+const TOUR_IDENTIFIER = "tour";
 
 interface TourPage {
   name: string;
@@ -87,233 +85,102 @@ const TOUR_PAGES: TourPage[] = [
   },
 ];
 
-const TourLayout = styled("div", {
-  display: "grid",
-  gridTemplateColumns: `${size.tourTabsWidth} minmax(0, 1fr)`,
-  gap: "40px",
-  alignItems: "start",
-  [media.tablet]: { gridTemplateColumns: "minmax(0, 1fr)", gap: "20px" },
-});
-
-const PauseRow = styled("div", { marginBottom: "16px" });
-
-const TabList = styled("div", {
-  display: "grid",
-  gap: "4px",
-  [media.tablet]: {
-    display: "flex",
-    overflowX: "auto",
-    gap: "6px",
-    paddingBottom: "6px",
-    scrollbarWidth: "thin",
-  },
-});
-
-const Tab = styled<"button", { $isActive: boolean }>(
-  "button",
-  ({ $isActive }) => ({
-    position: "relative",
-    overflow: "hidden",
-    display: "flex",
-    alignItems: "center",
-    gap: "12px",
-    width: "100%",
-    ...padding("12px", "14px"),
-    borderTopWidth: 0,
-    borderRightWidth: 0,
-    borderBottomWidth: 0,
-    borderLeftWidth: 0,
-    ...corners(size.radius),
-    ...text.tab,
-    textAlign: "left",
-    cursor: "pointer",
-    transition: `background ${motion.quick}, color ${motion.quick}`,
-    backgroundColor: $isActive ? color.ink : "transparent",
-    color: $isActive ? color.white : color.secondary,
-    ":hover": $isActive
-      ? {}
-      : { backgroundColor: color.gray50, color: color.ink },
-    ...focusRing(),
-    [media.tablet]: {
-      width: "auto",
-      flex: "none",
-      paddingTop: "8px",
-      paddingBottom: "8px",
-      paddingLeft: "8px",
-      paddingRight: "12px",
-      ...text.tabSmall,
-    },
-  }),
+const WindowDots: FC = () => (
+  <svg width="42" height="10" viewBox="0 0 42 10" aria-hidden="true">
+    {[5, 21, 37].map((centerX) => (
+      <circle
+        key={centerX}
+        cx={centerX}
+        cy="5"
+        r="5"
+        fill={landingTheme.colors.borderOpaque}
+      />
+    ))}
+  </svg>
 );
 
-const TabIcon = styled<"span", { $isActive: boolean }>(
-  "span",
-  ({ $isActive }) => ({
-    ...centered,
-    flex: "none",
-    width: size.tabIcon,
-    height: size.tabIcon,
-    ...corners(size.tabIconRadius),
-    backgroundColor: $isActive ? color.inkHover : color.gray100,
-    color: $isActive ? color.white : color.ink,
-  }),
+const TourStage: FC<{ page: TourPage; progress: ReactNode }> = ({
+  page,
+  progress,
+}) => (
+  <Block minWidth="0">
+    <Card>
+      <Block
+        display="flex"
+        alignItems="center"
+        gridGap="landingSpace10"
+        marginBottom="landingSpace12"
+      >
+        <WindowDots />
+        <Block as="b" font="landingFrameTitle">
+          {page.name}
+        </Block>
+        <Block
+          as="span"
+          display={["none", "block"]}
+          marginLeft="auto"
+          font="landingFrameNote"
+          color="contentSecondary"
+        >
+          Eleanor Walsh · example data
+        </Block>
+      </Block>
+      {progress}
+      <Block
+        minHeight={["0", "landingFrameMinimum"]}
+        backgroundColor="backgroundSecondary"
+        paddingTop="landingSpace24"
+        paddingBottom="landingSpace24"
+        marginTop="landingSpace12"
+      >
+        {page.drawing}
+      </Block>
+    </Card>
+    <Block
+      as="p"
+      font="landingStageLine"
+      color="contentSecondary"
+      maxWidth="landingStageLineWidth"
+      marginTop="landingSpace18"
+      marginBottom="0"
+    >
+      <Block as="b" font="landingStageLineName" color="contentPrimary">
+        {page.name}.
+      </Block>{" "}
+      {page.line}
+    </Block>
+  </Block>
 );
 
-const Progress = styled("span", {
-  position: "absolute",
-  left: 0,
-  bottom: 0,
-  height: size.tick,
-  width: "100%",
-  backgroundColor: color.white,
-  transformOrigin: "left",
-  animationName: TICK,
-  animationDuration: motion.tourStep,
-  animationTimingFunction: "linear",
-  animationFillMode: "both",
-});
+const TourTabTitle: FC<{
+  name: string;
+  icon: LandingIconName;
+  isWideLayout: boolean;
+}> = ({ icon, isWideLayout, name }) => (
+  <Block
+    as="span"
+    display="grid"
+    gridTemplateColumns="max-content max-content"
+    alignItems="center"
+    gridColumnGap="landingSpace10"
+    width={isWideLayout ? "landingTourTabs" : "auto"}
+  >
+    <LandingIcon name={icon} size={18} />
+    {name}
+  </Block>
+);
 
-const Stage = styled("div", { minWidth: 0, ...focusRing() });
-
-const Frame = styled("div", {
-  backgroundColor: color.gray50,
-  border: `${size.hairline} solid ${color.gray200}`,
-  ...corners(size.frameRadius),
-  paddingBottom: "28px",
-  minHeight: size.frameMinimumHeight,
-  overflow: "hidden",
-  [media.motion]: {
-    animationName: FADE,
-    animationDuration: motion.fade,
-    animationTimingFunction: "ease",
-    animationFillMode: "both",
-  },
-  [media.phone]: { minHeight: 0 },
-});
-
-const FrameBar = styled("div", {
-  display: "flex",
-  alignItems: "center",
-  gap: size.frameDotGap,
-  ...padding("12px", "16px"),
-  borderBottom: `${size.hairline} solid ${color.gray200}`,
-  backgroundColor: color.white,
-  marginBottom: "28px",
-});
-
-const FrameDot = styled("span", {
-  width: size.dot,
-  height: size.dot,
-  ...corners("50%"),
-  backgroundColor: color.gray200,
-});
-
-const FrameTitle = styled("b", { marginLeft: "10px", ...text.frameTitle });
-
-const FrameNote = styled("em", {
-  marginLeft: "auto",
-  fontStyle: "normal",
-  ...text.frameNote,
-  color: color.secondary,
-  [media.phone]: { display: "none" },
-});
-
-const StageLine = styled("p", {
-  ...text.stageLine,
-  textWrap: "pretty",
-  marginTop: "18px",
-  marginBottom: 0,
-  color: color.secondary,
-  maxWidth: size.stageLineWidth,
-});
-
-const StageLineName = styled("b", { color: color.ink });
-
-const TourStage: FC<{ activeIndex: number }> = ({ activeIndex }) => {
-  const { drawing, line, name } = TOUR_PAGES[activeIndex];
-  return (
-    <Stage
-      role="tabpanel"
-      id="tour-panel"
-      data-testid="tour-panel"
-      aria-labelledby={`tour-tab-${activeIndex}`}
-      tabIndex={0}
-    >
-      <Frame key={activeIndex}>
-        <FrameBar>
-          <FrameDot />
-          <FrameDot />
-          <FrameDot />
-          <FrameTitle>{name}</FrameTitle>
-          <FrameNote>Eleanor Walsh · example data</FrameNote>
-        </FrameBar>
-        {drawing}
-      </Frame>
-      <StageLine>
-        <StageLineName>{name}.</StageLineName> {line}
-      </StageLine>
-    </Stage>
-  );
-};
-
-interface TourTabsProperties {
-  activeIndex: number;
-  isPlaying: boolean;
-  choosePage: (index: number) => void;
-  showNextPage: () => void;
-}
-
-const TourTabs: FC<TourTabsProperties> = ({
-  activeIndex,
-  choosePage,
-  isPlaying,
-  showNextPage,
-}) => {
-  const { moveByKey, referTab } = useTabListKeyboard(
-    TOUR_PAGES.length,
-    activeIndex,
-    choosePage,
-  );
-  return (
-    <TabList
-      role="tablist"
-      aria-label="Pages in the portal"
-      aria-orientation="vertical"
-      onKeyDown={moveByKey}
-    >
-      {TOUR_PAGES.map((page, index) => {
-        const isActive = index === activeIndex;
-        return (
-          <Tab
-            key={page.name}
-            ref={referTab(index)}
-            type="button"
-            role="tab"
-            id={`tour-tab-${index}`}
-            aria-selected={isActive}
-            aria-controls="tour-panel"
-            tabIndex={isActive ? 0 : -1}
-            $isActive={isActive}
-            onClick={() => choosePage(index)}
-          >
-            <TabIcon $isActive={isActive}>
-              <LandingIcon name={page.icon} size={18} />
-            </TabIcon>
-            {page.name}
-            {isActive && isPlaying && (
-              <Progress
-                onAnimationEnd={showNextPage}
-                data-testid="tour-progress"
-              />
-            )}
-          </Tab>
-        );
-      })}
-    </TabList>
-  );
-};
+const TourProgress: FC<{ percent: number }> = ({ percent }) => (
+  <ProgressBar
+    value={percent}
+    size={PROGRESS_SIZE.small}
+    ariaLabel="Time until the tour shows the next page"
+    overrides={{ Root: { props: { "data-testid": "tour-progress" } } }}
+  />
+);
 
 const PageTour: FC = () => {
+  const isWideLayout = useWideLayout("medium");
   const {
     activeIndex,
     choosePage,
@@ -322,38 +189,84 @@ const PageTour: FC = () => {
     isMotionAllowed,
     isPlaying,
     pauseWhileHovered,
+    progressPercent,
     resumeAfterHover,
-    showNextPage,
     toggleTour,
   } = usePageTour(TOUR_PAGES.length);
+
+  const { jumpToEnd } = useTabListEnds(
+    TOUR_IDENTIFIER,
+    TOUR_PAGES.length,
+    choosePage,
+  );
+
   return (
     <>
       {isMotionAllowed && (
-        <PauseRow>
+        <Block marginBottom="landingSpace16">
           <Button
             type="button"
+            kind={KIND.secondary}
+            size={SIZE.compact}
             onClick={toggleTour}
-            overrides={landingButton({ look: "secondary", isSmall: true })}
             data-testid="tour-pause"
           >
             {isHeld ? "Play tour" : "Pause tour"}
           </Button>
-        </PauseRow>
+        </Block>
       )}
-      <TourLayout
+      <Block
         onMouseEnter={pauseWhileHovered}
         onMouseLeave={resumeAfterHover}
         onFocus={holdTour}
         data-testid="page-tour"
       >
-        <TourTabs
-          activeIndex={activeIndex}
-          choosePage={choosePage}
-          isPlaying={isPlaying}
-          showNextPage={showNextPage}
-        />
-        <TourStage activeIndex={activeIndex} />
-      </TourLayout>
+        <Tabs
+          uid={TOUR_IDENTIFIER}
+          activeKey={String(activeIndex)}
+          onChange={({ activeKey }) => choosePage(Number(activeKey))}
+          orientation={
+            isWideLayout ? ORIENTATION.vertical : ORIENTATION.horizontal
+          }
+          activateOnFocus
+          overrides={{
+            TabList: {
+              props: {
+                "aria-label": "Pages in the portal",
+                onKeyDown: jumpToEnd,
+              },
+            },
+          }}
+        >
+          {TOUR_PAGES.map((page, index) => (
+            <Tab
+              key={String(index)}
+              title={
+                <TourTabTitle
+                  name={page.name}
+                  icon={page.icon}
+                  isWideLayout={isWideLayout}
+                />
+              }
+              overrides={{
+                TabPanel: {
+                  props:
+                    index === activeIndex
+                      ? { tabIndex: 0, "data-testid": "tour-panel" }
+                      : {},
+                },
+              }}
+            >
+              <TourStage
+                page={page}
+                progress={
+                  isPlaying ? <TourProgress percent={progressPercent} /> : null
+                }
+              />
+            </Tab>
+          ))}
+        </Tabs>
+      </Block>
     </>
   );
 };

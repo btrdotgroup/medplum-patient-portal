@@ -1,47 +1,24 @@
-import { useRef, type KeyboardEvent } from "react";
+import type { KeyboardEvent } from "react";
 
-const KEY_STEPS: Record<string, number> = {
-  ArrowDown: 1,
-  ArrowRight: 1,
-  ArrowUp: -1,
-  ArrowLeft: -1,
-};
+const findTabIdentifier = (uid: string, index: number) =>
+  `tabs-${uid}-tab-${index}`;
 
-const useTabListKeyboard = (
+const useTabListEnds = (
+  uid: string,
   tabCount: number,
-  activeIndex: number,
   chooseTab: (index: number) => void,
 ) => {
-  const tabReferences = useRef<(HTMLButtonElement | null)[]>([]);
-
-  const findNextIndex = (key: string) => {
-    if (key === "Home") {
-      return 0;
-    }
-    if (key === "End") {
-      return tabCount - 1;
-    }
-    const step = KEY_STEPS[key];
-    return step === undefined
-      ? undefined
-      : (activeIndex + step + tabCount) % tabCount;
-  };
-
-  const moveByKey = (event: KeyboardEvent) => {
-    const nextIndex = findNextIndex(event.key);
-    if (nextIndex === undefined) {
+  const jumpToEnd = (event: KeyboardEvent) => {
+    const index = { Home: 0, End: tabCount - 1 }[event.key];
+    if (index === undefined) {
       return;
     }
     event.preventDefault();
-    chooseTab(nextIndex);
-    tabReferences.current[nextIndex]?.focus();
+    chooseTab(index);
+    document.getElementById(findTabIdentifier(uid, index))?.focus();
   };
 
-  const referTab = (index: number) => (tab: HTMLButtonElement | null) => {
-    tabReferences.current[index] = tab;
-  };
-
-  return { moveByKey, referTab };
+  return { jumpToEnd };
 };
 
-export default useTabListKeyboard;
+export default useTabListEnds;

@@ -1,18 +1,17 @@
-import { styled, withStyle } from "baseui";
+import { Block } from "baseui/block";
+import type { FC, PropsWithChildren } from "react";
 
 import {
-  Card,
   CardHeader,
   Drawing,
-  ListRow,
-  RowNote,
+  DrawingCard,
+  ReferenceRange,
+  RowList,
+  StatusTag,
   Strong,
-} from "./drawing-styles";
+} from "./drawing-parts";
 import LandingIcon from "./landing-icon";
-import { centered, corners, padding } from "./landing-styles";
-import { color, media, size, text } from "./landing-theme";
 import SourceBadge from "./source-badge";
-import { ReferenceRange, StatusTag } from "./tour-marks";
 
 const PRESCRIPTIONS = [
   {
@@ -94,204 +93,154 @@ const HEALTH_RECORDS = [
   },
 ];
 
-const MedicationsList = withStyle(Drawing, { display: "grid", gap: "10px" });
-
-const PrescriptionCard = withStyle(Card, {
-  gridTemplateColumns: "38px minmax(0, 1fr) auto",
-  alignItems: "center",
-  gap: "14px",
-  [media.phone]: { gridTemplateColumns: "1fr", gap: "8px" },
-});
-
-const PillIcon = styled("span", {
-  ...centered,
-  width: size.pillIcon,
-  height: size.pillIcon,
-  ...corners(size.smallCardRadius),
-  backgroundColor: color.gray100,
-  [media.phone]: { display: "none" },
-});
-
-const PrescriptionText = styled("div", {
-  display: "grid",
-  gap: "2px",
-  minWidth: 0,
-});
-
-const Instruction = styled<"span", { $isPast: boolean }>(
-  "span",
-  ({ $isPast }) => ({
-    ...text.drawingText,
-    color: $isPast ? color.secondary : color.ink,
-  }),
+const SmallText: FC<PropsWithChildren<{ isMuted?: boolean }>> = ({
+  children,
+  isMuted = true,
+}) => (
+  <Block
+    as="span"
+    font="landingDrawingSmall"
+    color={isMuted ? "contentSecondary" : "contentPrimary"}
+  >
+    {children}
+  </Block>
 );
-
-const Prescriber = styled("span", {
-  ...text.drawingSmall,
-  color: color.secondary,
-});
-
-const ResultsGrid = withStyle(Drawing, {
-  display: "grid",
-  gridTemplateColumns: "1fr 1fr",
-  gap: "12px",
-  [media.phone]: { gridTemplateColumns: "1fr" },
-});
-
-const ResultCard = withStyle(Card, { gap: "8px" });
-
-const Flag = styled("span", {
-  ...text.drawingFlag,
-  backgroundColor: color.ink,
-  color: color.white,
-  ...corners("4px"),
-  ...padding("2px", "8px"),
-});
-
-const ResultValue = styled("p", {
-  marginTop: 0,
-  marginBottom: 0,
-  ...text.drawingValue,
-});
-
-const ResultUnit = styled("small", {
-  ...text.drawingUnit,
-  color: color.secondary,
-});
-
-const ResultFooter = styled("div", {
-  display: "flex",
-  justifyContent: "space-between",
-  gap: "8px",
-  ...text.drawingSmall,
-  color: color.secondary,
-});
-
-const RecordsArea = withStyle(Drawing, { display: "grid", gap: "10px" });
-
-const SortChoice = styled("div", {
-  display: "inline-flex",
-  justifySelf: "start",
-  backgroundColor: color.gray100,
-  ...corners(size.radius),
-  ...padding(size.segmentPadding, size.segmentPadding),
-  marginBottom: "8px",
-  ...text.segment,
-});
-
-const SortOption = styled<"span", { $isChosen?: boolean }>(
-  "span",
-  ({ $isChosen = false }) => ({
-    ...padding("5px", "12px"),
-    ...corners(size.tabIconRadius),
-    color: $isChosen ? color.ink : color.secondary,
-    backgroundColor: $isChosen ? color.white : "transparent",
-    boxShadow: $isChosen ? `0 1px 2px ${color.raisedShadow}` : "none",
-  }),
-);
-
-const RecordsCard = withStyle(Card, { ...padding("8px", "8px"), gap: "4px" });
-
-const RecordRow = withStyle(ListRow, {
-  borderTopWidth: 0,
-  borderRightWidth: 0,
-  borderBottomWidth: 0,
-  borderLeftWidth: 0,
-  ...corners(size.radius),
-  ...padding("6px", "8px"),
-  ":not(:first-child)": {
-    borderTop: `${size.hairline} solid ${color.gray100}`,
-    ...corners("0"),
-  },
-  [media.phone]: { flexWrap: "wrap" },
-});
-
-const RecordName = styled("span", { minWidth: 0 });
 
 export const MEDICATIONS_DRAWING = (
-  <MedicationsList>
+  <Drawing>
     {PRESCRIPTIONS.map((prescription) => {
       const isPast = prescription.status === "Completed";
       return (
-        <PrescriptionCard
-          key={`${prescription.name}-${prescription.date}`}
-          $isPast={isPast}
-        >
-          <PillIcon>
-            <LandingIcon name="pill" size={18} />
-          </PillIcon>
-          <PrescriptionText>
-            <CardHeader $isStart>
-              <Strong $isMuted={isPast}>{prescription.name}</Strong>
-              <StatusTag text={prescription.status} isHighlighted={!isPast} />
-            </CardHeader>
-            <Instruction $isPast={isPast}>
-              {prescription.instruction}
-            </Instruction>
-            <Prescriber>
-              {prescription.prescriber} · prescribed {prescription.date}
-            </Prescriber>
-          </PrescriptionText>
-          <SourceBadge source={prescription.source} />
-        </PrescriptionCard>
+        <DrawingCard key={`${prescription.name}-${prescription.date}`}>
+          <Block
+            display="grid"
+            gridTemplateColumns={[
+              "minmax(0, 1fr)",
+              "max-content minmax(0, 1fr) max-content",
+            ]}
+            alignItems="center"
+            gridGap="landingSpace14"
+          >
+            <Block
+              display={["none", "flex"]}
+              alignItems="center"
+              justifyContent="center"
+              width="landingAvatarRow"
+              height="landingAvatarRow"
+              backgroundColor="backgroundTertiary"
+            >
+              <LandingIcon name="pill" size={18} />
+            </Block>
+            <Block display="grid" gridGap="landingSpace2" minWidth="0">
+              <Block
+                display="flex"
+                flexWrap
+                alignItems="center"
+                gridGap="landingSpace10"
+              >
+                <Strong isMuted={isPast}>{prescription.name}</Strong>
+                <StatusTag text={prescription.status} isHighlighted={!isPast} />
+              </Block>
+              <Block
+                as="span"
+                font="landingDrawingText"
+                color={isPast ? "contentSecondary" : "contentPrimary"}
+              >
+                {prescription.instruction}
+              </Block>
+              <SmallText>
+                {prescription.prescriber} · prescribed {prescription.date}
+              </SmallText>
+            </Block>
+            <SourceBadge source={prescription.source} />
+          </Block>
+        </DrawingCard>
       );
     })}
-  </MedicationsList>
+  </Drawing>
 );
 
+interface Result {
+  name: string;
+  flag: { text: string; isHighlighted: boolean };
+  value: string;
+  unit: string;
+  range: { low: number; high: number; value: number };
+  referenceRange: string;
+  date: string;
+  source: string;
+}
+
+const RESULTS: Result[] = [
+  {
+    name: "Vitamin D",
+    flag: { text: "Low", isHighlighted: true },
+    value: "24",
+    unit: "ng/mL",
+    range: { low: 25, high: 83.3, value: 20 },
+    referenceRange: "Reference range 30–100 ng/mL",
+    date: "Oct 18, 2026",
+    source: "Harbor Laboratory",
+  },
+  {
+    name: "Hemoglobin A1c",
+    flag: { text: "Normal", isHighlighted: false },
+    value: "5.4",
+    unit: "%",
+    range: { low: 25, high: 65, value: 60 },
+    referenceRange: "Reference range 4–5.6 %",
+    date: "Sep 14, 2026",
+    source: "Pine Family Clinic",
+  },
+];
+
 export const TEST_RESULTS_DRAWING = (
-  <ResultsGrid>
-    <ResultCard>
-      <CardHeader>
-        <Strong>Vitamin D</Strong>
-        <Flag>Low</Flag>
-      </CardHeader>
-      <ResultValue>
-        24 <ResultUnit>ng/mL</ResultUnit>
-      </ResultValue>
-      <ReferenceRange low={25} high={83.3} value={20} />
-      <ResultFooter>
-        <span>Reference range 30–100 ng/mL</span>
-        <span>Oct 18, 2026</span>
-      </ResultFooter>
-      <SourceBadge source="Harbor Laboratory" />
-    </ResultCard>
-    <ResultCard>
-      <CardHeader>
-        <Strong>Hemoglobin A1c</Strong>
-        <StatusTag text="Normal" />
-      </CardHeader>
-      <ResultValue>
-        5.4 <ResultUnit>%</ResultUnit>
-      </ResultValue>
-      <ReferenceRange low={25} high={65} value={60} />
-      <ResultFooter>
-        <span>Reference range 4–5.6 %</span>
-        <span>Sep 14, 2026</span>
-      </ResultFooter>
-      <SourceBadge source="Pine Family Clinic" />
-    </ResultCard>
-  </ResultsGrid>
+  <Drawing columns={["minmax(0, 1fr)", "repeat(2, minmax(0, 1fr))"]}>
+    {RESULTS.map((result) => (
+      <DrawingCard key={result.name}>
+        <CardHeader>
+          <Strong>{result.name}</Strong>
+          <StatusTag
+            text={result.flag.text}
+            isHighlighted={result.flag.isHighlighted}
+          />
+        </CardHeader>
+        <Block as="p" font="landingDrawingValue" margin="0">
+          {result.value}{" "}
+          <Block as="small" font="landingDrawingUnit" color="contentSecondary">
+            {result.unit}
+          </Block>
+        </Block>
+        <ReferenceRange {...result.range} />
+        <Block
+          display="flex"
+          flexWrap
+          justifyContent="space-between"
+          gridGap="landingSpace8"
+        >
+          <SmallText>{result.referenceRange}</SmallText>
+          <SmallText>{result.date}</SmallText>
+        </Block>
+        <div>
+          <SourceBadge source={result.source} />
+        </div>
+      </DrawingCard>
+    ))}
+  </Drawing>
 );
 
 export const HEALTH_RECORDS_DRAWING = (
-  <RecordsArea>
-    <SortChoice aria-hidden="true">
-      <SortOption $isChosen>Newest first</SortOption>
-      <SortOption>By kind</SortOption>
-    </SortChoice>
-    <RecordsCard>
-      {HEALTH_RECORDS.map((record) => (
-        <RecordRow key={record.name}>
-          <RecordName>
-            {record.name}
-            <RowNote>
-              {record.kind} · {record.date}
-            </RowNote>
-          </RecordName>
-          <SourceBadge source={record.source} />
-        </RecordRow>
-      ))}
-    </RecordsCard>
-  </RecordsArea>
+  <Drawing>
+    <Block display="flex" gridGap="landingSpace6" aria-hidden="true">
+      <StatusTag text="Newest first" isHighlighted />
+      <StatusTag text="By kind" />
+    </Block>
+    <RowList
+      rows={HEALTH_RECORDS.map((record) => ({
+        title: record.name,
+        note: `${record.kind} · ${record.date}`,
+        end: <SourceBadge source={record.source} />,
+      }))}
+    />
+  </Drawing>
 );
