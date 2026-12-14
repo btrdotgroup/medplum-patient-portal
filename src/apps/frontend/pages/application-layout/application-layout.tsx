@@ -1,7 +1,6 @@
 import { Fragment, type FC, type PropsWithChildren } from "react";
 
-import { ApplicationShell, SyntheticDataNotice } from "../../components";
-import { configuration } from "../../configuration";
+import { ApplicationShell } from "../../components";
 import routes from "../../constants/routes";
 import { useAuthenticationContext, usePatientContext } from "../../contexts";
 import { nameAccountOwner } from "../../utilities";
@@ -28,9 +27,6 @@ const ApplicationLayout: FC<PropsWithChildren> = ({ children }) => {
     <ApplicationShell
       brand="Patient portal"
       navigationItems={navigationItems}
-      notice={
-        configuration.demoPatients.length > 0 ? <SyntheticDataNotice /> : null
-      }
       patientName={fullName}
       patientSwitcher={<PatientSwitcher />}
       isSignOutLoading={isSignOutLoading}

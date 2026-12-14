@@ -241,17 +241,12 @@ describe("Landing", () => {
     }
   });
 
-  it("says every record is synthetic, on the first page and in its footer", async () => {
+  it("calls itself no prototype, in its header or its footer, while the demo setting is on", async () => {
     await renderLanding();
 
-    expect(screen.getByTestId("synthetic-data-notice")).toHaveTextContent(
-      "Prototype · Synthetic data",
-    );
-    expect(screen.getByRole("banner")).toContainElement(
-      screen.getByTestId("synthetic-data-notice"),
-    );
-    expect(screen.getByRole("contentinfo")).toHaveTextContent(
-      "Prototype · all data shown is synthetic. Not a medical service. For a medical emergency, call 911.",
+    expect(screen.getByRole("banner")).not.toHaveTextContent(/prototype/i);
+    expect(screen.getByRole("contentinfo")).not.toHaveTextContent(
+      /prototype|synthetic|medical service|911/i,
     );
     expect(
       screen.getByRole("region", { name: "Try a demo patient" }),
@@ -689,12 +684,6 @@ describe("Landing", () => {
     expect(
       screen.queryByTestId("landing-synthetic-demo-data"),
     ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("synthetic-data-notice"),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByTestId("landing-footer-notice"),
-    ).not.toBeInTheDocument();
     expect(screen.getByRole("contentinfo")).not.toHaveTextContent(/synthetic/i);
     expect(screen.getByTestId("landing")).not.toHaveTextContent(/example\.com/);
   });
@@ -823,26 +812,16 @@ describe("Landing", () => {
   });
 
   it.each([routes.HOME, routes.MEDICATIONS])(
-    "says the data is synthetic on %s while the demo setting is on",
+    "calls %s no prototype while the demo setting is on",
     async (path) => {
       renderPortal(new MockClient({ profile: HomerSimpson }), path);
 
-      const notice = await screen.findByTestId("synthetic-data-notice");
-      expect(notice).toHaveTextContent("Prototype · Synthetic data");
-      expect(screen.getByRole("banner")).toContainElement(notice);
-      expect(screen.getByTestId("sidebar")).toBeInTheDocument();
+      expect(await screen.findByTestId("sidebar")).toBeInTheDocument();
+      const banner = screen.getByRole("banner");
+      expect(banner).toHaveTextContent("Patient portal");
+      expect(banner).not.toHaveTextContent(/prototype|synthetic/i);
     },
   );
-
-  it("shows no synthetic data notice on the portal's pages when the demo setting is off", async () => {
-    mockedConfiguration.demoPatients = [];
-    renderPortal(new MockClient({ profile: HomerSimpson }));
-
-    expect(await screen.findByTestId("home-greeting")).toBeInTheDocument();
-    expect(
-      screen.queryByTestId("synthetic-data-notice"),
-    ).not.toBeInTheDocument();
-  });
 
   it.each([routes.SIGN_IN, routes.SIGN_UP])(
     "names the portal on %s and links back to the first page",

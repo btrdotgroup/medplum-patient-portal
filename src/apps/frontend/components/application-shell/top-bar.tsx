@@ -6,7 +6,6 @@ import type { FC, ReactNode } from "react";
 interface TopBarProperties {
   brand: string;
   isNavigationOpen: boolean;
-  notice: ReactNode;
   onOpenNavigation: () => void;
   patientSwitcher: ReactNode;
 }
@@ -14,12 +13,10 @@ interface TopBarProperties {
 const TopBar: FC<TopBarProperties> = ({
   brand,
   isNavigationOpen,
-  notice,
   onOpenNavigation,
   patientSwitcher,
 }) => (
   <Block as="header">
-    {notice}
     <Block
       display="flex"
       flexWrap
