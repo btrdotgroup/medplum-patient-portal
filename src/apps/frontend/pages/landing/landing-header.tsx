@@ -2,7 +2,7 @@ import { Block } from "baseui/block";
 import { Button, KIND, SIZE } from "baseui/button";
 import type { FC } from "react";
 
-import { RouterLink, SyntheticDataNotice } from "../../components";
+import { RouterLink } from "../../components";
 import routes from "../../constants/routes";
 import { BrandName } from "./brand-mark";
 import { PageWidth } from "./landing-parts";
@@ -30,7 +30,6 @@ const LandingHeader: FC<{ hasDemoPatients: boolean }> = ({
     backgroundColor="backgroundPrimary"
     data-testid="landing-header"
   >
-    {hasDemoPatients && <SyntheticDataNotice />}
     <PageWidth>
       <Block
         display="flex"

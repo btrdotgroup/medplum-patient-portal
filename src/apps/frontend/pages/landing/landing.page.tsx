@@ -19,9 +19,7 @@ import { landingTheme } from "./landing-theme";
 import useScrollToAddressSection from "./section-address.hook";
 import SkipToContent from "./skip-to-content";
 
-const LandingFooter: FC<{ hasDemoPatients: boolean }> = ({
-  hasDemoPatients,
-}) => (
+const LandingFooter: FC = () => (
   <Block
     as="footer"
     paddingTop="landingSpace40"
@@ -31,27 +29,13 @@ const LandingFooter: FC<{ hasDemoPatients: boolean }> = ({
     <PageWidth>
       <Block
         display="flex"
-        flexWrap
-        alignItems="center"
-        justifyContent="space-between"
-        gridGap="landingSpace16"
+        flexDirection="column"
+        alignItems="flex-start"
+        gridGap="landingSpace8"
+        data-testid="landing-footer-brand"
       >
-        <Block display="flex" flexDirection="column" gridGap="landingSpace8">
-          <BrandName isSmall />
-          <BuiltByBetter />
-        </Block>
-        {hasDemoPatients && (
-          <Block
-            as="p"
-            font="landingSmaller"
-            color="contentSecondary"
-            margin="0"
-            data-testid="landing-footer-notice"
-          >
-            Prototype · all data shown is synthetic. Not a medical service. For
-            a medical emergency, call 911.
-          </Block>
-        )}
+        <BrandName isSmall />
+        <BuiltByBetter />
       </Block>
     </PageWidth>
   </Block>
@@ -82,7 +66,7 @@ const Landing: FC = () => {
           )}
           <DeveloperSection />
         </main>
-        <LandingFooter hasDemoPatients={hasDemoPatients} />
+        <LandingFooter />
       </Block>
     </ThemeProvider>
   );
