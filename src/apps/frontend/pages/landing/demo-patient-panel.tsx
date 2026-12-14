@@ -4,10 +4,10 @@ import { Card } from "baseui/card";
 import { KIND as TAG_KIND, SIZE as TAG_SIZE, Tag } from "baseui/tag";
 import type { FC } from "react";
 
+import { useDemoSignIn } from "../../hooks";
 import type { DemoPatient } from "../../types";
 import DemoCredential from "./demo-credential";
 import DemoPatientNetwork from "./demo-patient-network";
-import useDemoSignIn from "./demo-sign-in.hook";
 import LandingIcon from "./landing-icon";
 import { PlainList, PlainListItem } from "./landing-parts";
 import SourceBadge from "./source-badge";

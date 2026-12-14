@@ -1,6 +1,6 @@
 import { Banner, KIND as BANNER_KIND } from "baseui/banner";
 import { Block } from "baseui/block";
-import { Button, KIND as BUTTON_KIND, SIZE } from "baseui/button";
+import { Button, KIND as BUTTON_KIND, SIZE, WIDTH_TYPE } from "baseui/button";
 import { FormControl } from "baseui/form-control";
 import { Input } from "baseui/input";
 import { ParagraphSmall } from "baseui/typography";
@@ -10,13 +10,17 @@ import { Controller } from "react-hook-form";
 import { RouterLink } from "../../components";
 import { configuration } from "../../configuration";
 import routes from "../../constants/routes";
-import useSignInForm from "./sign-in-form.hook";
+import type { SignInFormState } from "./sign-in.hook";
 
-const SignInForm: FC = () => {
+interface SignInFormProperties {
+  signInForm: SignInFormState;
+}
+
+const SignInForm: FC<SignInFormProperties> = ({
+  signInForm: { control, isSignInLoading, signInError, submitSignIn },
+}) => {
   const emailIdentifier = useId();
   const passwordIdentifier = useId();
-  const { control, isSignInLoading, signInError, submitSignIn } =
-    useSignInForm();
 
   return (
     <form onSubmit={submitSignIn} noValidate>
@@ -50,6 +54,7 @@ const SignInForm: FC = () => {
               onChange={field.onChange}
               onBlur={field.onBlur}
               disabled={isSignInLoading}
+              size={SIZE.compact}
               overrides={{ Input: { props: { "data-testid": "email" } } }}
             />
           </FormControl>
@@ -77,6 +82,7 @@ const SignInForm: FC = () => {
               onChange={field.onChange}
               onBlur={field.onBlur}
               disabled={isSignInLoading}
+              size={SIZE.compact}
               overrides={{ Input: { props: { "data-testid": "password" } } }}
             />
           </FormControl>
@@ -86,6 +92,7 @@ const SignInForm: FC = () => {
         type="submit"
         kind={BUTTON_KIND.primary}
         size={SIZE.compact}
+        widthType={WIDTH_TYPE.fill}
         isLoading={isSignInLoading}
         data-testid="sign-in"
       >

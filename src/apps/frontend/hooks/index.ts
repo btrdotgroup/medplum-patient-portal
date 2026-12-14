@@ -1,6 +1,7 @@
 import useAsynchronousResultState from "./asynchronous-result-state.hook";
 import useAsynchronousResult from "./asynchronous-result.hook";
 import useAsynchronous from "./asynchronous.hook";
+import useDemoSignIn from "./demo-sign-in.hook";
 import useFocusAfterRetry from "./focus-after-retry.hook";
 import useReader from "./reader.hook";
 import useRecordAddress from "./record-address.hook";
@@ -16,6 +17,7 @@ export {
   useAsynchronous,
   useAsynchronousResult,
   useAsynchronousResultState,
+  useDemoSignIn,
   useFocusAfterRetry,
   useReader,
   useRecordAddress,

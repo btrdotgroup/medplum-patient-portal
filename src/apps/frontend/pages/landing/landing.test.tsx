@@ -835,7 +835,20 @@ describe("Landing", () => {
     },
   );
 
-  it.each([routes.SIGN_IN, routes.SIGN_UP])(
+  it("goes back to the first page from the sign-in page", async () => {
+    const user = userEvent.setup();
+    renderPortal(new MockClient({ profile: null }), routes.SIGN_IN);
+
+    const backLink = await screen.findByTestId("sign-in-back");
+    expect(backLink).toHaveAccessibleName("Back to the first page");
+    await user.click(backLink);
+
+    expect(
+      await screen.findByTestId("landing", {}, FIRST_PAGE_WAIT),
+    ).toBeInTheDocument();
+  });
+
+  it.each([routes.SIGN_UP])(
     "names the portal on %s and links back to the first page",
     async (path) => {
       const user = userEvent.setup();
