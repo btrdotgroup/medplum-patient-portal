@@ -115,7 +115,9 @@ const pressKey = (key: keyof typeof ARROW_KEYS) =>
   });
 
 const ARROW_KEYS = {
+  ArrowLeft: KEY_CODE.ARROW_LEFT,
   ArrowUp: KEY_CODE.ARROW_UP,
+  ArrowRight: KEY_CODE.ARROW_RIGHT,
   ArrowDown: KEY_CODE.ARROW_DOWN,
 } as const;
 
@@ -126,8 +128,40 @@ const matchLaptopWidth = (query: string) =>
     matches: query.startsWith("(min-width:"),
   });
 
-const expectTourStill = () =>
-  expect(screen.queryByTestId("tour-progress")).not.toBeInTheDocument();
+const controlTabListView = () => {
+  const observedElements: Element[] = [];
+  let reportView: (intersectionRatio: number) => void = () => undefined;
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      readonly root = null;
+      readonly rootMargin = "";
+      readonly scrollMargin = "";
+      readonly thresholds = [1];
+      constructor(callback: IntersectionObserverCallback) {
+        reportView = (intersectionRatio) =>
+          callback(
+            [{ intersectionRatio } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          );
+      }
+      observe = (element: Element) => observedElements.push(element);
+      unobserve = () => undefined;
+      disconnect = () => undefined;
+      takeRecords = () => [];
+    },
+  );
+  return {
+    observedElements,
+    reportTabListView: (intersectionRatio: number) =>
+      act(() => reportView(intersectionRatio)),
+  };
+};
+
+const expectTourStillOn = (pageName: string) => {
+  finishTourStep();
+  expect(readSelectedTab("Pages in the portal")).toHaveTextContent(pageName);
+};
 
 const fakeTimers = () =>
   vi.useFakeTimers({
@@ -197,9 +231,12 @@ describe("Landing", () => {
   it("says every record is synthetic, on the first page and in its footer", async () => {
     await renderLanding();
 
-    expect(
-      screen.getByTestId("landing-synthetic-data-notice"),
-    ).toHaveTextContent("Prototype · Synthetic data");
+    expect(screen.getByTestId("synthetic-data-notice")).toHaveTextContent(
+      "Prototype · Synthetic data",
+    );
+    expect(screen.getByRole("banner")).toContainElement(
+      screen.getByTestId("synthetic-data-notice"),
+    );
     expect(screen.getByRole("contentinfo")).toHaveTextContent(
       "Prototype · all data shown is synthetic. Not a medical service. For a medical emergency, call 911.",
     );
@@ -258,22 +295,61 @@ describe("Landing", () => {
     expect(readSelectedTab("Pages in the portal")).toHaveTextContent(
       "Health profile",
     );
+    expect(
+      within(screen.getByTestId("page-tour")).queryByRole("progressbar"),
+    ).not.toBeInTheDocument();
 
     fireEvent.mouseEnter(screen.getByTestId("page-tour"));
-    expectTourStill();
+    expectTourStillOn("Health profile");
+  });
+
+  it("moves the tour on only while its tabs are fully in view, so it never scrolls the page back to them", async () => {
+    fakeTourTimers();
+    allowMotion();
+    const { observedElements, reportTabListView } = controlTabListView();
+    await renderLanding();
+
+    expect(observedElements).toEqual([
+      screen.getByRole("tablist", { name: "Pages in the portal" }),
+    ]);
+    reportTabListView(0.5);
+    expectTourStillOn("Home");
+
+    reportTabListView(1);
+    finishTourStep();
     expect(readSelectedTab("Pages in the portal")).toHaveTextContent(
       "Health profile",
     );
+    expect(screen.getByTestId("tour-pause")).toHaveTextContent("Pause tour");
+  });
+
+  it("moves the tour with the left and right arrows while its tabs sit in a row on a small screen", async () => {
+    window.matchMedia = smallScreenMatchMedia;
+    await renderLanding();
+
+    expect(
+      screen.getByRole("tablist", { name: "Pages in the portal" }),
+    ).toHaveAttribute("aria-orientation", "horizontal");
+    act(() => screen.getByRole("tab", { name: "Home" }).focus());
+    pressKey("ArrowRight");
+    expect(readSelectedTab("Pages in the portal")).toHaveTextContent(
+      "Health profile",
+    );
+    expect(screen.getByRole("tab", { name: "Health profile" })).toHaveFocus();
+
+    pressKey("ArrowLeft");
+    expect(readSelectedTab("Pages in the portal")).toHaveTextContent("Home");
+    expect(screen.getByRole("tab", { name: "Home" })).toHaveFocus();
   });
 
   it("stops the tour once the visitor moves focus into it", async () => {
+    fakeTourTimers();
     allowMotion();
     await renderLanding();
 
     fireEvent.focus(screen.getByRole("tab", { name: "Home" }));
-    expectTourStill();
 
-    expect(readSelectedTab("Pages in the portal")).toHaveTextContent("Home");
+    expectTourStillOn("Home");
   });
 
   it("moves the tour on again once the pointer leaves it, but not after focus moved into it", async () => {
@@ -283,7 +359,7 @@ describe("Landing", () => {
     const tour = screen.getByTestId("page-tour");
 
     fireEvent.mouseEnter(tour);
-    expectTourStill();
+    expectTourStillOn("Home");
     expect(screen.getByTestId("tour-pause")).toHaveTextContent("Pause tour");
 
     fireEvent.mouseLeave(tour);
@@ -295,11 +371,14 @@ describe("Landing", () => {
     fireEvent.mouseEnter(tour);
     fireEvent.focus(screen.getByRole("tab", { name: "Health profile" }));
     fireEvent.mouseLeave(tour);
-    expectTourStill();
+    expectTourStillOn("Health profile");
     expect(screen.getByTestId("tour-pause")).toHaveTextContent("Play tour");
 
     fireEvent.click(screen.getByTestId("tour-pause"));
-    expect(screen.getByTestId("tour-progress")).toBeInTheDocument();
+    finishTourStep();
+    expect(readSelectedTab("Pages in the portal")).toHaveTextContent(
+      "Appointments",
+    );
   });
 
   it("dates the tour's next visit two weeks ahead, in the visitor's own time, worded as Home and Appointments word it", async () => {
@@ -337,11 +416,12 @@ describe("Landing", () => {
   });
 
   it("keeps the tour still when the visitor prefers reduced motion", async () => {
+    fakeTourTimers();
     await renderLanding();
 
-    expectTourStill();
-    expect(readSelectedTab("Pages in the portal")).toHaveTextContent("Home");
+    expectTourStillOn("Home");
   });
+
   it("moves between demo patients with the arrow keys, wrapping at either end", async () => {
     await renderLanding();
     const eleanorTab = screen.getByRole("tab", { name: /Eleanor Walsh/ });
@@ -498,6 +578,30 @@ describe("Landing", () => {
     expect(screen.getAllByRole("status")[0]).toHaveTextContent("Copied");
   });
 
+  it("keeps each credential's copy button and its status inside the value they belong to", async () => {
+    await renderLanding();
+
+    const credentials = screen.getByTestId("demo-patient-credentials");
+    expect(
+      [...credentials.children].map((credential) =>
+        [...credential.children].map((part) => part.tagName),
+      ),
+    ).toEqual([
+      ["DT", "DD"],
+      ["DT", "DD"],
+    ]);
+    for (const testIdentifier of [
+      "demo-patient-email",
+      "demo-patient-password",
+    ]) {
+      const value = screen.getByTestId(testIdentifier).closest("dd");
+      expect(value).toContainElement(
+        screen.getByTestId(`${testIdentifier}-copy`),
+      );
+      expect(value?.querySelector('[role="status"]')).toBeInTheDocument();
+    }
+  });
+
   it("says to select the text when the browser refuses to copy it", async () => {
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(
@@ -507,9 +611,15 @@ describe("Landing", () => {
 
     await user.click(screen.getByTestId("demo-patient-password-copy"));
 
+    const copyError = await screen.findByTestId(
+      "demo-patient-password-copy-error",
+    );
+    expect(copyError).toHaveTextContent(
+      "Could not copy. Select the text to copy it.",
+    );
     expect(
-      await screen.findByTestId("demo-patient-password-copy-error"),
-    ).toHaveTextContent("Could not copy. Select the text to copy it.");
+      screen.getByTestId("demo-patient-password").closest("dd"),
+    ).toContainElement(copyError);
     expect(screen.getByTestId("demo-patient-password-copy")).toHaveTextContent(
       "Copy",
     );
@@ -533,7 +643,7 @@ describe("Landing", () => {
       screen.queryByTestId("landing-synthetic-demo-data"),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByTestId("landing-synthetic-data-notice"),
+      screen.queryByTestId("synthetic-data-notice"),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByTestId("landing-footer-notice"),
@@ -670,9 +780,9 @@ describe("Landing", () => {
     async (path) => {
       renderPortal(new MockClient({ profile: HomerSimpson }), path);
 
-      expect(
-        await screen.findByTestId("synthetic-data-notice"),
-      ).toHaveTextContent("Prototype · Synthetic data");
+      const notice = await screen.findByTestId("synthetic-data-notice");
+      expect(notice).toHaveTextContent("Prototype · Synthetic data");
+      expect(screen.getByRole("banner")).toContainElement(notice);
       expect(screen.getByTestId("sidebar")).toBeInTheDocument();
     },
   );
@@ -866,8 +976,7 @@ describe("Landing", () => {
 
     fireEvent.click(screen.getByTestId("tour-pause"));
     expect(screen.getByTestId("tour-pause")).toHaveTextContent("Play tour");
-    expectTourStill();
-    expect(readSelectedTab("Pages in the portal")).toHaveTextContent("Home");
+    expectTourStillOn("Home");
 
     fireEvent.click(screen.getByTestId("tour-pause"));
     expect(screen.getByTestId("tour-pause")).toHaveTextContent("Pause tour");
@@ -888,6 +997,24 @@ describe("Landing", () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it("offers a keyboard a link past the header to the main content, shown once it has focus", async () => {
+    const user = userEvent.setup();
+    await renderLanding();
+    const skipLink = screen.getByTestId("landing-skip-to-content");
+
+    expect(skipLink).toHaveTextContent("Skip to content");
+    expect(skipLink).toHaveAttribute("href", "#main");
+    expect(screen.getByRole("main")).toHaveAttribute("id", "main");
+    expect(skipLink.parentElement).toHaveClass("visually-hidden");
+
+    await user.tab();
+    expect(skipLink).toHaveFocus();
+    expect(skipLink.parentElement).not.toHaveClass("visually-hidden");
+
+    await user.tab();
+    expect(skipLink.parentElement).toHaveClass("visually-hidden");
+  });
+
   it("offers no pause button when the tour cannot move on its own", async () => {
     await renderLanding();
 
@@ -904,11 +1031,8 @@ describe("Landing", () => {
       "Health profile",
     );
     act(() => setMotionAllowed(false));
-    expectTourStill();
 
-    expect(readSelectedTab("Pages in the portal")).toHaveTextContent(
-      "Health profile",
-    );
+    expectTourStillOn("Health profile");
     expect(screen.queryByTestId("tour-pause")).not.toBeInTheDocument();
   });
 
@@ -923,6 +1047,42 @@ describe("Landing", () => {
     expect(readSelectedTab("Pages in the portal")).toHaveTextContent(
       "Health profile",
     );
+  });
+
+  it("names the chosen demo patient's clinics in the drawing on a wider screen, where they fit", async () => {
+    await renderLanding();
+
+    expect(
+      screen
+        .getAllByTestId("demo-patient-network-source")
+        .map((name) => name.textContent),
+    ).toEqual(["Oak Dermatology", "Harbor Laboratory"]);
+    expect(
+      screen.queryByTestId("demo-patient-sources"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lists the chosen demo patient's clinics below the drawing on a phone, where their names would not fit in it", async () => {
+    const user = userEvent.setup();
+    window.matchMedia = smallScreenMatchMedia;
+    await renderLanding();
+
+    expect(
+      screen.queryByTestId("demo-patient-network-source"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("demo-patient-sources"))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Oak Dermatology", "Harbor Laboratory"]);
+
+    await user.click(screen.getByRole("tab", { name: /Liam Carter/ }));
+
+    expect(
+      within(screen.getByTestId("demo-patient-sources"))
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual(["Cedar Urgent Care"]);
   });
 
   it("draws the chosen demo patient's initials, and keeps the initials in the list from screen readers", async () => {

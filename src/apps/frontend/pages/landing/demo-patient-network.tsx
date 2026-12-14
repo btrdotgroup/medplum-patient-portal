@@ -2,13 +2,15 @@ import type { FC } from "react";
 
 import type { DemoPatient } from "../../types";
 import { readInitials } from "./landing-content";
-import { landingTheme, SOURCE_SHADES } from "./landing-theme";
+import { landingTheme } from "./landing-theme";
 import useMotionAllowed from "./motion-allowed.hook";
-import findShadeIndex from "./source-shade";
+import findSourceShade from "./source-shade";
 
 const { colors, typography } = landingTheme;
 const FONT_FAMILY = typography.landingBody.fontFamily;
 const LINK_LENGTH = 80;
+const VIEW_BOX_WITH_SOURCE_NAMES = "-40 -12 280 172";
+const VIEW_BOX_WITHOUT_SOURCE_NAMES = "0 0 200 140";
 
 interface Place {
   x: number;
@@ -23,10 +25,15 @@ const placeSource = (index: number, sourceCount: number): Place => {
   return { x: 100 + Math.cos(angle) * 74, y: 70 + Math.sin(angle) * 50 };
 };
 
-const shadeOf = (source: string) =>
-  colors[SOURCE_SHADES[findShadeIndex(source)]];
+interface DemoPatientNetworkProperties {
+  patient: DemoPatient;
+  hasSourceNames: boolean;
+}
 
-const DemoPatientNetwork: FC<{ patient: DemoPatient }> = ({ patient }) => {
+const DemoPatientNetwork: FC<DemoPatientNetworkProperties> = ({
+  hasSourceNames,
+  patient,
+}) => {
   const isMotionAllowed = useMotionAllowed();
   const places = patient.sources.map((_, index) =>
     placeSource(index, patient.sources.length),
@@ -34,8 +41,11 @@ const DemoPatientNetwork: FC<{ patient: DemoPatient }> = ({ patient }) => {
   return (
     <svg
       width="100%"
-      viewBox="0 -12 200 172"
-      overflow="visible"
+      viewBox={
+        hasSourceNames
+          ? VIEW_BOX_WITH_SOURCE_NAMES
+          : VIEW_BOX_WITHOUT_SOURCE_NAMES
+      }
       aria-hidden="true"
     >
       {places.map((place, index) => (
@@ -47,7 +57,7 @@ const DemoPatientNetwork: FC<{ patient: DemoPatient }> = ({ patient }) => {
           y2={place.y}
           strokeWidth="2.5"
           opacity="0.6"
-          stroke={shadeOf(patient.sources[index])}
+          stroke={findSourceShade(patient.sources[index])}
           strokeDasharray={isMotionAllowed ? LINK_LENGTH : undefined}
           strokeDashoffset={isMotionAllowed ? LINK_LENGTH : undefined}
         >
@@ -82,21 +92,24 @@ const DemoPatientNetwork: FC<{ patient: DemoPatient }> = ({ patient }) => {
             cx={place.x}
             cy={place.y}
             r="9"
-            fill={shadeOf(patient.sources[index])}
+            fill={findSourceShade(patient.sources[index])}
             stroke={colors.contentPrimary}
             strokeWidth="1.5"
           />
-          <text
-            x={place.x}
-            y={place.y < 60 ? place.y - 15 : place.y + 23}
-            textAnchor="middle"
-            fontFamily={FONT_FAMILY}
-            fontSize="10.5"
-            fontWeight="600"
-            fill={colors.contentPrimary}
-          >
-            {patient.sources[index]}
-          </text>
+          {hasSourceNames && (
+            <text
+              x={place.x}
+              y={place.y < 60 ? place.y - 15 : place.y + 23}
+              textAnchor="middle"
+              fontFamily={FONT_FAMILY}
+              fontSize="10.5"
+              fontWeight="600"
+              fill={colors.contentPrimary}
+              data-testid="demo-patient-network-source"
+            >
+              {patient.sources[index]}
+            </text>
+          )}
         </g>
       ))}
       <circle

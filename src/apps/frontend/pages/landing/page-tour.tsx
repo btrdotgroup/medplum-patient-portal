@@ -1,13 +1,13 @@
 import { Block } from "baseui/block";
 import { Button, KIND, SIZE } from "baseui/button";
 import { Card } from "baseui/card";
-import { ProgressBar, SIZE as PROGRESS_SIZE } from "baseui/progress-bar";
 import { ORIENTATION, Tab, Tabs } from "baseui/tabs-motion";
 import type { FC, ReactNode } from "react";
 
 import LandingIcon, { type LandingIconName } from "./landing-icon";
 import { landingTheme } from "./landing-theme";
 import usePageTour from "./page-tour.hook";
+import useTabListEnds from "./tab-list-ends.hook";
 import {
   CARE_PLANS_DRAWING,
   PEOPLE_AND_ACCESS_DRAWING,
@@ -22,7 +22,6 @@ import {
   MEDICATIONS_DRAWING,
   TEST_RESULTS_DRAWING,
 } from "./tour-later-pages";
-import useTabListEnds from "./tab-list-keyboard.hook";
 import useWideLayout from "./wide-layout.hook";
 
 const TOUR_IDENTIFIER = "tour";
@@ -99,10 +98,7 @@ const WindowDots: FC = () => (
   </svg>
 );
 
-const TourStage: FC<{ page: TourPage; progress: ReactNode }> = ({
-  page,
-  progress,
-}) => (
+const TourStage: FC<{ page: TourPage }> = ({ page }) => (
   <Block minWidth="0">
     <Card>
       <Block
@@ -125,7 +121,6 @@ const TourStage: FC<{ page: TourPage; progress: ReactNode }> = ({
           Eleanor Walsh · example data
         </Block>
       </Block>
-      {progress}
       <Block
         minHeight={["0", "landingFrameMinimum"]}
         backgroundColor="backgroundSecondary"
@@ -170,15 +165,6 @@ const TourTabTitle: FC<{
   </Block>
 );
 
-const TourProgress: FC<{ percent: number }> = ({ percent }) => (
-  <ProgressBar
-    value={percent}
-    size={PROGRESS_SIZE.small}
-    ariaLabel="Time until the tour shows the next page"
-    overrides={{ Root: { props: { "data-testid": "tour-progress" } } }}
-  />
-);
-
 const PageTour: FC = () => {
   const isWideLayout = useWideLayout("medium");
   const {
@@ -187,9 +173,8 @@ const PageTour: FC = () => {
     holdTour,
     isHeld,
     isMotionAllowed,
-    isPlaying,
+    observeTabList,
     pauseWhileHovered,
-    progressPercent,
     resumeAfterHover,
     toggleTour,
   } = usePageTour(TOUR_PAGES.length);
@@ -234,6 +219,7 @@ const PageTour: FC = () => {
               props: {
                 "aria-label": "Pages in the portal",
                 onKeyDown: jumpToEnd,
+                ref: observeTabList,
               },
             },
           }}
@@ -257,12 +243,7 @@ const PageTour: FC = () => {
                 },
               }}
             >
-              <TourStage
-                page={page}
-                progress={
-                  isPlaying ? <TourProgress percent={progressPercent} /> : null
-                }
-              />
+              <TourStage page={page} />
             </Tab>
           ))}
         </Tabs>

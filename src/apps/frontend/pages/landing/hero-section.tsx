@@ -13,10 +13,6 @@ interface HeroSectionProperties {
   isSignUpEnabled: boolean;
 }
 
-const routerLinkButton = (testIdentifier: string) => ({
-  BaseButton: { props: { $as: RouterLink, "data-testid": testIdentifier } },
-});
-
 const HeroActions: FC<HeroSectionProperties> = ({
   hasDemoPatients,
   isSignUpEnabled,
@@ -40,7 +36,8 @@ const HeroActions: FC<HeroSectionProperties> = ({
       <Button
         href={routes.SIGN_UP}
         kind={KIND.secondary}
-        overrides={routerLinkButton("landing-create-account")}
+        overrides={{ BaseButton: { props: { $as: RouterLink } } }}
+        data-testid="landing-create-account"
       >
         Create account
       </Button>
@@ -48,7 +45,8 @@ const HeroActions: FC<HeroSectionProperties> = ({
     <Button
       href={routes.SIGN_IN}
       kind={KIND.secondary}
-      overrides={routerLinkButton("landing-sign-in")}
+      overrides={{ BaseButton: { props: { $as: RouterLink } } }}
+      data-testid="landing-sign-in"
     >
       Sign in
     </Button>

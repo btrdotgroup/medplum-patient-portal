@@ -2,7 +2,7 @@ import { Block } from "baseui/block";
 import { Button, KIND, SIZE } from "baseui/button";
 import type { FC } from "react";
 
-import { RouterLink } from "../../components";
+import { RouterLink, SyntheticDataNotice } from "../../components";
 import routes from "../../constants/routes";
 import { BrandName } from "./brand-mark";
 import { PageWidth } from "./landing-parts";
@@ -16,11 +16,7 @@ const SectionLink: FC<{
     href={href}
     kind={KIND.tertiary}
     size={SIZE.compact}
-    overrides={
-      testIdentifier
-        ? { BaseButton: { props: { "data-testid": testIdentifier } } }
-        : undefined
-    }
+    data-testid={testIdentifier}
   >
     {label}
   </Button>
@@ -34,6 +30,7 @@ const LandingHeader: FC<{ hasDemoPatients: boolean }> = ({
     backgroundColor="backgroundPrimary"
     data-testid="landing-header"
   >
+    {hasDemoPatients && <SyntheticDataNotice />}
     <PageWidth>
       <Block
         display="flex"
@@ -71,14 +68,8 @@ const LandingHeader: FC<{ hasDemoPatients: boolean }> = ({
           href={routes.SIGN_IN}
           kind={KIND.secondary}
           size={SIZE.compact}
-          overrides={{
-            BaseButton: {
-              props: {
-                $as: RouterLink,
-                "data-testid": "landing-header-sign-in",
-              },
-            },
-          }}
+          overrides={{ BaseButton: { props: { $as: RouterLink } } }}
+          data-testid="landing-header-sign-in"
         >
           <Block as="span" whiteSpace="nowrap">
             Sign in

@@ -1,10 +1,10 @@
 import type { KeyboardEvent } from "react";
 
-const findTabIdentifier = (uid: string, index: number) =>
-  `tabs-${uid}-tab-${index}`;
+const findTabIdentifier = (tabsIdentifier: string, index: number) =>
+  `tabs-${tabsIdentifier}-tab-${index}`;
 
 const useTabListEnds = (
-  uid: string,
+  tabsIdentifier: string,
   tabCount: number,
   chooseTab: (index: number) => void,
 ) => {
@@ -15,7 +15,7 @@ const useTabListEnds = (
     }
     event.preventDefault();
     chooseTab(index);
-    document.getElementById(findTabIdentifier(uid, index))?.focus();
+    document.getElementById(findTabIdentifier(tabsIdentifier, index))?.focus();
   };
 
   return { jumpToEnd };

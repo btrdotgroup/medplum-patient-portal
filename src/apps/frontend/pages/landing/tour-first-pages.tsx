@@ -9,9 +9,8 @@ import {
 } from "react";
 
 import { RouterLink } from "../../components";
-import constant from "../../constants";
 import routes from "../../constants/routes";
-import { formatRecordDateTime } from "../../utilities";
+import { formatRecordDateTime, formatVisitStart } from "../../utilities";
 import {
   BigTitle,
   Byline,
@@ -30,15 +29,6 @@ import {
 import LandingIcon from "./landing-icon";
 import { EXAMPLE_SOURCES, findExampleVisitStart } from "./landing-content";
 import SourceBadge from "./source-badge";
-
-const formatHomeVisit = (start: Date) =>
-  `${start.toLocaleDateString(constant.LOCALE, {
-    month: "short",
-    day: "numeric",
-  })} · ${start.toLocaleTimeString(constant.LOCALE, {
-    hour: "numeric",
-    minute: "2-digit",
-  })}`;
 
 const useExampleVisitStart = () => {
   const [visitStart] = useState(() => findExampleVisitStart(new Date()));
@@ -116,7 +106,7 @@ export const HomeDrawing: FC = () => {
         </Kicker>
         <BigTitle>Care review</BigTitle>
         <VisitTime testIdentifier="tour-home-next-visit">
-          {formatHomeVisit(visitStart)}
+          {formatVisitStart(visitStart)}
         </VisitTime>
         <Byline>
           Dr. Mira Chen · <SourceBadge source="Oak Dermatology" />
@@ -243,14 +233,8 @@ export const AppointmentsDrawing: FC = () => {
         <Button
           href={routes.SIGN_IN}
           startEnhancer={<LandingIcon name="plus" size={16} />}
-          overrides={{
-            BaseButton: {
-              props: {
-                $as: RouterLink,
-                "data-testid": "tour-book-appointment",
-              },
-            },
-          }}
+          overrides={{ BaseButton: { props: { $as: RouterLink } } }}
+          data-testid="tour-book-appointment"
         >
           Book appointment
         </Button>

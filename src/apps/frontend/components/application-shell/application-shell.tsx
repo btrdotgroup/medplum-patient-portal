@@ -67,10 +67,10 @@ const ApplicationShell: FC<PropsWithChildren<ApplicationShellProperties>> = ({
 
   return (
     <Block display="flex" flexDirection="column" minHeight="100vh">
-      {notice}
       <TopBar
         brand={brand}
         isNavigationOpen={isNavigationOpen}
+        notice={notice}
         onOpenNavigation={openNavigation}
         patientSwitcher={patientSwitcher}
       />

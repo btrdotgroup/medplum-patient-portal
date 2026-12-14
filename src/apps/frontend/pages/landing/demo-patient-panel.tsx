@@ -9,6 +9,9 @@ import DemoCredential from "./demo-credential";
 import DemoPatientNetwork from "./demo-patient-network";
 import useDemoSignIn from "./demo-sign-in.hook";
 import LandingIcon from "./landing-icon";
+import { PlainList, PlainListItem } from "./landing-parts";
+import SourceBadge from "./source-badge";
+import useWideLayout from "./wide-layout.hook";
 
 interface DemoPatientPanelProperties {
   patient: DemoPatient;
@@ -48,38 +51,63 @@ const DemoPatientSignIn: FC<{ patient: DemoPatient }> = ({ patient }) => {
   );
 };
 
-const PatientSummary: FC<{ patient: DemoPatient }> = ({ patient }) => (
-  <Block
-    display="grid"
-    justifyItems="center"
-    gridGap="landingSpace12"
-    paddingTop="landingSpace8"
+const PatientSources: FC<{ sources: string[] }> = ({ sources }) => (
+  <PlainList
+    display="flex"
+    flexWrap
+    justifyContent="center"
+    gridGap="landingSpace8"
+    margin="0"
+    padding="0"
+    data-testid="demo-patient-sources"
   >
-    <Block width="100%" maxWidth="landingNetwork">
-      <DemoPatientNetwork patient={patient} />
-    </Block>
-    <Tag
-      closeable={false}
-      kind={TAG_KIND.neutral}
-      size={TAG_SIZE.small}
-      contentMaxWidth={null}
-    >
-      {patient.journey}
-    </Tag>
-    <Block as="h3" font="landingPatientHeading" margin="0">
-      {patient.name}
-    </Block>
-    <Block
-      as="p"
-      font="landingPatientRecord"
-      color="contentSecondary"
-      maxWidth="landingRecordWidth"
-      margin="0"
-    >
-      {patient.record}
-    </Block>
-  </Block>
+    {sources.map((source) => (
+      <PlainListItem key={source}>
+        <SourceBadge source={source} />
+      </PlainListItem>
+    ))}
+  </PlainList>
 );
+
+const PatientSummary: FC<{ patient: DemoPatient }> = ({ patient }) => {
+  const hasRoomForSourceNames = useWideLayout("small");
+  return (
+    <Block
+      display="grid"
+      justifyItems="center"
+      gridGap="landingSpace12"
+      paddingTop="landingSpace8"
+    >
+      <Block width="100%" maxWidth="landingNetwork">
+        <DemoPatientNetwork
+          patient={patient}
+          hasSourceNames={hasRoomForSourceNames}
+        />
+      </Block>
+      {!hasRoomForSourceNames && <PatientSources sources={patient.sources} />}
+      <Tag
+        closeable={false}
+        kind={TAG_KIND.neutral}
+        size={TAG_SIZE.small}
+        contentMaxWidth={null}
+      >
+        {patient.journey}
+      </Tag>
+      <Block as="h3" font="landingPatientHeading" margin="0">
+        {patient.name}
+      </Block>
+      <Block
+        as="p"
+        font="landingPatientRecord"
+        color="contentSecondary"
+        maxWidth="landingRecordWidth"
+        margin="0"
+      >
+        {patient.record}
+      </Block>
+    </Block>
+  );
+};
 
 const DemoPatientPanel: FC<DemoPatientPanelProperties> = ({
   isPasswordShared,
@@ -95,6 +123,7 @@ const DemoPatientPanel: FC<DemoPatientPanelProperties> = ({
           gridTemplateColumns={["minmax(0, 1fr)", "repeat(2, minmax(0, 1fr))"]}
           gridGap="landingSpace8"
           margin="0"
+          data-testid="demo-patient-credentials"
         >
           <DemoCredential
             label="Email"

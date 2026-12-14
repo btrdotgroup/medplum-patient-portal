@@ -1,8 +1,8 @@
 import { Tag, KIND as TAG_KIND, SIZE as TAG_SIZE } from "baseui/tag";
 import type { FC } from "react";
 
-import { landingTheme, SOURCE_SHADES } from "./landing-theme";
-import findShadeIndex from "./source-shade";
+import { landingTheme } from "./landing-theme";
+import findSourceShade from "./source-shade";
 
 const { colors } = landingTheme;
 
@@ -12,7 +12,7 @@ export const SourceDot: FC<{ source: string }> = ({ source }) => (
       cx="5"
       cy="5"
       r="4.25"
-      fill={colors[SOURCE_SHADES[findShadeIndex(source)]]}
+      fill={findSourceShade(source)}
       stroke={colors.contentPrimary}
       strokeWidth="1.5"
     />

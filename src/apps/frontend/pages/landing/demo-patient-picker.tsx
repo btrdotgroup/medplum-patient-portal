@@ -4,7 +4,7 @@ import { useState, type FC } from "react";
 import type { DemoPatient } from "../../types";
 import DemoPatientPanel from "./demo-patient-panel";
 import DemoPatientTab from "./demo-patient-tab";
-import useTabListEnds from "./tab-list-keyboard.hook";
+import useTabListEnds from "./tab-list-ends.hook";
 import useWideLayout from "./wide-layout.hook";
 
 const PICKER_IDENTIFIER = "demo-patient";

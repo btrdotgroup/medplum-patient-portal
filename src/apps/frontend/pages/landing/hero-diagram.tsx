@@ -4,10 +4,10 @@ import type { FC } from "react";
 import HeroRecordCard from "./hero-record-card";
 import LandingIcon from "./landing-icon";
 import { EXAMPLE_RECORDS, EXAMPLE_SOURCES } from "./landing-content";
-import { landingTheme, SOURCE_SHADES } from "./landing-theme";
+import { landingTheme } from "./landing-theme";
 import useMotionAllowed from "./motion-allowed.hook";
 import SourceBadge from "./source-badge";
-import findShadeIndex from "./source-shade";
+import findSourceShade from "./source-shade";
 
 const { colors, typography } = landingTheme;
 const FONT_FAMILY = typography.landingBody.fontFamily;
@@ -18,9 +18,6 @@ const WIRES = SOURCE_TOPS.map(
   (top, index) =>
     `M196 ${top + 28} C 262 ${top + 28}, 268 ${126 + index * 76}, 334 ${126 + index * 76}`,
 );
-
-const shadeOf = (source: string) =>
-  colors[SOURCE_SHADES[findShadeIndex(source)]];
 
 const HeroWires: FC = () => {
   const isMotionAllowed = useMotionAllowed();
@@ -34,7 +31,7 @@ const HeroWires: FC = () => {
           strokeWidth="2.5"
           strokeLinecap="round"
           opacity="0.55"
-          stroke={shadeOf(EXAMPLE_SOURCES[index])}
+          stroke={findSourceShade(EXAMPLE_SOURCES[index])}
           strokeDasharray={isMotionAllowed ? WIRE_LENGTH : undefined}
           strokeDashoffset={isMotionAllowed ? WIRE_LENGTH : undefined}
         >
@@ -55,7 +52,7 @@ const HeroWires: FC = () => {
           <circle
             key={`pulse-${wire}`}
             r="5"
-            fill={shadeOf(EXAMPLE_SOURCES[index])}
+            fill={findSourceShade(EXAMPLE_SOURCES[index])}
           >
             <animateMotion
               dur="2.6s"
@@ -91,7 +88,7 @@ const HeroFlow: FC = () => (
             cx="28"
             cy="28"
             r="9"
-            fill={shadeOf(source)}
+            fill={findSourceShade(source)}
             stroke={colors.contentPrimary}
             strokeWidth="1.5"
           />

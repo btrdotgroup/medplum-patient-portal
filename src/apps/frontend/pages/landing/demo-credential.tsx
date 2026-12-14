@@ -22,10 +22,6 @@ const DemoCredential: FC<DemoCredentialProperties> = ({
   const isCopied = copyStatus === "copied";
   return (
     <Block
-      display="grid"
-      gridTemplateColumns="minmax(0, 1fr) max-content"
-      alignItems="center"
-      gridColumnGap="landingSpace8"
       backgroundColor="backgroundSecondary"
       paddingTop="landingSpace8"
       paddingBottom="landingSpace8"
@@ -35,17 +31,24 @@ const DemoCredential: FC<DemoCredentialProperties> = ({
       <Block as="dt" font="landingSmaller" color="contentSecondary">
         {label}
       </Block>
-      <Block as="dd" margin="0" gridColumn="1" minWidth="0">
+      <Block
+        as="dd"
+        display="flex"
+        flexWrap
+        alignItems="center"
+        gridGap="landingSpace8"
+        margin="0"
+      >
         <Block
           as="code"
+          flex="1 1 auto"
+          maxWidth="100%"
+          overflow="auto"
           font="landingMonoEmail"
-          overflow="hidden"
           data-testid={testIdentifier}
         >
           {value}
         </Block>
-      </Block>
-      <Block gridColumn="2" gridRow="1 / span 2">
         <Button
           type="button"
           kind={KIND.secondary}
@@ -59,22 +62,22 @@ const DemoCredential: FC<DemoCredentialProperties> = ({
         >
           <span aria-hidden="true">{isCopied ? "Copied" : "Copy"}</span>
         </Button>
+        <span className="visually-hidden" role="status">
+          {isCopied ? "Copied" : ""}
+        </span>
+        {copyStatus === "failed" && (
+          <Block
+            as="span"
+            width="100%"
+            font="landingSmaller"
+            color="contentNegative"
+            role="alert"
+            data-testid={`${testIdentifier}-copy-error`}
+          >
+            Could not copy. Select the text to copy it.
+          </Block>
+        )}
       </Block>
-      <span className="visually-hidden" role="status">
-        {isCopied ? "Copied" : ""}
-      </span>
-      {copyStatus === "failed" && (
-        <Block
-          as="span"
-          gridColumn="1 / -1"
-          font="landingSmaller"
-          color="contentNegative"
-          role="alert"
-          data-testid={`${testIdentifier}-copy-error`}
-        >
-          Could not copy. Select the text to copy it.
-        </Block>
-      )}
     </Block>
   );
 };

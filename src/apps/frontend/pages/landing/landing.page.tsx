@@ -17,26 +17,7 @@ import { PageWidth } from "./landing-parts";
 import { DemoPatientSection, PageTourSection } from "./landing-sections";
 import { landingTheme } from "./landing-theme";
 import useScrollToAddressSection from "./section-address.hook";
-
-const DemoBar: FC = () => (
-  <Block
-    as="p"
-    margin="0"
-    paddingTop="landingSpace8"
-    paddingBottom="landingSpace8"
-    backgroundColor="contentPrimary"
-    color="contentInversePrimary"
-    font="landingSmaller"
-    display="flex"
-    justifyContent="center"
-    data-testid="landing-synthetic-data-notice"
-  >
-    <Block as="b" font="landingSmallerStrong">
-      Prototype
-    </Block>
-    &nbsp;· Synthetic data
-  </Block>
-);
+import SkipToContent from "./skip-to-content";
 
 const LandingFooter: FC<{ hasDemoPatients: boolean }> = ({
   hasDemoPatients,
@@ -88,7 +69,7 @@ const Landing: FC = () => {
         font="landingBody"
         data-testid="landing"
       >
-        {hasDemoPatients && <DemoBar />}
+        <SkipToContent />
         <LandingHeader hasDemoPatients={hasDemoPatients} />
         <main id="main">
           <HeroSection
