@@ -69,4 +69,5 @@ Every tool runs at its default or recommended settings, apart from the few excep
 
 - oxlint for TypeScript, Prettier for formatting, and remark for Markdown.
 - Husky and lint-staged check every commit, and a pre-push hook refuses pushes to `main`.
+- GitHub Actions runs the lint, the formatting check, the type check with the build, and the tests on every pull request and every push to `main`, and `main` takes a pull request only when they pass ([0028](decisions/0028-checks-on-every-pull-request.md)).
 - Vitest with Testing Library and Medplum's `MockClient` for tests, and a local Medplum server for checks against a real server.
