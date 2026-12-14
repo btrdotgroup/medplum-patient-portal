@@ -1,6 +1,8 @@
 export const REPOSITORY_ADDRESS =
   "https://github.com/jalantechnologies/medplum-patient-portal";
 
+export const BETTER_ADDRESS = "https://btr.group";
+
 export const EXAMPLE_SOURCES = [
   "Oak Dermatology",
   "Harbor Laboratory",

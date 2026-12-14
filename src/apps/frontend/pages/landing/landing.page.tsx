@@ -9,6 +9,7 @@ import type { FC } from "react";
 
 import { configuration } from "../../configuration";
 import { BrandName } from "./brand-mark";
+import BuiltByBetter from "./built-by-better";
 import DeveloperSection from "./developer-section";
 import HeroSection from "./hero-section";
 import LandingHeader from "./landing-header";
@@ -54,7 +55,10 @@ const LandingFooter: FC<{ hasDemoPatients: boolean }> = ({
         justifyContent="space-between"
         gridGap="landingSpace16"
       >
-        <BrandName isSmall />
+        <Block display="flex" flexDirection="column" gridGap="landingSpace8">
+          <BrandName isSmall />
+          <BuiltByBetter />
+        </Block>
         {hasDemoPatients && (
           <Block
             as="p"

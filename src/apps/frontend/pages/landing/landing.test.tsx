@@ -542,6 +542,28 @@ describe("Landing", () => {
     expect(screen.getByTestId("landing")).not.toHaveTextContent(/example\.com/);
   });
 
+  it.each([
+    { setting: "on", demoPatients: DEMO_PATIENTS },
+    { setting: "off", demoPatients: [] },
+  ])(
+    "credits Better in the footer, opening its site in a new tab, while the demo setting is $setting",
+    async ({ demoPatients }) => {
+      mockedConfiguration.demoPatients = demoPatients;
+      await renderLanding();
+
+      const credit = screen.getByTestId("landing-built-by-better");
+      const betterLink = screen.getByTestId("landing-better-link");
+      expect(screen.getByRole("contentinfo")).toContainElement(credit);
+      expect(credit).toContainElement(betterLink);
+      expect(credit).toHaveTextContent(/^Built by Better/);
+      expect(betterLink.tagName).toBe("A");
+      expect(betterLink).toHaveAccessibleName("Better, opens in a new tab");
+      expect(betterLink).toHaveAttribute("href", "https://btr.group");
+      expect(betterLink).toHaveAttribute("target", "_blank");
+      expect(betterLink).toHaveAttribute("rel", "noopener noreferrer");
+    },
+  );
+
   it.each(["demo", "inside", "developers"])(
     "brings a visitor who opens the address of the %s section to that section",
     async (sectionIdentifier) => {
