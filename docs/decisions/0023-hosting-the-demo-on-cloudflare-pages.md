@@ -34,7 +34,7 @@ Date: 2026-12-08
 - Anyone with the demo's address can try the portal as any of the demo patients, without an account of their own.
 - Real patients need another backend: either Medplum's hosted service on a plan with a business associate agreement, or a Medplum server the platform runs under its own agreement. That choice is recorded before the first real patient signs up.
 - A merged change reaches the demo only when a maintainer deploys it. Deploying on every merge comes with continuous integration.
-- The example data moves its dates to the day it is loaded, so the demo patients' upcoming visits pass 5 to 14 days after a load, until the data is loaded again.
+- The example data moves its dates to the day it is loaded, so the demo patients' upcoming visits pass 33 to 40 days after a load, until the data is loaded again.
 - Medplum's hosted service saves each record of the example data on its own. If it refuses one record, the others stay saved, and loading again completes the rest, as the README describes.
 - Cloudflare advises Workers for new sites: "For new static sites and full-stack applications, start with Cloudflare Workers" ([Pages](https://developers.cloudflare.com/pages/)). If `btr.group`'s DNS moves to Cloudflare, the demo can move to Workers and keep its address.
 
