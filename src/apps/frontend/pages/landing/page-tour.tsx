@@ -1,22 +1,30 @@
+import { Block } from "baseui/block";
+import { Button, KIND, SIZE } from "baseui/button";
+import { Card } from "baseui/card";
+import { ORIENTATION, Tab, Tabs } from "baseui/tabs-motion";
 import type { FC, ReactNode } from "react";
 
 import LandingIcon, { type LandingIconName } from "./landing-icon";
+import { landingTheme } from "./landing-theme";
 import usePageTour from "./page-tour.hook";
-import useTabListKeyboard from "./tab-list-keyboard.hook";
+import useTabListEnds from "./tab-list-ends.hook";
 import {
   CARE_PLANS_DRAWING,
   PEOPLE_AND_ACCESS_DRAWING,
 } from "./tour-care-pages";
 import {
-  APPOINTMENTS_DRAWING,
+  AppointmentsDrawing,
   HEALTH_PROFILE_DRAWING,
-  HOME_DRAWING,
+  HomeDrawing,
 } from "./tour-first-pages";
 import {
   HEALTH_RECORDS_DRAWING,
   MEDICATIONS_DRAWING,
   TEST_RESULTS_DRAWING,
 } from "./tour-later-pages";
+import useWideLayout from "./wide-layout.hook";
+
+const TOUR_IDENTIFIER = "tour";
 
 interface TourPage {
   name: string;
@@ -30,7 +38,7 @@ const TOUR_PAGES: TourPage[] = [
     name: "Home",
     icon: "spark",
     line: "Your next visit, your ongoing plans, where your records come from, and when they last arrived.",
-    drawing: HOME_DRAWING,
+    drawing: <HomeDrawing />,
   },
   {
     name: "Health profile",
@@ -42,7 +50,7 @@ const TOUR_PAGES: TourPage[] = [
     name: "Appointments",
     icon: "calendar",
     line: "Upcoming and past visits, with each clinic's address and how to prepare.",
-    drawing: APPOINTMENTS_DRAWING,
+    drawing: <AppointmentsDrawing />,
   },
   {
     name: "Medications",
@@ -76,129 +84,170 @@ const TOUR_PAGES: TourPage[] = [
   },
 ];
 
-interface TourStageProperties {
-  activeIndex: number;
-}
+const WindowDots: FC = () => (
+  <svg width="42" height="10" viewBox="0 0 42 10" aria-hidden="true">
+    {[5, 21, 37].map((centerX) => (
+      <circle
+        key={centerX}
+        cx={centerX}
+        cy="5"
+        r="5"
+        fill={landingTheme.colors.borderOpaque}
+      />
+    ))}
+  </svg>
+);
 
-const TourStage: FC<TourStageProperties> = ({ activeIndex }) => {
-  const { drawing, line, name } = TOUR_PAGES[activeIndex];
-  return (
-    <div
-      className="stage"
-      role="tabpanel"
-      id="tour-panel"
-      aria-labelledby={`tab-${activeIndex}`}
-      tabIndex={0}
-    >
-      <div className="frame" key={activeIndex}>
-        <div className="frame-bar">
-          <span />
-          <span />
-          <span />
-          <b>{name}</b>
-          <em>Eleanor Walsh · example data</em>
-        </div>
-        {drawing}
-      </div>
-      <p className="stage-line">
-        <b>{name}.</b> {line}
-      </p>
-    </div>
-  );
-};
-
-interface TourTabsProperties {
-  activeIndex: number;
-  isPlaying: boolean;
-  choosePage: (index: number) => void;
-  showNextPage: () => void;
-}
-
-const TourTabs: FC<TourTabsProperties> = ({
-  activeIndex,
-  choosePage,
-  isPlaying,
-  showNextPage,
-}) => {
-  const { moveByKey, referTab } = useTabListKeyboard(
-    TOUR_PAGES.length,
-    activeIndex,
-    choosePage,
-  );
-  return (
-    <div
-      className="tabs"
-      role="tablist"
-      aria-label="Pages in the portal"
-      aria-orientation="vertical"
-      onKeyDown={moveByKey}
-    >
-      {TOUR_PAGES.map((page, index) => (
-        <button
-          key={page.name}
-          ref={referTab(index)}
-          type="button"
-          role="tab"
-          id={`tab-${index}`}
-          aria-selected={index === activeIndex}
-          aria-controls="tour-panel"
-          tabIndex={index === activeIndex ? 0 : -1}
-          className={`tab ${index === activeIndex ? "on" : ""}`}
-          onClick={() => choosePage(index)}
-        >
-          <span className="tab-ico">
-            <LandingIcon name={page.icon} size={18} />
-          </span>
+const TourStage: FC<{ page: TourPage }> = ({ page }) => (
+  <Block minWidth="0" tabIndex={0} data-testid="tour-stage">
+    <Card>
+      <Block
+        display="flex"
+        alignItems="center"
+        gridGap="landingSpace10"
+        marginBottom="landingSpace12"
+      >
+        <WindowDots />
+        <Block as="b" font="landingFrameTitle">
           {page.name}
-          {index === activeIndex && isPlaying && (
-            <span
-              className="tick"
-              onAnimationEnd={showNextPage}
-              data-testid="tour-progress"
-            />
-          )}
-        </button>
-      ))}
-    </div>
-  );
-};
+        </Block>
+        <Block
+          as="span"
+          display={["none", "block"]}
+          marginLeft="auto"
+          font="landingFrameNote"
+          color="contentSecondary"
+        >
+          Eleanor Walsh · example data
+        </Block>
+      </Block>
+      <Block
+        minHeight={["0", "landingFrameMinimum"]}
+        backgroundColor="backgroundSecondary"
+        paddingTop="landingSpace24"
+        paddingBottom="landingSpace24"
+        marginTop="landingSpace12"
+      >
+        {page.drawing}
+      </Block>
+    </Card>
+    <Block
+      as="p"
+      font="landingStageLine"
+      color="contentSecondary"
+      maxWidth="landingStageLineWidth"
+      marginTop="landingSpace18"
+      marginBottom="0"
+    >
+      <Block as="b" font="landingStageLineName" color="contentPrimary">
+        {page.name}.
+      </Block>{" "}
+      {page.line}
+    </Block>
+  </Block>
+);
+
+const TourTabTitle: FC<{
+  name: string;
+  icon: LandingIconName;
+  isWideLayout: boolean;
+}> = ({ icon, isWideLayout, name }) => (
+  <Block
+    as="span"
+    display="grid"
+    gridTemplateColumns="max-content max-content"
+    alignItems="center"
+    gridColumnGap="landingSpace10"
+    width={isWideLayout ? "landingTourTabs" : "auto"}
+  >
+    <LandingIcon name={icon} size={18} />
+    {name}
+  </Block>
+);
 
 const PageTour: FC = () => {
+  const isWideLayout = useWideLayout("medium");
   const {
     activeIndex,
     choosePage,
     holdTour,
+    isHeld,
     isMotionAllowed,
-    isPlaying,
-    showNextPage,
+    observeTabList,
+    pauseWhileHovered,
+    resumeAfterHover,
     toggleTour,
-  } = usePageTour(TOUR_PAGES.length);
+  } = usePageTour(TOUR_PAGES.length, !isWideLayout);
+
+  const { jumpToEnd } = useTabListEnds(
+    TOUR_IDENTIFIER,
+    TOUR_PAGES.length,
+    choosePage,
+  );
+
   return (
     <>
       {isMotionAllowed && (
-        <button
-          type="button"
-          className="btn btn-sec btn-sm tour-pause"
-          onClick={toggleTour}
-          data-testid="tour-pause"
-        >
-          {isPlaying ? "Pause tour" : "Play tour"}
-        </button>
+        <Block marginBottom="landingSpace16">
+          <Button
+            type="button"
+            kind={KIND.secondary}
+            size={SIZE.compact}
+            onClick={toggleTour}
+            data-testid="tour-pause"
+          >
+            {isHeld ? "Play tour" : "Pause tour"}
+          </Button>
+        </Block>
       )}
-      <div
-        className="tour"
-        onMouseEnter={holdTour}
+      <Block
+        onMouseEnter={pauseWhileHovered}
+        onMouseLeave={resumeAfterHover}
         onFocus={holdTour}
         data-testid="page-tour"
       >
-        <TourTabs
-          activeIndex={activeIndex}
-          choosePage={choosePage}
-          isPlaying={isPlaying}
-          showNextPage={showNextPage}
-        />
-        <TourStage activeIndex={activeIndex} />
-      </div>
+        <Tabs
+          uid={TOUR_IDENTIFIER}
+          activeKey={String(activeIndex)}
+          onChange={({ activeKey }) => choosePage(Number(activeKey))}
+          orientation={
+            isWideLayout ? ORIENTATION.vertical : ORIENTATION.horizontal
+          }
+          activateOnFocus
+          overrides={{
+            TabList: {
+              props: {
+                "aria-label": "Pages in the portal",
+                onKeyDown: jumpToEnd,
+                ref: observeTabList,
+              },
+            },
+          }}
+        >
+          {TOUR_PAGES.map((page, index) => (
+            <Tab
+              key={String(index)}
+              title={
+                <TourTabTitle
+                  name={page.name}
+                  icon={page.icon}
+                  isWideLayout={isWideLayout}
+                />
+              }
+              overrides={{
+                TabPanel: {
+                  props:
+                    index === activeIndex
+                      ? { "data-testid": "tour-panel" }
+                      : {},
+                },
+              }}
+            >
+              <TourStage page={page} />
+            </Tab>
+          ))}
+        </Tabs>
+      </Block>
     </>
   );
 };

@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import App from "./app.component";
 import "./pages/landing/landing.page";
 import { MedplumService } from "./services";
+import { FIRST_PAGE_WAIT } from "./test-timeouts";
 
 describe("App, drawn by React's StrictMode as main.tsx draws it", () => {
   it("creates one Medplum client for the page load, though React draws the app twice in development", async () => {
@@ -19,7 +20,9 @@ describe("App, drawn by React's StrictMode as main.tsx draws it", () => {
       </StrictMode>,
     );
 
-    expect(await screen.findByTestId("landing")).toBeInTheDocument();
+    expect(
+      await screen.findByTestId("landing", {}, FIRST_PAGE_WAIT),
+    ).toBeInTheDocument();
     expect(createMedplumClient).toHaveBeenCalledOnce();
   });
 });

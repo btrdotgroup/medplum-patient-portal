@@ -1,9 +1,12 @@
+import { Block } from "baseui/block";
+import { Button, KIND } from "baseui/button";
 import type { FC } from "react";
-import { Link } from "react-router";
 
+import { RouterLink } from "../../components";
 import routes from "../../constants/routes";
 import HeroDiagram from "./hero-diagram";
-import LandingIcon from "./landing-icon";
+import LandingIcon, { type LandingIconName } from "./landing-icon";
+import { Eyebrow, PageWidth, PlainList, PlainListItem } from "./landing-parts";
 
 interface HeroSectionProperties {
   hasDemoPatients: boolean;
@@ -14,65 +17,154 @@ const HeroActions: FC<HeroSectionProperties> = ({
   hasDemoPatients,
   isSignUpEnabled,
 }) => (
-  <div className="ctas">
+  <Block
+    display="flex"
+    flexWrap
+    gridGap="landingSpace12"
+    marginTop="landingSpace32"
+  >
     {hasDemoPatients && (
-      <a className="btn btn-pri" href="#demo" data-testid="try-demo-patient">
-        Try a demo patient <LandingIcon name="arrow" size={18} />
-      </a>
+      <Button
+        href="#demo"
+        endEnhancer={<LandingIcon name="arrow" size={18} />}
+        data-testid="try-demo-patient"
+      >
+        Try a demo patient
+      </Button>
     )}
     {isSignUpEnabled && (
-      <Link
-        className="btn btn-sec"
-        to={routes.SIGN_UP}
+      <Button
+        href={routes.SIGN_UP}
+        kind={KIND.secondary}
+        overrides={{ BaseButton: { props: { $as: RouterLink } } }}
         data-testid="landing-create-account"
       >
         Create account
-      </Link>
+      </Button>
     )}
-    <Link
-      className="btn btn-sec"
-      to={routes.SIGN_IN}
+    <Button
+      href={routes.SIGN_IN}
+      kind={KIND.secondary}
+      overrides={{ BaseButton: { props: { $as: RouterLink } } }}
       data-testid="landing-sign-in"
     >
       Sign in
-    </Link>
-  </div>
+    </Button>
+  </Block>
+);
+
+const Audience: FC<{
+  icon: LandingIconName;
+  label: string;
+  testIdentifier: string;
+}> = ({ icon, label, testIdentifier }) => (
+  <PlainListItem
+    display="grid"
+    gridAutoFlow="column"
+    alignItems="center"
+    gridColumnGap="landingSpace6"
+    data-testid={testIdentifier}
+  >
+    <LandingIcon name={icon} size={18} />
+    {label}
+  </PlainListItem>
 );
 
 const HeroSection: FC<HeroSectionProperties> = ({
   hasDemoPatients,
   isSignUpEnabled,
 }) => (
-  <section id="top" className="hero" aria-labelledby="top-h">
-    <div className="wrap hero-grid">
-      <div className="hero-copy">
-        <p className="label">Patient portal · open source</p>
-        <h1 id="top-h">Your health, connected</h1>
-        <p className="lede">
-          One account for the records of every clinic and hospital you visit.
-          Each record shows where it came from.
-        </p>
-        <HeroActions
-          hasDemoPatients={hasDemoPatients}
-          isSignUpEnabled={isSignUpEnabled}
-        />
-        <ul className="for">
-          <li data-testid="landing-audience-patients">
-            <LandingIcon name="user" size={18} /> For patients
-          </li>
-          <li data-testid="landing-audience-developers">
-            <LandingIcon name="command" size={18} /> For developers
-          </li>
-          {hasDemoPatients && (
-            <li data-testid="landing-synthetic-demo-data">
-              <LandingIcon name="shield" size={18} /> Synthetic demo data
-            </li>
-          )}
-        </ul>
-      </div>
-      <HeroDiagram />
-    </div>
-  </section>
+  <Block
+    as="section"
+    id="top"
+    aria-labelledby="top-heading"
+    paddingTop={[
+      "landingHeroTopTablet",
+      "landingHeroTopTablet",
+      "landingHeroTop",
+      "landingHeroTop",
+    ]}
+    paddingBottom={[
+      "landingHeroBottomTablet",
+      "landingHeroBottomTablet",
+      "landingHeroBottom",
+      "landingHeroBottom",
+    ]}
+  >
+    <PageWidth>
+      <Block
+        display="grid"
+        gridTemplateColumns={[
+          "minmax(0, 1fr)",
+          "minmax(0, 1fr)",
+          "minmax(0, 1fr)",
+          "minmax(0, 0.9fr) minmax(0, 1.1fr)",
+        ]}
+        gridGap={[
+          "landingSpace48",
+          "landingSpace48",
+          "landingSpace48",
+          "landingSpace56",
+        ]}
+        alignItems="center"
+      >
+        <div>
+          <Eyebrow>Patient portal · open source</Eyebrow>
+          <Block
+            as="h1"
+            id="top-heading"
+            font="landingDisplay"
+            color="contentPrimary"
+            maxWidth="landingDisplayWidth"
+            margin="0"
+          >
+            Your health, connected
+          </Block>
+          <Block
+            as="p"
+            font={["landingLedeSmall", "landingLede"]}
+            maxWidth="landingLedeWidth"
+            marginTop="landingSpace22"
+            marginBottom="0"
+          >
+            One account for the records of every clinic and hospital you visit.
+            Each record shows where it came from.
+          </Block>
+          <HeroActions
+            hasDemoPatients={hasDemoPatients}
+            isSignUpEnabled={isSignUpEnabled}
+          />
+          <PlainList
+            display="flex"
+            flexWrap
+            gridGap="landingSpace20"
+            marginTop="landingSpace28"
+            font="landingSmall"
+            color="contentSecondary"
+          >
+            <Audience
+              icon="user"
+              label="For patients"
+              testIdentifier="landing-audience-patients"
+            />
+            <Audience
+              icon="command"
+              label="For developers"
+              testIdentifier="landing-audience-developers"
+            />
+            {hasDemoPatients && (
+              <Audience
+                icon="shield"
+                label="Synthetic demo data"
+                testIdentifier="landing-synthetic-demo-data"
+              />
+            )}
+          </PlainList>
+        </div>
+        <HeroDiagram />
+      </Block>
+    </PageWidth>
+  </Block>
 );
 
 export default HeroSection;

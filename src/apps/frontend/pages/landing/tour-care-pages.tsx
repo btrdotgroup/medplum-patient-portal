@@ -1,72 +1,163 @@
+import { Block } from "baseui/block";
+import type { FC, ReactNode } from "react";
+
+import {
+  BigTitle,
+  Byline,
+  CardHeader,
+  Drawing,
+  DrawingAvatar,
+  DrawingCard,
+  StatusTag,
+  Strong,
+} from "./drawing-parts";
 import SourceBadge from "./source-badge";
-import { StatusTag } from "./tour-marks";
+
+interface CarePlan {
+  title: string;
+  status: string;
+  when: string;
+  source: string;
+  details: { name: string; value: string }[];
+}
+
+const CARE_PLANS: CarePlan[] = [
+  {
+    title: "Eczema care",
+    status: "Active",
+    when: "Since Oct 20, 2026",
+    source: "Oak Dermatology",
+    details: [
+      { name: "Goal", value: "Fewer eczema flare-ups" },
+      { name: "Referral", value: "To an allergy clinic for patch testing" },
+      { name: "Care team", value: "Dr. Mira Chen, dermatologist" },
+    ],
+  },
+  {
+    title: "Dental checkup",
+    status: "Completed",
+    when: "Apr 8, 2025",
+    source: "Maple Dental",
+    details: [
+      { name: "Goal", value: "Floss once a day · met" },
+      { name: "Care team", value: "Dr. Lena Park, dentist" },
+    ],
+  },
+];
 
 export const CARE_PLANS_DRAWING = (
-  <div className="art art-cp">
-    <div className="ec cp-plan">
-      <div className="ec-h">
-        <b className="big">Eczema care</b>
-        <StatusTag text="Active" isHighlighted />
+  <Drawing
+    columns={["minmax(0, 1fr)", "minmax(0, 1.4fr) minmax(0, 1fr)"]}
+    alignItems="start"
+  >
+    {CARE_PLANS.map((plan) => {
+      const isPast = plan.status === "Completed";
+      return (
+        <DrawingCard key={plan.title}>
+          <CardHeader>
+            {isPast ? (
+              <Strong isMuted>{plan.title}</Strong>
+            ) : (
+              <BigTitle>{plan.title}</BigTitle>
+            )}
+            <StatusTag text={plan.status} isHighlighted={!isPast} />
+          </CardHeader>
+          <Byline>
+            {plan.when} · <SourceBadge source={plan.source} />
+          </Byline>
+          <Block as="dl" display="grid" margin="0" marginTop="landingSpace6">
+            {plan.details.map((detail) => (
+              <Block
+                key={detail.name}
+                display="grid"
+                gridTemplateColumns="minmax(0, 1fr) minmax(0, 2fr)"
+                gridColumnGap="landingSpace10"
+                paddingTop="landingSpace8"
+                paddingBottom="landingSpace8"
+                font="landingDrawingText"
+              >
+                <Block as="dt" color="contentSecondary">
+                  {detail.name}
+                </Block>
+                <Block
+                  as="dd"
+                  margin="0"
+                  font="landingDrawingTextStrong"
+                  color={isPast ? "contentSecondary" : "contentPrimary"}
+                >
+                  {detail.value}
+                </Block>
+              </Block>
+            ))}
+          </Block>
+        </DrawingCard>
+      );
+    })}
+  </Drawing>
+);
+
+interface PersonRowProperties {
+  name: string;
+  displayName: string;
+  note: string;
+}
+
+const PersonRow: FC<PersonRowProperties> = ({ displayName, name, note }) => (
+  <DrawingCard>
+    <Block
+      display="grid"
+      gridTemplateColumns={[
+        "max-content minmax(0, 1fr)",
+        "max-content minmax(0, 1fr) max-content",
+      ]}
+      alignItems="center"
+      gridGap="landingSpace14"
+    >
+      <DrawingAvatar name={name} isSmall />
+      <div>
+        <Strong>{displayName}</Strong>
+        <Block
+          as="span"
+          display="block"
+          font="landingSmaller"
+          color="contentSecondary"
+        >
+          {note}
+        </Block>
       </div>
-      <span className="who2">
-        Since Oct 20, 2026 · <SourceBadge source="Oak Dermatology" />
-      </span>
-      <dl className="cp-d">
-        <div>
-          <dt>Goal</dt>
-          <dd>Fewer eczema flare-ups</dd>
-        </div>
-        <div>
-          <dt>Referral</dt>
-          <dd>To an allergy clinic for patch testing</dd>
-        </div>
-        <div>
-          <dt>Care team</dt>
-          <dd>Dr. Mira Chen, dermatologist</dd>
-        </div>
-      </dl>
-    </div>
-    <div className="ec cp-plan cp-past">
-      <div className="ec-h">
-        <b>Dental checkup</b>
-        <StatusTag text="Completed" />
-      </div>
-      <span className="who2">
-        Apr 8, 2025 · <SourceBadge source="Maple Dental" />
-      </span>
-      <dl className="cp-d">
-        <div>
-          <dt>Goal</dt>
-          <dd>Floss once a day · met</dd>
-        </div>
-        <div>
-          <dt>Care team</dt>
-          <dd>Dr. Lena Park, dentist</dd>
-        </div>
-      </dl>
-    </div>
-  </div>
+      <Block gridColumn={["2", "auto"]}>
+        <StatusTag text="Full access" />
+      </Block>
+    </Block>
+  </DrawingCard>
+);
+
+const Heading: FC<{ children: ReactNode }> = ({ children }) => (
+  <Block
+    as="p"
+    font="landingDrawingStrong"
+    margin="0"
+    marginTop="landingSpace6"
+  >
+    {children}
+  </Block>
 );
 
 export const PEOPLE_AND_ACCESS_DRAWING = (
-  <div className="art art-people">
-    <div className="pa-row">
-      <span className="av">EW</span>
-      <div>
-        <b>Eleanor Walsh</b>
-        <span>Account owner · access to your own record</span>
-      </div>
-      <span className="pa-acc">Full access</span>
+  <Drawing>
+    <PersonRow
+      name="Eleanor Walsh"
+      displayName="Eleanor Walsh"
+      note="Account owner · access to your own record"
+    />
+    <Heading>Family members</Heading>
+    <PersonRow
+      name="Theo Walsh"
+      displayName="Theo Walsh · Your child"
+      note="Basis: parent of a minor · ends May 28, 2037"
+    />
+    <div>
+      <StatusTag text="Manage family care" isHighlighted />
     </div>
-    <p className="pa-h">Family members</p>
-    <div className="pa-row pa-fam">
-      <span className="av av-l">TW</span>
-      <div>
-        <b>Theo Walsh · Your child</b>
-        <span>Basis: parent of a minor · ends May 28, 2037</span>
-      </div>
-      <span className="pa-acc">Full access</span>
-    </div>
-    <span className="pa-btn">Manage family care</span>
-  </div>
+  </Drawing>
 );

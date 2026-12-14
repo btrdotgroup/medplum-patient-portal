@@ -35,6 +35,7 @@ import {
 } from "./quantity-text";
 import { isSameRecordFilter } from "./record-filter";
 import { nameRecordReference, nameReference } from "./reference-name";
+import { formatVisitStart } from "./visit-start";
 
 export {
   buildHealthRecordsTabPath,
@@ -54,6 +55,7 @@ export {
   formatQuantityWithUnit,
   formatRecordDate,
   formatRecordDateTime,
+  formatVisitStart,
   hasEnded,
   humanizeCode,
   isActiveApproval,

@@ -1,49 +1,63 @@
+import { Avatar } from "baseui/avatar";
+import { Block } from "baseui/block";
 import type { FC } from "react";
 
 import type { DemoPatient } from "../../types";
-import { readInitials } from "./landing-content";
-import findShadeIndex from "./source-shade";
+import { SourceDot } from "./source-badge";
 
-interface DemoPatientTabProperties {
-  patient: DemoPatient;
-  index: number;
-  isActive: boolean;
-  onChoose: () => void;
-  referTab: (tab: HTMLButtonElement | null) => void;
-}
-
-const DemoPatientTab: FC<DemoPatientTabProperties> = ({
-  index,
-  isActive,
-  onChoose,
+const DemoPatientTab: FC<{ patient: DemoPatient; isWideLayout: boolean }> = ({
+  isWideLayout,
   patient,
-  referTab,
 }) => (
-  <button
-    ref={referTab}
-    type="button"
-    role="tab"
-    id={`pt-tab-${index}`}
-    aria-selected={isActive}
-    aria-controls="pt-panel"
-    tabIndex={isActive ? 0 : -1}
-    className={`prow ${isActive ? "on" : ""}`}
-    onClick={onChoose}
+  <Block
+    as="span"
+    display="grid"
+    gridTemplateColumns={
+      isWideLayout
+        ? "max-content minmax(0, 1fr) max-content"
+        : "max-content max-content"
+    }
+    alignItems="center"
+    gridColumnGap="landingSpace14"
+    width={isWideLayout ? "landingPickerList" : "auto"}
   >
-    <span className="pav" aria-hidden="true">
-      {readInitials(patient.name)}
-    </span>
-    <span className="pmeta">
-      <b>{patient.name}</b>
-      <small>{patient.journey}</small>
-      <code className="pmail">{patient.email}</code>
-    </span>
-    <span className="pdots" aria-hidden="true">
-      {patient.sources.map((source) => (
-        <i key={source} data-shade={findShadeIndex(source)} />
-      ))}
-    </span>
-  </button>
+    <Avatar
+      name={patient.name}
+      size={isWideLayout ? "landingAvatarRow" : "landingAvatarTab"}
+      overrides={{ Root: { props: { "aria-hidden": "true" } } }}
+    />
+    <Block as="span" display="grid" justifyItems="start" minWidth="0">
+      <Block as="b" font="landingPatientName">
+        {patient.name}
+      </Block>
+      {isWideLayout && (
+        <>
+          <Block
+            as="small"
+            font="landingPatientJourney"
+            color="contentSecondary"
+          >
+            {patient.journey}
+          </Block>
+          <Block as="code" font="landingMonoEmail" color="contentSecondary">
+            {patient.email}
+          </Block>
+        </>
+      )}
+    </Block>
+    {isWideLayout && (
+      <Block
+        as="span"
+        display="flex"
+        gridGap="landingSpace4"
+        aria-hidden="true"
+      >
+        {patient.sources.map((source) => (
+          <SourceDot key={source} source={source} />
+        ))}
+      </Block>
+    )}
+  </Block>
 );
 
 export default DemoPatientTab;

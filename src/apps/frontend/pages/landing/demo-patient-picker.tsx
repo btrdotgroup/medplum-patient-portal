@@ -1,49 +1,55 @@
+import { ORIENTATION, Tab, Tabs } from "baseui/tabs-motion";
 import { useState, type FC } from "react";
 
 import type { DemoPatient } from "../../types";
 import DemoPatientPanel from "./demo-patient-panel";
 import DemoPatientTab from "./demo-patient-tab";
-import useTabListKeyboard from "./tab-list-keyboard.hook";
+import useTabListEnds from "./tab-list-ends.hook";
+import useWideLayout from "./wide-layout.hook";
+
+const PICKER_IDENTIFIER = "demo-patient";
 
 const DemoPatientPicker: FC<{ demoPatients: DemoPatient[] }> = ({
   demoPatients,
 }) => {
   const [activeIndex, setActiveIndex] = useState(0);
-  const { moveByKey, referTab } = useTabListKeyboard(
+  const isWideLayout = useWideLayout("large");
+  const { jumpToEnd } = useTabListEnds(
+    PICKER_IDENTIFIER,
     demoPatients.length,
-    activeIndex,
     setActiveIndex,
   );
   const isPasswordShared =
     demoPatients.length > 1 &&
     new Set(demoPatients.map((patient) => patient.password)).size === 1;
   return (
-    <div className="picker">
-      <div
-        className="plist"
-        role="tablist"
-        aria-label="Demo patients"
-        aria-orientation="vertical"
-        onKeyDown={moveByKey}
-      >
-        {demoPatients.map((patient, index) => (
-          <DemoPatientTab
+    <Tabs
+      uid={PICKER_IDENTIFIER}
+      activeKey={String(activeIndex)}
+      onChange={({ activeKey }) => setActiveIndex(Number(activeKey))}
+      orientation={isWideLayout ? ORIENTATION.vertical : ORIENTATION.horizontal}
+      activateOnFocus
+      overrides={{
+        TabList: {
+          props: { "aria-label": "Demo patients", onKeyDown: jumpToEnd },
+        },
+      }}
+    >
+      {demoPatients.map((patient, index) => (
+        <Tab
+          key={String(index)}
+          title={
+            <DemoPatientTab patient={patient} isWideLayout={isWideLayout} />
+          }
+        >
+          <DemoPatientPanel
             key={patient.email}
             patient={patient}
-            index={index}
-            isActive={index === activeIndex}
-            onChoose={() => setActiveIndex(index)}
-            referTab={referTab(index)}
+            isPasswordShared={isPasswordShared}
           />
-        ))}
-      </div>
-      <DemoPatientPanel
-        key={demoPatients[activeIndex].email}
-        patient={demoPatients[activeIndex]}
-        index={activeIndex}
-        isPasswordShared={isPasswordShared}
-      />
-    </div>
+        </Tab>
+      ))}
+    </Tabs>
   );
 };
 

@@ -1,7 +1,6 @@
 import type { Appointment } from "@medplum/fhirtypes";
 import { useCallback, useEffect } from "react";
 
-import constant from "../../constants";
 import routes, {
   APPOINTMENTS_TAB,
   ROUTE_SEARCH_PARAMETER,
@@ -16,6 +15,7 @@ import type { Fact, Nullable } from "../../types";
 import {
   describeActiveCarePlans,
   describeCount,
+  formatVisitStart,
   summarizeCarePlan,
 } from "../../utilities";
 
@@ -32,21 +32,10 @@ const buildUpcomingVisitPath = (identifier: string): string => {
   return `${routes.APPOINTMENTS}?${search}`;
 };
 
-const describeNextVisit = (appointment: Nullable<Appointment>) => {
-  if (!appointment?.start) {
-    return "None booked";
-  }
-  const start = new Date(appointment.start);
-  const day = start.toLocaleDateString(constant.LOCALE, {
-    month: "short",
-    day: "numeric",
-  });
-  const time = start.toLocaleTimeString(constant.LOCALE, {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  return `${day} · ${time}`;
-};
+const describeNextVisit = (appointment: Nullable<Appointment>) =>
+  appointment?.start
+    ? formatVisitStart(new Date(appointment.start))
+    : "None booked";
 
 interface HomeReads {
   appointment: ReturnType<typeof useAppointmentContext>;

@@ -1,4 +1,4 @@
-const SHADE_COUNT = 6;
+import { landingTheme, SOURCE_SHADES } from "./landing-theme";
 
 const SOURCE_SHADE_INDEXES: Record<string, number> = {
   "Oak Dermatology": 0,
@@ -13,6 +13,10 @@ const sumCharacterCodes = (text: string) =>
   [...text].reduce((sum, character) => sum + character.charCodeAt(0), 0);
 
 const findShadeIndex = (source: string) =>
-  SOURCE_SHADE_INDEXES[source] ?? sumCharacterCodes(source) % SHADE_COUNT;
+  SOURCE_SHADE_INDEXES[source] ??
+  sumCharacterCodes(source) % SOURCE_SHADES.length;
 
-export default findShadeIndex;
+const findSourceShade = (source: string) =>
+  landingTheme.colors[SOURCE_SHADES[findShadeIndex(source)]];
+
+export default findSourceShade;

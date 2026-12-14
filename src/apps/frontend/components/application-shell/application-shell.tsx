@@ -13,6 +13,7 @@ import TopBar from "./top-bar";
 interface ApplicationShellProperties {
   brand: string;
   navigationItems: Item[];
+  notice: ReactNode;
   patientName: string;
   patientSwitcher: ReactNode;
   isSignOutLoading: boolean;
@@ -24,6 +25,7 @@ const ApplicationShell: FC<PropsWithChildren<ApplicationShellProperties>> = ({
   children,
   isSignOutLoading,
   navigationItems,
+  notice,
   onSignOut,
   patientName,
   patientSwitcher,
@@ -68,6 +70,7 @@ const ApplicationShell: FC<PropsWithChildren<ApplicationShellProperties>> = ({
       <TopBar
         brand={brand}
         isNavigationOpen={isNavigationOpen}
+        notice={notice}
         onOpenNavigation={openNavigation}
         patientSwitcher={patientSwitcher}
       />

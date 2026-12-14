@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import findShadeIndex from "./source-shade";
+import { landingTheme, SOURCE_SHADES } from "./landing-theme";
+import findSourceShade from "./source-shade";
 
-describe("findShadeIndex", () => {
+const { colors } = landingTheme;
+
+describe("findSourceShade", () => {
   it.each([
     ["Oak Dermatology", 0],
     ["Harbor Laboratory", 1],
@@ -11,15 +14,13 @@ describe("findShadeIndex", () => {
     ["Westside Primary Care", 4],
     ["Cedar Urgent Care", 5],
   ])("gives %s its own shade on the first page", (source, index) => {
-    expect(findShadeIndex(source)).toBe(index);
+    expect(findSourceShade(source)).toBe(colors[SOURCE_SHADES[index]]);
   });
 
   it("gives a source the first page does not name the same one of the six shades every time", () => {
-    const index = findShadeIndex("Birch Eye Center");
+    const shade = findSourceShade("Birch Eye Center");
 
-    expect(index).toBe(findShadeIndex("Birch Eye Center"));
-    expect(Number.isInteger(index)).toBe(true);
-    expect(index).toBeGreaterThanOrEqual(0);
-    expect(index).toBeLessThan(6);
+    expect(shade).toBe(findSourceShade("Birch Eye Center"));
+    expect(SOURCE_SHADES.map((name) => colors[name])).toContain(shade);
   });
 });

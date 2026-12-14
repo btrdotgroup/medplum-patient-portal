@@ -1,3 +1,5 @@
+import { Block } from "baseui/block";
+import { Button, KIND, SIZE } from "baseui/button";
 import type { FC } from "react";
 
 import useCopyValue from "./copy-value.hook";
@@ -19,34 +21,64 @@ const DemoCredential: FC<DemoCredentialProperties> = ({
   const { copyStatus, copyValue } = useCopyValue(value);
   const isCopied = copyStatus === "copied";
   return (
-    <div className="cred">
-      <dt>{label}</dt>
-      <dd>
-        <code data-testid={testIdentifier}>{value}</code>
-        <button
+    <Block
+      backgroundColor="backgroundSecondary"
+      paddingTop="landingSpace8"
+      paddingBottom="landingSpace8"
+      paddingLeft="landingSpace12"
+      paddingRight="landingSpace8"
+    >
+      <Block as="dt" font="landingSmaller" color="contentSecondary">
+        {label}
+      </Block>
+      <Block
+        as="dd"
+        display="flex"
+        flexWrap
+        alignItems="center"
+        gridGap="landingSpace8"
+        margin="0"
+      >
+        <Block
+          as="code"
+          flex="1 1 auto"
+          maxWidth="100%"
+          overflow="auto"
+          font="landingMonoEmail"
+          data-testid={testIdentifier}
+        >
+          {value}
+        </Block>
+        <Button
           type="button"
-          className="copy"
+          kind={KIND.secondary}
+          size={SIZE.mini}
           onClick={() => void copyValue()}
           aria-label={`Copy ${patientName}'s ${label.toLowerCase()}`}
+          startEnhancer={
+            <LandingIcon name={isCopied ? "check" : "file"} size={15} />
+          }
           data-testid={`${testIdentifier}-copy`}
         >
-          <LandingIcon name={isCopied ? "check" : "file"} size={15} />
           <span aria-hidden="true">{isCopied ? "Copied" : "Copy"}</span>
-        </button>
+        </Button>
         <span className="visually-hidden" role="status">
           {isCopied ? "Copied" : ""}
         </span>
         {copyStatus === "failed" && (
-          <span
-            className="cred-error"
+          <Block
+            as="span"
+            width="100%"
+            font="landingSmaller"
+            color="contentNegative"
             role="alert"
             data-testid={`${testIdentifier}-copy-error`}
           >
             Could not copy. Select the text to copy it.
-          </span>
+          </Block>
         )}
-      </dd>
-    </div>
+      </Block>
+    </Block>
   );
 };
 

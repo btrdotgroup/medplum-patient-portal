@@ -13,6 +13,7 @@ import RecordListTabContent from "./record-list-tab/record-list-tab-content";
 import RecordListTabs from "./record-list-tab/record-list-tabs";
 import RecordRow from "./record-row/record-row";
 import RouterLink from "./router-link/router-link";
+import SyntheticDataNotice from "./synthetic-data-notice/synthetic-data-notice";
 
 export {
   ApplicationErrorBoundary,
@@ -30,4 +31,5 @@ export {
   RecordListTabs,
   RecordRow,
   RouterLink,
+  SyntheticDataNotice,
 };

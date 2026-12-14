@@ -1,16 +1,34 @@
+import { Tag, KIND as TAG_KIND, SIZE as TAG_SIZE } from "baseui/tag";
 import type { FC } from "react";
 
-import findShadeIndex from "./source-shade";
+import { landingTheme } from "./landing-theme";
+import findSourceShade from "./source-shade";
+
+const { colors } = landingTheme;
 
 export const SourceDot: FC<{ source: string }> = ({ source }) => (
-  <i className="bdg-d" data-shade={findShadeIndex(source)} aria-hidden="true" />
+  <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+    <circle
+      cx="5"
+      cy="5"
+      r="4.25"
+      fill={findSourceShade(source)}
+      stroke={colors.contentPrimary}
+      strokeWidth="1.5"
+    />
+  </svg>
 );
 
 const SourceBadge: FC<{ source: string }> = ({ source }) => (
-  <span className="bdg">
-    <SourceDot source={source} />
+  <Tag
+    closeable={false}
+    kind={TAG_KIND.neutral}
+    size={TAG_SIZE.small}
+    contentMaxWidth={null}
+    startEnhancer={() => <SourceDot source={source} />}
+  >
     {source}
-  </span>
+  </Tag>
 );
 
 export default SourceBadge;
