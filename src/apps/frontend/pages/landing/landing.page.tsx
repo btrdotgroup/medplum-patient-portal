@@ -27,7 +27,13 @@ const LandingFooter: FC = () => (
     backgroundColor="backgroundPrimary"
   >
     <PageWidth>
-      <Block display="flex" flexDirection="column" gridGap="landingSpace8">
+      <Block
+        display="flex"
+        flexDirection="column"
+        alignItems="flex-start"
+        gridGap="landingSpace8"
+        data-testid="landing-footer-brand"
+      >
         <BrandName isSmall />
         <BuiltByBetter />
       </Block>

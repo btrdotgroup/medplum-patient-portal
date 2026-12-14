@@ -253,6 +253,18 @@ describe("Landing", () => {
     ).toHaveTextContent("Pick a journey. Every record is synthetic.");
   });
 
+  it("keeps the footer's brand and credit at their own width, so the name stays beside its mark", async () => {
+    await renderLanding();
+
+    const footerBrand = screen.getByTestId("landing-footer-brand");
+    expect(screen.getByRole("contentinfo")).toContainElement(footerBrand);
+    expect(getComputedStyle(footerBrand)).toMatchObject({
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "flex-start",
+    });
+  });
+
   it("names each page a patient finds inside, one line each", async () => {
     const user = userEvent.setup();
     await renderLanding();
