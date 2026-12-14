@@ -184,7 +184,7 @@
         "status": "active",
         "intent": "plan",
         "title": "Acne follow-up",
-        "description": "Use the prescribed gel each evening and come back in two weeks, so the clinician can review how your skin responds before changing anything.",
+        "description": "Use the prescribed gel each evening and come back for a follow-up, so the clinician can review how your skin responds before changing anything.",
         "subject": {
           "reference": "urn:uuid:a9ab5232-b86c-53fc-8f1a-0bfe3729918a",
           "display": "Sofia Ramirez"
@@ -310,8 +310,8 @@
         ],
         "status": "booked",
         "description": "Acne follow-up",
-        "start": "2026-11-04T11:00:00-06:00",
-        "end": "2026-11-04T11:30:00-06:00",
+        "start": "2026-12-02T11:00:00-06:00",
+        "end": "2026-12-02T11:30:00-06:00",
         "participant": [
           {
             "actor": {

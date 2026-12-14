@@ -10,7 +10,9 @@ import {
   isResource,
   matchesSearchRequest,
   parseSearchRequest,
+  PropertyType,
   toTypedValue,
+  type TypedValue,
   validateResource,
 } from "@medplum/core";
 import { readJson } from "@medplum/definitions";
@@ -71,8 +73,27 @@ const LOAD_DAY = Temporal.PlainDate.from("2026-11-17");
 const SUMMER_LOAD_DAY = Temporal.PlainDate.from("2027-07-01");
 const DAYS_TO_LOAD_DAY = 19;
 const DATES_IN_EXAMPLE = 37;
-const FIRST_DAY_OF_VISITS_TO_COME = 5;
-const LAST_DAY_OF_VISITS_TO_COME = 14;
+const FIRST_DAY_OF_VISITS_TO_COME = 33;
+const LAST_DAY_OF_VISITS_TO_COME = 40;
+const TEXT_TYPES = new Set<string>([
+  PropertyType.string,
+  PropertyType.markdown,
+]);
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+const MONTH_NAME_PATTERN = new RegExp(`\\b(?:${MONTH_NAMES.join("|")})\\b`);
 const SHARED_RESOURCE_TYPES: string[] = [
   RESOURCE_TYPE.ORGANIZATION,
   RESOURCE_TYPE.PRACTITIONER,
@@ -160,23 +181,34 @@ const listSourceAddresses = (bundle = exampleBundle): string[] =>
         .map(({ value }) => value ?? ""),
     );
 
-const collectDates = (bundle: Bundle): string[] => {
-  const dates: string[] = [];
+const collectValues = (
+  bundle: Bundle,
+  isWanted: (typedValue: TypedValue) => boolean,
+): string[] => {
+  const values: string[] = [];
   crawlTypedValue(
     toTypedValue(bundle),
     {
       visitProperty: (_parent, _key, _path, propertyValues) => {
         for (const propertyValue of propertyValues.flat()) {
-          if (isDate(propertyValue)) {
-            dates.push(String(propertyValue.value));
+          if (isWanted(propertyValue)) {
+            values.push(String(propertyValue.value));
           }
         }
       },
     },
     { skipMissingProperties: true },
   );
-  return dates;
+  return values;
 };
+
+const collectDates = (bundle: Bundle): string[] =>
+  collectValues(bundle, isDate);
+
+const isText = ({ type }: TypedValue): boolean => TEXT_TYPES.has(type);
+
+const collectTexts = (bundle: Bundle): string[] =>
+  collectValues(bundle, isText);
 
 const countDaysBetween = (earlier: string, later: string): number =>
   Temporal.PlainDate.from(earlier.slice(0, DAY_LENGTH)).until(
@@ -401,13 +433,13 @@ describe("Eleanor Walsh's example data", () => {
     ]);
   });
 
-  it("records the care review as the prototype shows it: from Oak Dermatology, on November 3, 2026 at 10:30 AM Central, scheduled, with Dr. Mira Chen at 120 Example Lane, Austin, TX, and with its preparation", () => {
+  it("should record the care review as the prototype shows it, four weeks later: from Oak Dermatology, on December 1, 2026 at 10:30 AM Central, scheduled, with Dr. Mira Chen at 120 Example Lane, Austin, TX, and with its preparation", () => {
     const careReview = findVisit("Care review");
 
     expect(careReview.meta?.source).toBe(
       "https://fhir.oak-dermatology.example",
     );
-    expect(careReview.start).toBe("2026-11-03T10:30:00-06:00");
+    expect(careReview.start).toBe("2026-12-01T10:30:00-06:00");
     expect(careReview.status).toBe(APPOINTMENT_STATUS.BOOKED);
     expect(nameVisitParticipants(careReview)).toEqual([
       "Eleanor Walsh",
@@ -575,7 +607,7 @@ describe.each(everyBundle.map((bundle) => [formatPatientName(bundle), bundle]))(
       }
     });
 
-    it("should set every visit to come 5 to 14 days after the demo day, so it stays ahead of the patient for days after a load", () => {
+    it("should set every visit to come 33 to 40 days after the demo day, so it stays ahead of the patient for weeks after a load", () => {
       for (const visit of listVisits(bundle, APPOINTMENT_STATUS.BOOKED)) {
         const daysAhead = countDaysBetween(
           bundle.timestamp ?? "",
@@ -584,6 +616,12 @@ describe.each(everyBundle.map((bundle) => [formatPatientName(bundle), bundle]))(
         expect(daysAhead).toBeGreaterThanOrEqual(FIRST_DAY_OF_VISITS_TO_COME);
         expect(daysAhead).toBeLessThanOrEqual(LAST_DAY_OF_VISITS_TO_COME);
       }
+    });
+
+    it("should name no month in its text, since every load moves the dates the text would refer to", () => {
+      expect(
+        collectTexts(bundle).filter((text) => MONTH_NAME_PATTERN.test(text)),
+      ).toEqual([]);
     });
 
     it("should refer only to resources in the same bundle", () => {
@@ -683,7 +721,7 @@ describe("the demo patients' journeys", () => {
       prescriptions: [],
       measurements: ["Body weight · 26 kg · Pine Family Clinic"],
       visitsToCome: [
-        "Well-child visit · Pine Family Clinic · 2026-11-10T09:00:00-06:00",
+        "Well-child visit · Pine Family Clinic · 2026-12-08T09:00:00-06:00",
       ],
       pastVisits: [],
       careTeam: [],
@@ -707,7 +745,7 @@ describe("the demo patients' journeys", () => {
       ],
       measurements: ["Hemoglobin · 14.2 g/dL · Harbor Laboratory"],
       visitsToCome: [
-        "Follow-up cleaning · Maple Dental · 2026-11-10T09:30:00-06:00",
+        "Follow-up cleaning · Maple Dental · 2026-12-08T09:30:00-06:00",
       ],
       pastVisits: [
         "Gum care visit · Maple Dental",
@@ -733,7 +771,7 @@ describe("the demo patients' journeys", () => {
       ],
       measurements: [],
       visitsToCome: [
-        "Acne follow-up · Oak Dermatology · 2026-11-04T11:00:00-06:00",
+        "Acne follow-up · Oak Dermatology · 2026-12-02T11:00:00-06:00",
       ],
       pastVisits: ["Acne visit · Oak Dermatology"],
       careTeam: ["Dr. Mira Chen · Dermatologist · Oak Dermatology"],
@@ -749,7 +787,7 @@ describe("the demo patients' journeys", () => {
       prescriptions: [],
       measurements: [],
       visitsToCome: [
-        "First visit · Oak Dermatology · 2026-11-05T09:30:00-06:00",
+        "First visit · Oak Dermatology · 2026-12-03T09:30:00-06:00",
       ],
       pastVisits: [],
       careTeam: [],
@@ -776,7 +814,7 @@ describe("the demo patients' journeys", () => {
         "Creatinine · 0.9 mg/dL · Harbor Laboratory",
       ],
       visitsToCome: [
-        "First visit · Westside Primary Care · 2026-11-04T09:00:00-06:00",
+        "First visit · Westside Primary Care · 2026-12-02T09:00:00-06:00",
       ],
       pastVisits: ["Blood pressure visit · Pine Family Clinic"],
       careTeam: [
@@ -871,7 +909,7 @@ describe("moveDatesToDay", () => {
     );
   });
 
-  it("moves every date by the same number of days, keeping its Central clock time", () => {
+  it("should move every date by the same number of days, keeping its Central clock time", () => {
     const originalDates = collectDates(exampleBundle);
     const movedDates = collectDates(moveDatesToDay(exampleBundle, LOAD_DAY));
 
@@ -884,17 +922,17 @@ describe("moveDatesToDay", () => {
         originalDate.slice(DAY_LENGTH, CLOCK_TIME_LENGTH),
       );
     });
-    expect(movedDates).toContain("2026-11-22T10:30:00-06:00");
+    expect(movedDates).toContain("2026-12-20T10:30:00-06:00");
   });
 
-  it("gives a moved time the Central offset of its new day, across daylight saving time", () => {
+  it("should give a moved time the Central offset of its new day, across daylight saving time", () => {
     const fallDates = collectDates(moveDatesToDay(exampleBundle, LOAD_DAY));
     const summerDates = collectDates(
       moveDatesToDay(exampleBundle, SUMMER_LOAD_DAY),
     );
 
     expect(fallDates).toContain("2026-11-07T09:00:00-06:00");
-    expect(summerDates).toContain("2027-07-06T10:30:00-05:00");
+    expect(summerDates).toContain("2027-08-03T10:30:00-05:00");
     expect(summerDates).toContain("2027-06-21T09:00:00-05:00");
   });
 
