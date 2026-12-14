@@ -213,6 +213,8 @@ A feature starts from an issue that names the requirement it delivers. Every cha
 
 - A pre-commit hook checks the formatting, the code lint and the Markdown lint of the staged files. It reports problems and never changes the files.
 - A pre-push hook refuses any push to `main`.
+- GitHub Actions checks every pull request, drafts included, and every push to `main`: the formatting, the code lint, the Markdown lint, the type check with the production build, and the tests. A pull request merges only when it is up to date with `main` and its `lint`, `test` and `build` checks pass ([0028](docs/decisions/0028-checks-on-every-pull-request.md)).
+- Dependabot opens a pull request when a package the app uses has a known security fix, and once a week with new versions of the actions in `.github/workflows/`.
 - Every pull request fills in the [pull request template](.github/pull_request_template.md).
 
 ## Data
