@@ -61,7 +61,7 @@ Two environment variables, read and checked once when the app starts:
 
 ## Hosting
 
-The demo, at [patient-portal-demo.btr.group](https://patient-portal-demo.btr.group), is the portal's static files on Cloudflare Pages, with a Medplum project on Medplum's hosted service as its backend, in which the demo patients and their records are synthetic ([0023](decisions/0023-hosting-the-demo-on-cloudflare-pages.md)). Each page address serves the app, which routes in the browser. A maintainer deploys it as the README's "Deploying the demo" section describes.
+The demo, at [patient-portal-demo.btr.group](https://patient-portal-demo.btr.group), is the portal's static files on Cloudflare Pages, with a Medplum project on Medplum's hosted service as its backend, in which the demo patients and their records are synthetic ([0023](decisions/0023-hosting-the-demo-on-cloudflare-pages.md)). Each page address serves the app, which routes in the browser. Every merge to `main` deploys it ([0029](decisions/0029-deploying-the-demo-on-every-merge.md)), as the README's "Deploying the demo" section describes.
 
 ## Quality checks
 

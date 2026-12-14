@@ -1,0 +1,44 @@
+# 0029. Deploying the demo on every merge
+
+Status: Accepted
+Date: 2026-12-14
+
+## Context
+
+- This record supersedes decision 5 of [0023](0023-hosting-the-demo-on-cloudflare-pages.md), under which a maintainer deploys the demo from their own computer with `npm run deploy:demo`, signed in to Cloudflare. A merged change reaches the demo only when that maintainer deploys it. While they are away, the demo falls behind `main`, and a contributor without the Cloudflare account cannot release a fix.
+- The demo's Pages project was created by uploading files with Wrangler. Cloudflare says: "If you choose Direct Upload, you cannot switch to Git integration later. You will have to create a new project with Git integration to use automatic deployments" ([direct upload](https://developers.cloudflare.com/pages/get-started/direct-upload/)). For such a project, Cloudflare documents deploying from a continuous integration workflow with Wrangler, an API token with the permission Account, Cloudflare Pages, Edit, and the account's identifier ([direct upload with continuous integration](https://developers.cloudflare.com/pages/how-to/use-direct-upload-with-continuous-integration/)). Wrangler reads them from `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` ([system environment variables](https://developers.cloudflare.com/workers/wrangler/system-environment-variables/)).
+- The demo's three build settings, `VITE_MEDPLUM_SERVER_ADDRESS`, `VITE_MEDPLUM_PROJECT_IDENTIFIER` and `VITE_DEMO_PATIENTS`, are built into the app, where anyone who opens it can read them. The example data loads with a project admin's client application ([0023](0023-hosting-the-demo-on-cloudflare-pages.md), decision 4), and a load updates records that the project's subscriptions may act on.
+- The app checks its settings when it starts, in the browser, with the schema in `configuration/configuration.ts`. A build with a value that the schema refuses still succeeds and deploys, and the demo then shows an empty page.
+- A pull request merges once its `lint`, `test` and `build` checks pass on a branch that is up to date with `main`, with no approval required ([0028](0028-checks-on-every-pull-request.md)).
+- A build runs the code of every package it loads, Vite's plugins among them, with the environment variables of its step. `npm ci` also runs the install scripts of the packages it installs, unless told not to: with `--ignore-scripts`, "npm does not run scripts specified in package.json files" ([npm's configuration](https://docs.npmjs.com/cli/v11/using-npm/config#ignore-scripts)).
+- On GitHub, "Secrets stored in an environment are only available to workflow jobs that reference the environment", and "Variables stored in an environment are only available to workflow jobs that reference the environment". An environment's deployment branches "restrict which branches and tags can deploy to the environment" ([deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)). Variables can also be defined at the repository level, where they need no environment, and every variable is read through the `vars` context ([variables](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-variables)). Each job runs on a runner of its own, and each GitHub-hosted runner "is a new virtual machine (VM) hosted by GitHub" ([GitHub-hosted runners](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners)), so nothing that one job runs reaches another job. Within a job, a process that one step starts can keep running through the later steps.
+
+## Decision
+
+1. **The `deploy-demo` workflow deploys the demo on every push to `main`, in two jobs.** A newer merge cancels a run still in progress, so the demo ends on the latest `main`.
+   - `build` holds no secret. It installs with `npm ci` on the Node.js version in `.nvmrc` and runs the tests. It stops with an error that names any build setting left empty, then checks the settings with the app's own schema, by building `configuration.ts` for Node.js with them and running it. It then builds with `npm run build -- --mode demo`, as `npm run deploy:demo` does, and keeps all of `dist/`, hidden files included, as the run's artifact, so that it holds what a deploy by hand uploads.
+   - `deploy` runs in the `demo` environment once `build` succeeds. It installs with `npm ci --ignore-scripts`, so that no package runs code as it installs. It deploys only while its commit is the latest on `main`, which it reads with the run's own read-only GitHub token, so re-running an older run never puts older code back on the demo. Wrangler is the one package it runs: `wrangler pages deploy dist --project-name patient-portal-demo --branch main` uploads that artifact to the project's production branch, which the demo's address serves.
+2. **The three build settings are repository variables, and the Cloudflare credentials are secrets of a GitHub environment named `demo`**, which only `main` may deploy from. The secrets are the account's identifier and a Cloudflare API token limited to Account, Cloudflare Pages, Edit.
+3. **The workflow holds no Medplum credential.** A merge never writes to the demo's Medplum project. Updating the project's access policies and loading the example data stay a maintainer's steps, as the README describes.
+4. **A feature that needs the demo's Medplum project changed works on the demo before a maintainer makes that change**, as `AGENTS.md` requires: it shows only where the signed-in account's access policy allows it.
+5. **A merge that breaks the demo is undone by a pull request that reverts it**, whose merge deploys again.
+6. **A maintainer can still deploy by hand** with `npm run deploy:demo`. From a branch other than `main`, the build gets a preview address of its own.
+
+## Consequences
+
+- The demo shows `main` within minutes of each merge, and a contributor releases a change by merging it, with no Cloudflare or Medplum account of their own.
+- Code that fails the tests, and a build with settings that the app refuses, never reach the demo.
+- A change that needs the demo's Medplum project changed, such as a new entry in the portal's access policy or new example data, reaches the demo's code when it merges and the demo's project only when a maintainer applies it. Until then, its feature stays hidden on the demo, so that the demo shows no feature that fails.
+- The code that merges runs only in `build`, which holds no secret. In `deploy`, the job that holds the token, no package runs an install script and no code of the app runs: only the pinned actions, npm, the runner's own `gh`, which reads the latest commit on `main`, and Wrangler with the packages it loads.
+- Anyone with write access to the repository can still change the workflow on `main`, since a pull request merges on its checks alone, and so reach the environment's secrets. The token can change every Pages project in the account that hosts the demo, and the demo's is the only one there. No Medplum credential is stored on GitHub.
+- The demo's build settings are kept in two places: the repository's variables, which the workflow uses, and a maintainer's `.env.demo.local`, which `npm run deploy:demo` by hand and `npm run load:example -- --mode demo` read. A change to the demo patients or the project updates both.
+
+## Alternatives considered
+
+- **Cloudflare's Git integration.** Cloudflare would build each push with no workflow of our own, but a project created by direct upload cannot switch to it, so it would need a new Pages project and the demo's address moved to it.
+- **A maintainer deploys by hand, as in [0023](0023-hosting-the-demo-on-cloudflare-pages.md).** The demo then waits for that maintainer after every merge.
+- **Each contributor deploys with their own Cloudflare sign-in.** Each needs a seat in the account, and a deploy can still come from a branch other than `main` or from an old `dist/`.
+- **One job that builds and deploys.** Every package that the build loads, and every install script that `npm ci` runs, would run on the machine that holds the token, where a process that one step starts can still be running when a later step sets the token.
+- **The build settings in the `demo` environment.** Only a job that references the environment can read them, so the job that builds would also be one to which the environment's secrets are available.
+- **A job in `checks`, the workflow that checks pull requests ([0028](0028-checks-on-every-pull-request.md)).** It would avoid running the tests twice, but it would put the environment's secrets in a workflow that every pull request runs.
+- **Loading the example data from the workflow too.** The project admin's client secret would then be on GitHub, where anyone with write access could reach it, and every merge would update records that the project's subscriptions may act on.
