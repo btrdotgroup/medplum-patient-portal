@@ -33,13 +33,13 @@ const HARBOR_LABORATORY: IllustrationSource = {
 const MAPLE_DENTAL: IllustrationSource = {
   initials: "MD",
   name: "Maple Dental",
-  shade: "light",
+  shade: "lightest",
 };
 
 const PINE_FAMILY_CLINIC: IllustrationSource = {
   initials: "PF",
   name: "Pine Family Clinic",
-  shade: "lightest",
+  shade: "light",
 };
 
 export const FLOATING_RECORDS: FloatingRecord[] = [

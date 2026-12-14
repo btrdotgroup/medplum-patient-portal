@@ -14,7 +14,7 @@ export const BrandName: FC<{ isSmall?: boolean }> = ({ isSmall = false }) => (
     color="contentPrimary"
     whiteSpace="nowrap"
   >
-    <BrandMark size={28} />
+    <BrandMark size="scale850" />
     <span>Patient portal</span>
   </Block>
 );

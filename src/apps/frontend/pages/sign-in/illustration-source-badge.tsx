@@ -30,7 +30,13 @@ const IllustrationSourceBadge: FC<IllustrationSourceBadgeProperties> = ({
   const { fill, ink } = useSourceColors(source);
   return (
     <g transform={`translate(${left} ${top})`}>
-      <rect width={size} height={size} rx={size / 4} fill={fill} />
+      <rect
+        width={size}
+        height={size}
+        rx={size / 4}
+        fill={fill}
+        data-testid={`illustration-source-badge-${source.initials}`}
+      />
       <text
         x={size / 2}
         y={size / 2}

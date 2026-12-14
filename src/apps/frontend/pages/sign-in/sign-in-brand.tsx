@@ -12,7 +12,7 @@ const SignInBrand: FC = () => (
     color="contentPrimary"
     data-testid="sign-in-brand"
   >
-    <BrandMark size={20} />
+    <BrandMark size="scale700" />
     Patient portal
   </Block>
 );

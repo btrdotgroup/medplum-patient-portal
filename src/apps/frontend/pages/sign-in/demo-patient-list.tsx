@@ -19,6 +19,7 @@ const DemoPatientList: FC<DemoPatientListProperties> = ({
     isSignInLoading,
     signInAsDemoPatient,
     signInError,
+    signingInPatient,
   },
 }) => {
   const headingIdentifier = useId();
@@ -66,7 +67,7 @@ const DemoPatientList: FC<DemoPatientListProperties> = ({
           <DemoPatientRow
             key={patient.email}
             patient={patient}
-            isSigningIn={isSignInLoading && chosenPatient === patient}
+            isSigningIn={signingInPatient === patient}
             isSignInLoading={isSignInLoading}
             onChoose={(patient) => void signInAsDemoPatient(patient)}
           />

@@ -12,6 +12,7 @@ import { ApplicationRoutes } from "../../routes";
 import { routeObjects } from "../../routes/route-objects";
 import { TestProviders } from "../../test-providers";
 import type { DemoPatient } from "../../types";
+import findSourceShade from "../landing/source-shade";
 
 const SHARED_PASSWORD = "synthetic-password";
 
@@ -111,6 +112,38 @@ describe("Sign in", () => {
       "aria-hidden",
       "true",
     );
+  });
+
+  it("shades the drawing's clinics in the first page's order, darkest first", async () => {
+    await renderSignIn();
+    const clinics = [
+      { initials: "OD", name: "Oak Dermatology" },
+      { initials: "HL", name: "Harbor Laboratory" },
+      { initials: "PF", name: "Pine Family Clinic" },
+      { initials: "MD", name: "Maple Dental" },
+    ];
+    const readLightness = (color: string) =>
+      [1, 3, 5].reduce(
+        (sum, start) => sum + parseInt(color.slice(start, start + 2), 16),
+        0,
+      );
+    const readDrawingFill = (initials: string) =>
+      screen
+        .getAllByTestId(`illustration-source-badge-${initials}`)[0]
+        .getAttribute("fill") ?? "";
+    const isDarkestFirst = (colors: string[]) =>
+      colors.every(
+        (color, index) =>
+          index === 0 ||
+          readLightness(colors[index - 1]) < readLightness(color),
+      );
+
+    expect(
+      isDarkestFirst(clinics.map(({ name }) => findSourceShade(name))),
+    ).toBe(true);
+    expect(
+      isDarkestFirst(clinics.map(({ initials }) => readDrawingFill(initials))),
+    ).toBe(true);
   });
 
   it("hides the panel on narrow screens", async () => {
@@ -357,5 +390,37 @@ describe("Sign in", () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId("sign-in-error")).not.toBeInTheDocument();
     expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
+  it("keeps a failed demo patient's row idle while the form signs in", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    mockedConfiguration.demoPatients = [
+      { ...DEMO_PATIENTS[0], password: "wrong-password" },
+      DEMO_PATIENTS[1],
+    ];
+    await renderSignIn(medplum);
+    await user.click(readDemoPatientRows()[0]);
+    expect(
+      await screen.findByTestId("demo-patient-sign-in-error"),
+    ).toBeInTheDocument();
+    holdSignIn(medplum);
+
+    await user.type(screen.getByTestId("email"), "patient@example.com");
+    await user.type(screen.getByTestId("password"), "password");
+    await user.click(screen.getByTestId("sign-in"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("sign-in")).toHaveAttribute(
+        "aria-busy",
+        "true",
+      ),
+    );
+    readDemoPatientRows().forEach((row) => {
+      expect(row).toHaveAttribute("aria-busy", "false");
+    });
+    expect(
+      screen.queryByTestId("demo-patient-sign-in-spinner"),
+    ).not.toBeInTheDocument();
   });
 });
