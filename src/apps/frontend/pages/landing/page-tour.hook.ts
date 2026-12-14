@@ -4,13 +4,15 @@ import useFullyInView from "./fully-in-view.hook";
 import { TOUR_STEP_MILLISECONDS } from "./landing-theme";
 import useMotionAllowed from "./motion-allowed.hook";
 
-const usePageTour = (pageCount: number) => {
+const usePageTour = (pageCount: number, areTabsInRow: boolean) => {
   const isMotionAllowed = useMotionAllowed();
   const { isFullyInView, observeElement } = useFullyInView();
   const [activeIndex, setActiveIndex] = useState(0);
   const [isHeld, setIsHeld] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
-  const isPlaying = isMotionAllowed && isFullyInView && !isHeld && !isHovered;
+  const canMoveWithoutScrollingPage = !areTabsInRow || isFullyInView;
+  const isPlaying =
+    isMotionAllowed && canMoveWithoutScrollingPage && !isHeld && !isHovered;
 
   useEffect(() => {
     if (!isPlaying) {

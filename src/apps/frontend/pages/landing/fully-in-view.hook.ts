@@ -9,7 +9,8 @@ const useFullyInView = () => {
       return;
     }
     const observer = new IntersectionObserver(
-      ([entry]) => setIsFullyInView(entry.intersectionRatio === 1),
+      (entries) =>
+        setIsFullyInView(entries[entries.length - 1].intersectionRatio === 1),
       { threshold: 1 },
     );
     observer.observe(element);

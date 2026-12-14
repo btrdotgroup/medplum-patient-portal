@@ -99,7 +99,7 @@ const WindowDots: FC = () => (
 );
 
 const TourStage: FC<{ page: TourPage }> = ({ page }) => (
-  <Block minWidth="0">
+  <Block minWidth="0" tabIndex={0} data-testid="tour-stage">
     <Card>
       <Block
         display="flex"
@@ -177,7 +177,7 @@ const PageTour: FC = () => {
     pauseWhileHovered,
     resumeAfterHover,
     toggleTour,
-  } = usePageTour(TOUR_PAGES.length);
+  } = usePageTour(TOUR_PAGES.length, !isWideLayout);
 
   const { jumpToEnd } = useTabListEnds(
     TOUR_IDENTIFIER,
@@ -238,7 +238,7 @@ const PageTour: FC = () => {
                 TabPanel: {
                   props:
                     index === activeIndex
-                      ? { tabIndex: 0, "data-testid": "tour-panel" }
+                      ? { "data-testid": "tour-panel" }
                       : {},
                 },
               }}

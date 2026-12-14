@@ -130,7 +130,7 @@ const matchLaptopWidth = (query: string) =>
 
 const controlTabListView = () => {
   const observedElements: Element[] = [];
-  let reportView: (intersectionRatio: number) => void = () => undefined;
+  let reportView: (intersectionRatios: number[]) => void = () => undefined;
   vi.stubGlobal(
     "IntersectionObserver",
     class {
@@ -139,9 +139,12 @@ const controlTabListView = () => {
       readonly scrollMargin = "";
       readonly thresholds = [1];
       constructor(callback: IntersectionObserverCallback) {
-        reportView = (intersectionRatio) =>
+        reportView = (intersectionRatios) =>
           callback(
-            [{ intersectionRatio } as IntersectionObserverEntry],
+            intersectionRatios.map(
+              (intersectionRatio) =>
+                ({ intersectionRatio }) as IntersectionObserverEntry,
+            ),
             this as unknown as IntersectionObserver,
           );
       }
@@ -153,8 +156,8 @@ const controlTabListView = () => {
   );
   return {
     observedElements,
-    reportTabListView: (intersectionRatio: number) =>
-      act(() => reportView(intersectionRatio)),
+    reportTabListView: (...intersectionRatios: number[]) =>
+      act(() => reportView(intersectionRatios)),
   };
 };
 
@@ -168,6 +171,16 @@ const fakeTimers = () =>
     toFake: ["setTimeout", "clearTimeout"],
     shouldAdvanceTime: true,
   });
+
+const readOutlineRules = (element: Element) =>
+  Array.from(document.styleSheets)
+    .flatMap((styleSheet) => Array.from(styleSheet.cssRules))
+    .filter(
+      (rule): rule is CSSStyleRule =>
+        rule instanceof CSSStyleRule && element.matches(rule.selectorText),
+    )
+    .map((rule) => rule.style.outline || rule.style.outlineStyle)
+    .filter(Boolean);
 
 const readSelectedTab = (tabListName: string) =>
   within(screen.getByRole("tablist", { name: tabListName }))
@@ -304,6 +317,7 @@ describe("Landing", () => {
   });
 
   it("moves the tour on only while its tabs are fully in view, so it never scrolls the page back to them", async () => {
+    window.matchMedia = smallScreenMatchMedia;
     fakeTourTimers();
     allowMotion();
     const { observedElements, reportTabListView } = controlTabListView();
@@ -321,6 +335,39 @@ describe("Landing", () => {
       "Health profile",
     );
     expect(screen.getByTestId("tour-pause")).toHaveTextContent("Pause tour");
+  });
+
+  it("judges the tour's tabs by the newest of several reports that arrive together", async () => {
+    window.matchMedia = smallScreenMatchMedia;
+    fakeTourTimers();
+    allowMotion();
+    const { reportTabListView } = controlTabListView();
+    await renderLanding();
+
+    reportTabListView(1, 0.5);
+    expectTourStillOn("Home");
+
+    reportTabListView(0.5, 1);
+    finishTourStep();
+    expect(readSelectedTab("Pages in the portal")).toHaveTextContent(
+      "Health profile",
+    );
+  });
+
+  it("keeps the tour moving while its tabs stand in a column, however little of them is in view", async () => {
+    fakeTourTimers();
+    controlMotion(true);
+    const { reportTabListView } = controlTabListView();
+    await renderLanding();
+
+    expect(
+      screen.getByRole("tablist", { name: "Pages in the portal" }),
+    ).toHaveAttribute("aria-orientation", "vertical");
+    reportTabListView(0.5);
+    finishTourStep();
+    expect(readSelectedTab("Pages in the portal")).toHaveTextContent(
+      "Health profile",
+    );
   });
 
   it("moves the tour with the left and right arrows while its tabs sit in a row on a small screen", async () => {
@@ -856,6 +903,7 @@ describe("Landing", () => {
     const signInButton = screen.getByTestId("demo-patient-sign-in");
     expect(signInButton).toHaveAttribute("aria-disabled", "true");
     expect(signInButton).toHaveAttribute("aria-busy", "true");
+    expect(signInButton).toHaveAccessibleName("Sign in as Eleanor");
     expect(signInButton).toBeEnabled();
     expect(signInButton).toHaveFocus();
     expect(startLogin).toHaveBeenCalledTimes(1);
@@ -959,14 +1007,17 @@ describe("Landing", () => {
     expect(readSelectedTab("Demo patients")).toHaveTextContent("Eleanor Walsh");
   });
 
-  it("lets a keyboard reach the tour's page after its tabs", async () => {
+  it("lets a keyboard reach the tour's page after its tabs, on a part that shows its focus", async () => {
+    const user = userEvent.setup();
     await renderLanding();
 
-    expect(
-      within(
-        screen.getByRole("region", { name: "What you find inside" }),
-      ).getByRole("tabpanel"),
-    ).toHaveAttribute("tabindex", "0");
+    screen.getByRole("tab", { name: /Home/ }).focus();
+    await user.tab();
+
+    const stage = screen.getByTestId("tour-stage");
+    expect(stage).toHaveFocus();
+    expect(screen.getByTestId("tour-panel")).toContainElement(stage);
+    expect(readOutlineRules(stage)).toEqual([]);
   });
 
   it("pauses and plays the tour from its button", async () => {

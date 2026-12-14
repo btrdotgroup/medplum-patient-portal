@@ -21,6 +21,7 @@ interface DemoPatientPanelProperties {
 const DemoPatientSignIn: FC<{ patient: DemoPatient }> = ({ patient }) => {
   const { isSignInLoading, signInAsDemoPatient, signInError } = useDemoSignIn();
   const [firstName] = patient.name.split(" ");
+  const signInLabel = `Sign in as ${firstName}`;
   return (
     <>
       <Button
@@ -28,12 +29,13 @@ const DemoPatientSignIn: FC<{ patient: DemoPatient }> = ({ patient }) => {
         onClick={() => void signInAsDemoPatient(patient)}
         aria-disabled={isSignInLoading}
         aria-busy={isSignInLoading}
+        aria-label={signInLabel}
         isLoading={isSignInLoading}
         widthType="fill"
         endEnhancer={<LandingIcon name="arrow" size={18} />}
         data-testid="demo-patient-sign-in"
       >
-        Sign in as {firstName}
+        {signInLabel}
       </Button>
       {signInError && (
         <Block
