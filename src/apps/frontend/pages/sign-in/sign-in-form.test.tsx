@@ -9,13 +9,18 @@ import { RESOURCE_TYPE } from "../../constants/fhir";
 import { AuthenticationProvider } from "../../providers";
 import { TestProviders } from "../../test-providers";
 import SignInForm from "./sign-in-form";
+import useSignIn from "./sign-in.hook";
+
+const SignInFormWithItsState = () => (
+  <SignInForm signInForm={useSignIn().signInForm} />
+);
 
 const renderForm = (medplum: MockClient) =>
   render(
     <TestProviders medplum={medplum}>
       <AuthenticationProvider>
         <MemoryRouter>
-          <SignInForm />
+          <SignInFormWithItsState />
         </MemoryRouter>
       </AuthenticationProvider>
     </TestProviders>,

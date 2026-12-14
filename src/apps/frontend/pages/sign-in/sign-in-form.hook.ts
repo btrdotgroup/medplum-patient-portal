@@ -16,7 +16,7 @@ type SignInFormValues = z.infer<typeof signInSchema>;
 const useSignInForm = () => {
   const { isSignInLoading, signIn } = useAuthenticationContext();
 
-  const { control, formState, handleSubmit, setError } =
+  const { clearErrors, control, formState, handleSubmit, setError } =
     useForm<SignInFormValues>({
       resolver: zodResolver(signInSchema),
       defaultValues: {
@@ -36,6 +36,7 @@ const useSignInForm = () => {
   });
 
   return {
+    clearErrors,
     control,
     isSignInLoading,
     signInError: formState.errors.root?.signIn?.message,

@@ -8,7 +8,7 @@ import { Block } from "baseui/block";
 import type { FC } from "react";
 
 import { configuration } from "../../configuration";
-import { BrandName } from "./brand-mark";
+import { BrandName } from "./brand-name";
 import BuiltByBetter from "./built-by-better";
 import DeveloperSection from "./developer-section";
 import HeroSection from "./hero-section";

@@ -4,7 +4,7 @@ import type { FC } from "react";
 
 import { RouterLink } from "../../components";
 import routes from "../../constants/routes";
-import { BrandName } from "./brand-mark";
+import { BrandName } from "./brand-name";
 import { PageWidth } from "./landing-parts";
 
 const SectionLink: FC<{
