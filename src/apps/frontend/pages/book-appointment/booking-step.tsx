@@ -2,14 +2,14 @@ import type { Appointment } from "@medplum/fhirtypes";
 import type { FC } from "react";
 
 import { useRecordOwner } from "../../hooks";
-import { formatRecordDateTime, omitRepeatedDetail } from "../../utilities";
+import { omitRepeatedDetail } from "../../utilities";
 import type { BookableClinician } from "./bookable-clinician";
 import BookingConfirmation from "./booking-confirmation";
 import type useBookingDialog from "./booking-dialog.hook";
 import BookingReviewStep, {
   type BookingReviewLine,
 } from "./booking-review-step";
-import { describeVisitLength } from "./open-time";
+import { describeVisitLength, formatOpenTime } from "./open-time";
 import VisitDetailsStep from "./visit-details-step";
 
 interface BookingStepProperties {
@@ -24,7 +24,7 @@ const describeBookedVisit = (
   bookedAppointment: Appointment,
 ): string => {
   const length = describeVisitLength(bookedAppointment);
-  const when = formatRecordDateTime(bookedAppointment.start);
+  const when = formatOpenTime(bookedAppointment.start);
   const lengthDetail = length ? `, for ${length}` : "";
   return `${booking.visit.name} with ${clinician.name}, ${when}${lengthDetail}.`;
 };
@@ -38,7 +38,7 @@ const listReviewLines = (
   return [
     { title: "Patient", value: patientName },
     { title: "Visit", value: booking.visit.name },
-    { title: "When", value: formatRecordDateTime(appointment?.start) },
+    { title: "When", value: formatOpenTime(appointment?.start) },
     {
       title: "Length",
       value: appointment ? describeVisitLength(appointment) : "",

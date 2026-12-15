@@ -6,6 +6,8 @@ import {
   getReferenceString,
   OperationOutcomeError,
   serverError,
+  toServiceTypeCodeableConcepts,
+  type WithId,
 } from "@medplum/core";
 import type {
   AccessPolicy,
@@ -33,6 +35,7 @@ import {
   portalPolicy,
   portalPolicyBeforeBooking,
 } from "../../test-medplum";
+import type { OpenTime } from "../../types";
 import BookingService from "./booking.service";
 
 const BOOKING_REFUSED_MESSAGE =
@@ -121,8 +124,9 @@ describe("BookingService", () => {
     [RESOURCE_TYPE.SLOT, AccessPolicyInteraction.SEARCH],
     [RESOURCE_TYPE.SLOT, AccessPolicyInteraction.CREATE],
     [RESOURCE_TYPE.APPOINTMENT, AccessPolicyInteraction.CREATE],
+    [RESOURCE_TYPE.APPOINTMENT, AccessPolicyInteraction.SEARCH],
   ])(
-    "allows no booking when the policy does not let a patient %s with %s, which Medplum's booking needs",
+    "allows no booking when the policy does not let a patient %s with %s, which booking needs",
     (resourceType, interaction) => {
       expect(
         isBookingAllowedUnder(withoutInteraction(resourceType, interaction)),
@@ -191,6 +195,60 @@ describe("BookingService", () => {
     ["Medplum fails", new OperationOutcomeError(serverError(new Error()))],
   ])("keeps the failure as it is when %s", async (_, failure) => {
     await expect(sendBookingThatFails(failure)).rejects.toBe(failure);
+  });
+
+  it("finds the visit booked at the time with the same clinician only for the kind of visit chosen, not another kind booked at that time", async () => {
+    const medplum = new MockClient();
+    const accountPatient = await medplum.createResource({
+      resourceType: RESOURCE_TYPE.PATIENT,
+    });
+    const [skinConcern, followUp, mole] = await Promise.all(
+      ["Skin concern", "Follow-up review", "Mole check"].map((name) =>
+        medplum.createResource({
+          resourceType: RESOURCE_TYPE.HEALTHCARE_SERVICE,
+          name,
+        }),
+      ),
+    );
+    const bookAt = (service: WithId<HealthcareService>): OpenTime => ({
+      resourceType: RESOURCE_TYPE.APPOINTMENT,
+      status: APPOINTMENT_STATUS.BOOKED,
+      start: "2026-12-16T15:00:00.000Z",
+      serviceType: toServiceTypeCodeableConcepts(service),
+      participant: [
+        {
+          actor: { reference: clinician },
+          status: APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED,
+        },
+        {
+          actor: createReference(accountPatient),
+          status: APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED,
+        },
+      ],
+    });
+    interceptSearches(medplum, async (search, resourceType) =>
+      resourceType === RESOURCE_TYPE.APPOINTMENT
+        ? {
+            resourceType: RESOURCE_TYPE.BUNDLE,
+            type: BUNDLE_TYPE.SEARCHSET,
+            entry: [followUp, skinConcern].map((service) => ({
+              resource: { ...bookAt(service), id: service.id },
+            })),
+          }
+        : search(),
+    );
+    const findFor = async (service: WithId<HealthcareService>) =>
+      (
+        await new BookingService(medplum).findBookedAppointment({
+          accountPatient,
+          openTime: { ...bookAt(service), status: APPOINTMENT_STATUS.PROPOSED },
+          service,
+        })
+      ).data?.id;
+
+    expect(await findFor(skinConcern)).toBe(skinConcern.id);
+    expect(await findFor(followUp)).toBe(followUp.id);
+    expect(await findFor(mole)).toBeUndefined();
   });
 
   it("keeps the clinics and places Medplum includes apart from the kinds of visit it found", async () => {

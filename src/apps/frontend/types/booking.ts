@@ -41,7 +41,9 @@ export interface BookAppointmentParameters extends Booking {
   accountPatient: WithId<Patient>;
 }
 
+export type BookedAppointmentSearch = Pick<Booking, "openTime" | "service">;
+
 export type FindBookedAppointmentParameters = Pick<
   BookAppointmentParameters,
-  "accountPatient" | "openTime"
+  "accountPatient" | "openTime" | "service"
 >;

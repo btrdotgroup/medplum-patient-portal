@@ -1,5 +1,12 @@
 import { useMedplumContext } from "@medplum/react-hooks";
-import { useCallback, useMemo, type FC, type PropsWithChildren } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FC,
+  type PropsWithChildren,
+} from "react";
 
 import {
   BookingAccessContext,
@@ -8,19 +15,35 @@ import {
 } from "../contexts";
 import { useAsynchronous, useAsynchronousResultState } from "../hooks";
 import { BookingService } from "../services";
-import type { Booking, OpenTime, OpenTimeSearch } from "../types";
+import type {
+  Booking,
+  BookedAppointmentSearch,
+  OpenTimeSearch,
+} from "../types";
 
 const OPEN_TIME_DAYS = 14;
 
 const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
 
+const PROFILE_REFRESHED_EVENT = "profileRefreshed";
+
 export const BookingAccessProvider: FC<PropsWithChildren> = ({ children }) => {
   const { medplum } = useMedplumContext();
   const bookingService = useMemo(() => new BookingService(medplum), [medplum]);
-  const value = useMemo(
-    () => ({ isBookingAllowed: bookingService.isBookingAllowed() }),
-    [bookingService],
+  const [isBookingAllowed, setIsBookingAllowed] = useState(
+    bookingService.isBookingAllowed,
   );
+
+  useEffect(() => {
+    const readBookingAccess = () =>
+      setIsBookingAllowed(bookingService.isBookingAllowed());
+    readBookingAccess();
+    medplum.addEventListener(PROFILE_REFRESHED_EVENT, readBookingAccess);
+    return () =>
+      medplum.removeEventListener(PROFILE_REFRESHED_EVENT, readBookingAccess);
+  }, [bookingService, medplum]);
+
+  const value = useMemo(() => ({ isBookingAllowed }), [isBookingAllowed]);
 
   return (
     <BookingAccessContext.Provider value={value}>
@@ -62,8 +85,8 @@ export const BookingProvider: FC<PropsWithChildren> = ({ children }) => {
   );
 
   const findBookedAppointment = useCallback(
-    async (openTime: OpenTime) =>
-      searchBookedAppointment({ accountPatient, openTime }),
+    async (search: BookedAppointmentSearch) =>
+      searchBookedAppointment({ ...search, accountPatient }),
     [accountPatient, searchBookedAppointment],
   );
 

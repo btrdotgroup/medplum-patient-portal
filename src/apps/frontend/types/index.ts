@@ -17,6 +17,7 @@ import {
 } from "./asynchronous-operation";
 import type {
   BookAppointmentParameters,
+  BookedAppointmentSearch,
   Booking,
   BookingDirectory,
   FindBookedAppointmentParameters,
@@ -133,6 +134,7 @@ export {
   type AsynchronousResult,
   type AsynchronousResultState,
   type BookAppointmentParameters,
+  type BookedAppointmentSearch,
   type Booking,
   type BookingDirectory,
   type CarePlanPage,

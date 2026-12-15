@@ -1,16 +1,10 @@
-import type { Appointment } from "@medplum/fhirtypes";
 import type { ImperativeMethods } from "baseui/select";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useBookingContext } from "../../contexts";
-import type {
-  AsynchronousOperationError,
-  Nullable,
-  OpenTime,
-  OpenTimes,
-  OpenTimeSearch,
-} from "../../types";
-import type { BookableClinician, BookableVisit } from "./bookable-clinician";
+import type { OpenTimeSearch } from "../../types";
+import type { BookableClinician } from "./bookable-clinician";
+import useBookingSubmission, { hasPassed } from "./booking-submission.hook";
 import { groupOpenTimes } from "./open-time";
 
 export type BookingStepName = "booked" | "details" | "review";
@@ -20,9 +14,6 @@ const TAKEN_TIME_MESSAGE = "That time was just taken. Choose another time.";
 const CHOOSE_TIME_MESSAGE = "Choose a time";
 
 const PASSED_TIME_MESSAGE = "That time has passed. Choose another time.";
-
-const hasPassed = ({ start }: OpenTime): boolean =>
-  Date.parse(start) <= Date.now();
 
 const isSearchFor = (
   search: OpenTimeSearch | null,
@@ -53,80 +44,6 @@ const useOpenTimes = (search: OpenTimeSearch) => {
       ? groupOpenTimes(openTimesState.result?.appointments ?? [])
       : null,
   };
-};
-
-const settleFailedBooking = async (
-  openTime: OpenTime,
-  loadOpenTimes: () => Promise<Nullable<OpenTimes>>,
-  findBookedAppointment: (openTime: OpenTime) => Promise<Nullable<Appointment>>,
-) => {
-  const [openTimes, booked] = await Promise.allSettled([
-    loadOpenTimes(),
-    findBookedAppointment(openTime),
-  ]);
-  const isStillOpen =
-    openTimes.status === "fulfilled" &&
-    Boolean(
-      openTimes.value?.appointments.some(
-        ({ start }) => start === openTime.start,
-      ),
-    );
-  return {
-    bookedAppointment: booked.status === "fulfilled" ? booked.value : null,
-    isTaken: openTimes.status === "fulfilled" && !isStillOpen,
-  };
-};
-
-const useBookingSubmission = (
-  visit: BookableVisit,
-  openTime: OpenTime | undefined,
-  onTaken: () => void,
-  onPassed: () => void,
-  loadOpenTimes: () => Promise<Nullable<OpenTimes>>,
-) => {
-  const { bookAppointment, findBookedAppointment } = useBookingContext();
-  const [isBooking, setIsBooking] = useState(false);
-  const [bookingError, setBookingError] = useState("");
-  const [bookedAppointment, setBookedAppointment] =
-    useState<Nullable<Appointment>>(null);
-
-  const confirmBooking = async () => {
-    if (!openTime) {
-      return;
-    }
-    if (hasPassed(openTime)) {
-      onPassed();
-      return;
-    }
-    setIsBooking(true);
-    setBookingError("");
-    try {
-      setBookedAppointment(
-        await bookAppointment({
-          description: visit.name,
-          openTime,
-          service: visit.service,
-        }),
-      );
-    } catch (error) {
-      const outcome = await settleFailedBooking(
-        openTime,
-        loadOpenTimes,
-        findBookedAppointment,
-      );
-      if (outcome.bookedAppointment) {
-        setBookedAppointment(outcome.bookedAppointment);
-      } else if (outcome.isTaken) {
-        onTaken();
-      } else {
-        setBookingError((error as AsynchronousOperationError).message);
-      }
-    } finally {
-      setIsBooking(false);
-    }
-  };
-
-  return { bookedAppointment, bookingError, confirmBooking, isBooking };
 };
 
 const useBookingChoices = (clinician: BookableClinician) => {
@@ -185,24 +102,26 @@ const useBookingDialog = (clinician: BookableClinician) => {
     ?.flatMap(({ times }) => times)
     .find(({ identifier }) => identifier === openTimeIdentifier);
 
-  const showTimeTaken = () => {
-    clearOpenTime(TAKEN_TIME_MESSAGE);
+  const submission = useBookingSubmission(
+    visit,
+    openTime?.appointment,
+    () => showDetails(TAKEN_TIME_MESSAGE),
+    () => showTimePassed(),
+    loadOpenTimes,
+  );
+
+  const showDetails = (timeMessage = "") => {
+    if (timeMessage) {
+      clearOpenTime(timeMessage);
+    }
+    submission.clearBookingError();
     setStep("details");
   };
 
   const showTimePassed = () => {
-    clearOpenTime(PASSED_TIME_MESSAGE);
-    setStep("details");
+    showDetails(PASSED_TIME_MESSAGE);
     void Promise.allSettled([loadOpenTimes()]);
   };
-
-  const submission = useBookingSubmission(
-    visit,
-    openTime?.appointment,
-    showTimeTaken,
-    showTimePassed,
-    loadOpenTimes,
-  );
 
   const reviewBooking = () => {
     if (!openTime) {
@@ -221,7 +140,7 @@ const useBookingDialog = (clinician: BookableClinician) => {
     loadOpenTimes,
     openTime,
     openTimeDays,
-    returnToDetails: () => setStep("details"),
+    returnToDetails: () => showDetails(),
     reviewBooking,
     step: submission.bookedAppointment ? "booked" : step,
   };

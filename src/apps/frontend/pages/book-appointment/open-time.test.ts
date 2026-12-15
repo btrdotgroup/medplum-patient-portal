@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { APPOINTMENT_STATUS, RESOURCE_TYPE } from "../../constants/fhir";
 import { showDatesInTimeZone } from "../../test-time-zone";
-import { groupOpenTimes, nameTimeZone } from "./open-time";
+import { formatOpenTime, groupOpenTimes, nameTimeZone } from "./open-time";
 
 const proposeAt = (start: string | undefined): Appointment => ({
   resourceType: RESOURCE_TYPE.APPOINTMENT,
@@ -101,6 +101,51 @@ describe("groupOpenTimes", () => {
     ]);
     expect(nameTimeZone(beforeTheChange)).toBe("Central Time");
     expect(nameTimeZone(afterTheChange)).toBe("Central Time");
+  });
+
+  it.each([
+    [
+      "America/Chicago",
+      "2027-11-07T06:30:00.000Z",
+      "2027-11-07T07:30:00.000Z",
+      "2027-11-07T15:00:00.000Z",
+      ["1:30 AM CDT", "1:30 AM CST", "9:00 AM"],
+    ],
+    [
+      "Australia/Lord_Howe",
+      "2027-04-03T14:45:00.000Z",
+      "2027-04-03T15:15:00.000Z",
+      "2027-04-03T22:00:00.000Z",
+      ["1:45 AM GMT+11", "1:45 AM GMT+10:30", "8:30 AM"],
+    ],
+  ])(
+    "names the specific zone of a clock time that happens twice when the clocks go back in %s, and only there",
+    (timeZone, earlierTime, laterTime, ordinaryTime, labels) => {
+      showDatesInTimeZone(timeZone);
+      const days = groupOpenTimes([
+        proposeAt(ordinaryTime),
+        proposeAt(laterTime),
+        proposeAt(earlierTime),
+      ]);
+
+      expect(days).toHaveLength(1);
+      expect(days[0].times.map(({ label }) => label)).toEqual(labels);
+      expect(nameTimeZone(earlierTime)).toBe(nameTimeZone(laterTime));
+    },
+  );
+
+  it("names the specific zone on the review only for a clock time that happens twice", () => {
+    showDatesInTimeZone("America/Chicago");
+
+    expect(formatOpenTime("2027-11-07T06:30:00.000Z")).toBe(
+      "November 7, 2027 · 1:30 AM Central Daylight Time",
+    );
+    expect(formatOpenTime("2027-11-07T07:30:00.000Z")).toBe(
+      "November 7, 2027 · 1:30 AM Central Standard Time",
+    );
+    expect(formatOpenTime("2027-11-07T15:00:00.000Z")).toBe(
+      "November 7, 2027 · 9:00 AM Central Time",
+    );
   });
 
   it("lists nothing when no time is open", () => {

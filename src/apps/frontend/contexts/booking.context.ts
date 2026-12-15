@@ -4,9 +4,9 @@ import { createContext, useContext } from "react";
 import type {
   AsynchronousResultState,
   Booking,
+  BookedAppointmentSearch,
   BookingDirectory,
   Nullable,
-  OpenTime,
   OpenTimes,
   OpenTimeSearch,
 } from "../types";
@@ -18,7 +18,9 @@ type BookingAccessContextType = {
 type BookingContextType = {
   bookAppointment: (booking: Booking) => Promise<Nullable<Appointment>>;
   bookingDirectoryState: AsynchronousResultState<BookingDirectory>;
-  findBookedAppointment: (openTime: OpenTime) => Promise<Nullable<Appointment>>;
+  findBookedAppointment: (
+    search: BookedAppointmentSearch,
+  ) => Promise<Nullable<Appointment>>;
   findOpenTimes: (search: OpenTimeSearch) => Promise<Nullable<OpenTimes>>;
   listBookingDirectory: () => Promise<Nullable<BookingDirectory>>;
   openTimesState: AsynchronousResultState<OpenTimes>;

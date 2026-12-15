@@ -4,6 +4,11 @@ import type { Value } from "baseui/select";
 import constant from "../../constants";
 import { DATE_FORMAT } from "../../constants/date-format";
 import type { OpenTime } from "../../types";
+import {
+  formatRecordDate,
+  formatRecordDateTime,
+  joinDetails,
+} from "../../utilities";
 
 export interface OpenTimeChoice {
   appointment: OpenTime;
@@ -26,8 +31,43 @@ const VISIT_LENGTH_FORMAT = new Intl.NumberFormat(constant.LOCALE, {
   unitDisplay: "long",
 });
 
+const CLOCK_CHANGE_SHIFTS_IN_MINUTES = [-60, -30, 30, 60];
+
 const formatWith = (start: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat(constant.LOCALE, options).format(new Date(start));
+
+const readDayAndClockTime = (instant: number): string =>
+  [DATE_FORMAT.WEEKDAY, DATE_FORMAT.CLOCK_TIME]
+    .map((format) =>
+      new Intl.DateTimeFormat(constant.LOCALE, format).format(instant),
+    )
+    .join(" ");
+
+const isRepeatedClockTime = (start: string): boolean => {
+  const instant = Date.parse(start);
+  const dayAndClockTime = readDayAndClockTime(instant);
+  return CLOCK_CHANGE_SHIFTS_IN_MINUTES.some(
+    (shift) =>
+      readDayAndClockTime(instant + shift * MINUTE_IN_MILLISECONDS) ===
+      dayAndClockTime,
+  );
+};
+
+const labelOpenTime = (start: string): string =>
+  formatWith(
+    start,
+    isRepeatedClockTime(start)
+      ? DATE_FORMAT.CLOCK_TIME_WITH_ZONE
+      : DATE_FORMAT.CLOCK_TIME,
+  );
+
+export const formatOpenTime = (start: string | undefined): string =>
+  start && isRepeatedClockTime(start)
+    ? joinDetails(
+        formatRecordDate(start),
+        formatWith(start, DATE_FORMAT.SPECIFIC_TIME),
+      )
+    : formatRecordDateTime(start);
 
 export const nameTimeZone = (start: string): string =>
   new Intl.DateTimeFormat(constant.LOCALE, DATE_FORMAT.TIME)
@@ -57,7 +97,7 @@ export const groupOpenTimes = (appointments: Appointment[]): OpenTimeDay[] => {
       times.push({
         appointment,
         identifier: appointment.start,
-        label: formatWith(appointment.start, DATE_FORMAT.CLOCK_TIME),
+        label: labelOpenTime(appointment.start),
       });
     }
     timesByDay.set(day, times);

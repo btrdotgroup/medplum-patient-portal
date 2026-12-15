@@ -22,6 +22,7 @@ import type {
 } from "@medplum/fhirtypes";
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import {
+  act,
   render,
   screen,
   waitFor,
@@ -307,6 +308,38 @@ const getTimeField = () =>
 
 const holdForever = () => new Promise<Appointment[]>(() => {});
 
+const LOOKUP_TIME_LIMIT_IN_MILLISECONDS = 15 * 1000;
+
+const UNVERIFIED_BOOKING_MESSAGE =
+  "Could not check whether this visit was booked. Look under Upcoming in Appointments before you book it again.";
+
+const BEFORE_THE_CLOCKS_GO_BACK = "2027-11-07T06:30:00.000Z";
+const AFTER_THE_CLOCKS_GO_BACK = "2027-11-07T07:30:00.000Z";
+
+const answerBookedSearches = (
+  medplum: MockClient,
+  bookedAppointments: Appointment[],
+) => {
+  const lookup: { answer: "found" | "failed" | "held" } = { answer: "found" };
+  interceptSearches(medplum, async (search, resourceType) => {
+    if (resourceType !== RESOURCE_TYPE.APPOINTMENT) {
+      return search();
+    }
+    if (lookup.answer === "failed") {
+      throw networkFailure();
+    }
+    if (lookup.answer === "held") {
+      return new Promise<Bundle>(() => {});
+    }
+    return {
+      resourceType: RESOURCE_TYPE.BUNDLE,
+      type: BUNDLE_TYPE.SEARCHSET,
+      entry: bookedAppointments.map((resource) => ({ resource })),
+    };
+  });
+  return lookup;
+};
+
 const listFindAddresses = (find: { mock: { calls: unknown[][] } }) =>
   find.mock.calls
     .map(([url]) => String(url))
@@ -453,6 +486,23 @@ describe("Book an appointment", () => {
       ).not.toBeInTheDocument();
     },
   );
+
+  it("offers booking on Home once Medplum refreshes the account's profile with a policy that allows it", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const accessPolicy = vi
+      .spyOn(medplum, "getAccessPolicy")
+      .mockReturnValue(portalPolicyBeforeBooking);
+
+    renderRoutes(medplum, routes.HOME);
+    expect(await screen.findByTestId("home-greeting")).toBeVisible();
+    expect(
+      screen.queryByTestId("book-appointment-link"),
+    ).not.toBeInTheDocument();
+    accessPolicy.mockReturnValue(portalPolicy);
+    act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+
+    expect(await screen.findByTestId("book-appointment-link")).toBeVisible();
+  });
 
   it("says no clinic offers online booking, and asks Medplum for no clinician, while the account's access policy does not allow it", async () => {
     const medplum = new MockClient({ profile: HomerSimpson });
@@ -1118,6 +1168,179 @@ describe("Book an appointment", () => {
         value: APPOINTMENT_STATUS.BOOKED,
       },
     ]);
+  });
+
+  it("clears a failed booking's error once the patient goes back, so the next review starts clean", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    answerScheduling(medplum, await createClinic(medplum), {
+      bookingFailures: [networkFailure()],
+    });
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    await user.click(screen.getByTestId("booking-confirm"));
+    await screen.findByTestId("booking-error");
+    await user.click(screen.getByTestId("booking-back"));
+    await user.click(screen.getByTestId("booking-continue"));
+
+    expect(await screen.findByTestId("booking-review")).toBeInTheDocument();
+    expect(screen.queryByTestId("booking-error")).not.toBeInTheDocument();
+  });
+
+  it("says it could not check whether the visit was booked, not that the time was taken, when the search for the booked visit fails", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const clinic = await createClinic(medplum);
+    answerScheduling(medplum, clinic, {
+      bookingFailures: [networkFailure()],
+      openTimeAnswers: [
+        () =>
+          [FIRST_TIME, SECOND_TIME].map((start) => proposeAt(clinic, start)),
+        () => [proposeAt(clinic, SECOND_TIME)],
+      ],
+    });
+    const lookup = answerBookedSearches(medplum, []);
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    lookup.answer = "failed";
+    await user.click(screen.getByTestId("booking-confirm"));
+
+    expect(await screen.findByTestId("booking-error")).toHaveTextContent(
+      UNVERIFIED_BOOKING_MESSAGE,
+    );
+    expect(screen.queryByTestId("booking-time-error")).not.toBeInTheDocument();
+  });
+
+  it("stops waiting for the search for the booked visit after its time limit, says it could not check, and lets the patient leave", async () => {
+    const lookupTimeLimits: (() => void)[] = [];
+    const setTimer = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((
+      callback: () => void,
+      delay?: number,
+    ) => {
+      if (delay === LOOKUP_TIME_LIMIT_IN_MILLISECONDS) {
+        lookupTimeLimits.push(callback);
+        return 0;
+      }
+      return setTimer(callback, delay);
+    }) as typeof setTimeout);
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const clinic = await createClinic(medplum);
+    answerScheduling(medplum, clinic, {
+      bookingFailures: [networkFailure()],
+      openTimeAnswers: [
+        () =>
+          [FIRST_TIME, SECOND_TIME].map((start) => proposeAt(clinic, start)),
+        () => [proposeAt(clinic, SECOND_TIME)],
+      ],
+    });
+    const lookup = answerBookedSearches(medplum, []);
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    lookup.answer = "held";
+    await user.click(screen.getByTestId("booking-confirm"));
+    await waitFor(() => expect(lookupTimeLimits).toHaveLength(2));
+    expect(screen.getByTestId("booking-back")).toBeDisabled();
+    for (const endLookup of lookupTimeLimits) {
+      endLookup();
+    }
+
+    expect(await screen.findByTestId("booking-error")).toHaveTextContent(
+      UNVERIFIED_BOOKING_MESSAGE,
+    );
+    expect(screen.getByTestId("booking-back")).toBeEnabled();
+  });
+
+  it("looks for a visit booked at the time before trying it again, and shows that visit instead of booking twice", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { book, bookedAppointments } = answerScheduling(
+      medplum,
+      await createClinic(medplum),
+      { bookingAnswer: "lost" },
+    );
+    const lookup = answerBookedSearches(medplum, bookedAppointments);
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    lookup.answer = "failed";
+    await user.click(screen.getByTestId("booking-confirm"));
+    await screen.findByTestId("booking-error");
+    lookup.answer = "found";
+    await pressTryAgain(user, "booking-retry");
+
+    expect(await screen.findByTestId("booking-booked")).toHaveTextContent(
+      "Skin concern with Dr. Mira Synthetic",
+    );
+    expect(listBookings(book)).toHaveLength(1);
+  });
+
+  it("sends no second booking when it cannot check for a visit booked at the time", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { book } = answerScheduling(medplum, await createClinic(medplum), {
+      bookingFailures: [networkFailure()],
+    });
+    const lookup = answerBookedSearches(medplum, []);
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    await user.click(screen.getByTestId("booking-confirm"));
+    await screen.findByTestId("booking-error");
+    lookup.answer = "failed";
+    await pressTryAgain(user, "booking-retry");
+
+    await waitFor(() =>
+      expect(screen.getByTestId("booking-error")).toHaveTextContent(
+        UNVERIFIED_BOOKING_MESSAGE,
+      ),
+    );
+    expect(listBookings(book)).toHaveLength(1);
+  });
+
+  it("names the specific time zone of a clock time that happens twice on the night the clocks go back, in the list, on the review and once booked", async () => {
+    showDatesInChicago();
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const clinic = await createClinic(medplum);
+    answerScheduling(medplum, clinic, {
+      openTimeAnswers: [
+        () =>
+          [BEFORE_THE_CLOCKS_GO_BACK, AFTER_THE_CLOCKS_GO_BACK].map((start) =>
+            proposeAt(clinic, start),
+          ),
+      ],
+    });
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await openBookingDialog(user);
+    const timeField = screen.getByTestId("booking-time");
+    await waitFor(() =>
+      expect(within(timeField).queryByRole("status")).not.toBeInTheDocument(),
+    );
+    await user.click(timeField);
+    expect(
+      within(await screen.findByTestId("booking-time-options"))
+        .getAllByRole("option")
+        .map(({ textContent }) => textContent),
+    ).toEqual([
+      "Sunday, November 7 · 1:30 AM CDT",
+      "Sunday, November 7 · 1:30 AM CST",
+    ]);
+    await user.keyboard("{Enter}");
+    await user.click(screen.getByTestId("booking-continue"));
+
+    expect(await screen.findByTestId("booking-review")).toHaveTextContent(
+      "November 7, 2027 · 1:30 AM Central Daylight Time",
+    );
+    await user.click(screen.getByTestId("booking-confirm"));
+    expect(await screen.findByTestId("booking-booked")).toHaveTextContent(
+      "November 7, 2027 · 1:30 AM Central Daylight Time, for 30 minutes.",
+    );
   });
 
   it("forgets the time chosen when the patient chooses another kind of visit", async () => {
