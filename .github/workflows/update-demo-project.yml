@@ -1,0 +1,63 @@
+name: update-demo-project
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - data/**
+      - scripts/**
+      - "!scripts/**/*.test.ts"
+      - src/apps/frontend/constants/fhir.ts
+      - .github/workflows/update-demo-project.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: update-demo-project
+  cancel-in-progress: false
+
+jobs:
+  update-project:
+    runs-on: ubuntu-latest
+    environment: demo
+    timeout-minutes: 20
+    steps:
+      - name: Check out the latest code on main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install the packages without running their install scripts
+        run: npm ci --ignore-scripts
+
+      - name: Apply the access policies and load the example data
+        env:
+          MEDPLUM_CLIENT_IDENTIFIER: ${{ secrets.MEDPLUM_CLIENT_IDENTIFIER }}
+          MEDPLUM_CLIENT_SECRET: ${{ secrets.MEDPLUM_CLIENT_SECRET }}
+          EXAMPLE_PATIENT_PASSWORD: ${{ vars.EXAMPLE_PATIENT_PASSWORD }}
+          VITE_MEDPLUM_SERVER_ADDRESS: ${{ vars.VITE_MEDPLUM_SERVER_ADDRESS }}
+          VITE_MEDPLUM_PROJECT_IDENTIFIER: ${{ vars.VITE_MEDPLUM_PROJECT_IDENTIFIER }}
+        run: |
+          for name in MEDPLUM_CLIENT_IDENTIFIER MEDPLUM_CLIENT_SECRET; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The demo environment does not set the secret $name."
+              exit 1
+            fi
+          done
+          for name in EXAMPLE_PATIENT_PASSWORD VITE_MEDPLUM_SERVER_ADDRESS VITE_MEDPLUM_PROJECT_IDENTIFIER; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Neither the demo environment nor the repository sets the variable $name."
+              exit 1
+            fi
+          done
+          npm run load:example -- --mode demo --update-access-policies
