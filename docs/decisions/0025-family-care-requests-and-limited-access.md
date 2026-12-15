@@ -1,6 +1,6 @@
 # 0025. Family care requests and limited access
 
-Status: Accepted
+Status: Accepted; superseded for demo patients by [0031](0031-demo-patients-send-no-family-care-requests.md): they cannot send family care requests
 Date: 2026-12-08
 
 ## Context

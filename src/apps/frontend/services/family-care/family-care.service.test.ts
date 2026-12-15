@@ -97,4 +97,25 @@ describe("FamilyCareService", () => {
   ])("reads %s as Medplum does", (_case, accessPolicy, isRequestAllowed) => {
     expect(isRequestAllowedUnder(accessPolicy)).toBe(isRequestAllowed);
   });
+
+  it("reads whether a request is allowed again each time Medplum refreshes the profile, until the subscription ends", () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const getAccessPolicy = vi
+      .spyOn(medplum, "getAccessPolicy")
+      .mockReturnValue(portalPolicy);
+    const onRequestAccessChange = vi.fn();
+    const endSubscription = new FamilyCareService(
+      medplum,
+    ).subscribeToRequestAccess(onRequestAccessChange);
+
+    getAccessPolicy.mockReturnValue(demoPatientPolicy);
+    medplum.dispatchEvent({ type: "profileRefreshed" });
+    getAccessPolicy.mockReturnValue(portalPolicy);
+    medplum.dispatchEvent({ type: "profileRefreshed" });
+    endSubscription();
+    getAccessPolicy.mockReturnValue(demoPatientPolicy);
+    medplum.dispatchEvent({ type: "profileRefreshed" });
+
+    expect(onRequestAccessChange.mock.calls).toEqual([[false], [true]]);
+  });
 });

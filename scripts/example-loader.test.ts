@@ -1810,6 +1810,7 @@ describe("loadExampleData with demo patients", () => {
           },
         ],
       },
+      meta: { author: createReference(actor) },
       ...changes,
     };
     validateResource(consent);
@@ -2034,7 +2035,7 @@ describe("loadExampleData with demo patients", () => {
     });
   });
 
-  it("should delete only the waiting family care requests that name a listed patient as actor, keeping their approvals, their declined requests, other kinds of consent and other patients' requests", async () => {
+  it("should delete only the waiting family care requests that a listed patient's account sent, keeping requests that staff wrote for them or that name no author, their approvals, their declined requests, other kinds of consent and other patients' requests", async () => {
     listAsDemoPatients("eleanor.walsh@example.com");
     const [eleanor, maya] = await loadPatients();
     await createConsent(eleanor);
@@ -2047,6 +2048,14 @@ describe("loadExampleData with demo patients", () => {
       }),
       createConsent(eleanor, { status: CONSENT_STATUS.REJECTED }),
       createConsent(eleanor, { scope: { coding: [TREATMENT_SCOPE] } }),
+      createConsent(eleanor, {
+        meta: {
+          author: {
+            reference: `${RESOURCE_TYPE.PRACTITIONER}/synthetic-clinician`,
+          },
+        },
+      }),
+      createConsent(eleanor, { meta: undefined }),
       createConsent(maya),
     ]);
 

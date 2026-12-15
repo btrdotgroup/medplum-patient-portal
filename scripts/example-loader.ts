@@ -36,6 +36,7 @@ import {
   FAMILY_ACCESS_POLICY,
   FAMILY_ROLE,
   formatSearchToken,
+  PRIVACY_CONSENT_SEARCH_TOKEN,
   RESOURCE_TYPE,
   SEARCH_PARAMETER,
   USER_MULTI_FACTOR_AUTHENTICATION_METHOD,
@@ -869,10 +870,7 @@ const listFamilyCareRequests = async ({
       {
         code: SEARCH_PARAMETER.SCOPE,
         operator: Operator.EQUALS,
-        value: formatSearchToken(
-          CONSENT_CODING.PRIVACY_CONSENT.system,
-          CONSENT_CODING.PRIVACY_CONSENT.code,
-        ),
+        value: PRIVACY_CONSENT_SEARCH_TOKEN,
       },
     ],
     sortRules: [{ code: SEARCH_PARAMETER.ID }],
@@ -884,7 +882,9 @@ const listFamilyCareRequests = async ({
   )) {
     requests.push(...page);
   }
-  return requests;
+  return requests.filter(
+    ({ meta }) => meta?.author?.reference === getReferenceString(patient),
+  );
 };
 
 const assertEveryRequestWasDeleted = (

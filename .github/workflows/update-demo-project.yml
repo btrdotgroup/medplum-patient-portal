@@ -8,6 +8,7 @@ on:
       - data/**
       - scripts/**
       - "!scripts/**/*.test.ts"
+      - src/apps/frontend/configuration/demo-patients.ts
       - src/apps/frontend/constants/fhir.ts
       - .github/workflows/update-demo-project.yml
   workflow_dispatch:

@@ -1,6 +1,6 @@
 # 0023. Hosting the demo on Cloudflare Pages
 
-Status: Accepted
+Status: Accepted; deploying superseded by [0029](0029-deploying-the-demo-on-every-merge.md); which policy demo patients hold superseded by [0031](0031-demo-patients-send-no-family-care-requests.md), under which they cannot send family care requests
 Date: 2026-12-08
 
 ## Context

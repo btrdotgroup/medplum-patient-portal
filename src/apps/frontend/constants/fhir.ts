@@ -503,6 +503,11 @@ export const formatSearchToken = (system: string, code: string): string =>
 const formatSearchTokens = (system: string, codes: string[]): string[] =>
   codes.map((code) => formatSearchToken(system, code));
 
+export const PRIVACY_CONSENT_SEARCH_TOKEN = formatSearchToken(
+  CONSENT_CODING.PRIVACY_CONSENT.system,
+  CONSENT_CODING.PRIVACY_CONSENT.code,
+);
+
 export const DIAGNOSTIC_REPORT_CATEGORY = {
   IMAGING: [
     ...formatSearchTokens(

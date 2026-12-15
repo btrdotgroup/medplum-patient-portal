@@ -389,6 +389,45 @@ describe("People & access", () => {
     );
   });
 
+  it("offers Manage family care once Medplum refreshes the account's profile with a policy that allows a request, with no reload", async () => {
+    const medplum = createMedplumUnder(demoPatientAccessPolicy as AccessPolicy);
+    answerSearches(medplum, { openPatients: [accountPatient] });
+    renderRoutes(medplum);
+    expect(await screen.findByTestId("family-members-empty")).toBeVisible();
+    expect(screen.queryByTestId("manage-family-care")).not.toBeInTheDocument();
+
+    vi.mocked(medplum.getAccessPolicy).mockReturnValue(
+      patientAccessPolicy as AccessPolicy,
+    );
+    act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+
+    expect(await screen.findByTestId("manage-family-care")).toBeVisible();
+    expect(screen.getByTestId("family-members-empty")).toHaveTextContent(
+      ASK_FOR_ACCESS_TEXT,
+    );
+  });
+
+  it("stops offering Manage family care once Medplum refreshes the account's profile with a policy that allows no request, with no reload", async () => {
+    const medplum = createMedplumUnder(patientAccessPolicy as AccessPolicy);
+    answerSearches(medplum, { openPatients: [accountPatient] });
+    renderRoutes(medplum);
+    expect(await screen.findByTestId("manage-family-care")).toBeVisible();
+
+    vi.mocked(medplum.getAccessPolicy).mockReturnValue(
+      demoPatientAccessPolicy as AccessPolicy,
+    );
+    act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("manage-family-care"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("family-members-empty")).toHaveTextContent(
+      /^No family member's record opens from this account yet.$/,
+    );
+  });
+
   it("still lists the family members the clinic approved, and a request sent before, for an account that can send none", async () => {
     const medplum = createMedplumUnder(demoPatientAccessPolicy as AccessPolicy);
     await createApproval(medplum, theo);

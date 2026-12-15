@@ -1,5 +1,12 @@
 import { useMedplumContext } from "@medplum/react-hooks";
-import { useCallback, useMemo, type FC, type PropsWithChildren } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FC,
+  type PropsWithChildren,
+} from "react";
 
 import { FamilyCareContext, usePatientContext } from "../contexts";
 import { useAsynchronous, useAsynchronousResultState } from "../hooks";
@@ -38,10 +45,14 @@ export const FamilyCareProvider: FC<PropsWithChildren> = ({ children }) => {
     [accountPatient, createRequest, listConsents],
   );
 
-  const isRequestAllowed = useMemo(
-    () => familyCareService.isRequestAllowed(),
-    [familyCareService],
+  const [isRequestAllowed, setIsRequestAllowed] = useState(
+    familyCareService.isRequestAllowed,
   );
+
+  useEffect(() => {
+    setIsRequestAllowed(familyCareService.isRequestAllowed());
+    return familyCareService.subscribeToRequestAccess(setIsRequestAllowed);
+  }, [familyCareService]);
 
   const value = useMemo(
     () => ({ consentListState, isRequestAllowed, listConsents, sendRequest }),
