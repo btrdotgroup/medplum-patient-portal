@@ -1,6 +1,7 @@
 import ApplicationErrorBoundary from "./application-error-boundary/application-error-boundary";
 import ApplicationShell from "./application-shell/application-shell";
 import AuthenticationPageLayout from "./authentication-page-layout/authentication-page-layout";
+import BookAppointmentLink from "./book-appointment-link/book-appointment-link";
 import BrandMark from "./brand-mark/brand-mark";
 import DetailRow from "./detail-row/detail-row";
 import ErrorMessage from "./error-message/error-message";
@@ -19,6 +20,7 @@ export {
   ApplicationErrorBoundary,
   ApplicationShell,
   AuthenticationPageLayout,
+  BookAppointmentLink,
   BrandMark,
   DetailRow,
   ErrorMessage,

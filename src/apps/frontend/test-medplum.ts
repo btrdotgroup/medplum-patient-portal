@@ -1,4 +1,5 @@
 import {
+  AccessPolicyInteraction,
   createReference,
   evalFhirPath,
   formatSearchQuery,
@@ -20,6 +21,7 @@ import {
 } from "@medplum/core";
 import { readJson } from "@medplum/definitions";
 import type {
+  AccessPolicy,
   AllergyIntolerance,
   Appointment,
   Bundle,
@@ -39,6 +41,7 @@ import type {
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import { onTestFinished, vi } from "vitest";
 
+import patientAccessPolicy from "../../../data/core/patient-access-policy.json";
 import {
   ALLERGY_INTOLERANCE_CLINICAL_STATUS,
   ALLERGY_INTOLERANCE_VERIFICATION_STATUS,
@@ -59,6 +62,26 @@ import {
   SEARCH_PARAMETER_TYPE,
   STRUCTURE_DEFINITION_FILES,
 } from "./constants/fhir";
+
+const BOOKING_RESOURCE_TYPES: string[] = [
+  RESOURCE_TYPE.HEALTHCARE_SERVICE,
+  RESOURCE_TYPE.SCHEDULE,
+  RESOURCE_TYPE.SLOT,
+];
+
+export const portalPolicy = patientAccessPolicy as AccessPolicy;
+
+export const portalPolicyBeforeBooking: AccessPolicy = {
+  ...portalPolicy,
+  resource: (portalPolicy.resource ?? []).filter(
+    ({ interaction = [], resourceType }) =>
+      !BOOKING_RESOURCE_TYPES.includes(resourceType) &&
+      !(
+        resourceType === RESOURCE_TYPE.APPOINTMENT &&
+        interaction.includes(AccessPolicyInteraction.CREATE)
+      ),
+  ),
+};
 
 let areStructureDefinitionsIndexed = false;
 

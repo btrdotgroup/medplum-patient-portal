@@ -1,6 +1,7 @@
 import {
   escapeSearchValue,
   formatSearchQuery,
+  getReferenceString,
   MedplumClient,
   OperationOutcomeError,
   Operator,
@@ -59,6 +60,11 @@ interface SearchAnswer<SearchedResource> {
 
 interface NewestFirstAnswer<SearchedResource> {
   bundles: Bundle[];
+  resources: SearchedResource[];
+}
+
+interface AllPagesAnswer<SearchedResource> {
+  includedResources: WithId<Resource>[];
   resources: SearchedResource[];
 }
 
@@ -224,26 +230,43 @@ export default class MedplumService {
   protected async searchAllPages<SearchedResourceType extends ResourceType>(
     resourceType: SearchedResourceType,
     filters: Filter[],
-  ): Promise<WithId<ExtractResource<SearchedResourceType>>[]> {
-    const resourcesByIdentifier = new Map<
+    include: IncludeTarget[] = [],
+  ): Promise<AllPagesAnswer<WithId<ExtractResource<SearchedResourceType>>>> {
+    const resourcesByReference = new Map<
       string,
       WithId<ExtractResource<SearchedResourceType>>
     >();
+    const includedResourcesByReference = new Map<string, WithId<Resource>>();
     for await (const page of this.medplumClient.searchResourcePages(
       resourceType,
       formatSearchQuery({
         resourceType,
         filters,
+        include,
         sortRules: [{ code: SEARCH_PARAMETER.ID }],
         count: constant.SEARCH_PAGE_SIZE,
       }),
       MedplumService.freshRequestOptions,
     )) {
-      for (const resource of page) {
-        resourcesByIdentifier.set(resource.id, resource);
+      const entries = page.bundle.entry ?? [];
+      for (const resource of MedplumService.listEntryResources(
+        entries.filter(MedplumService.isMatchEntry),
+      )) {
+        resourcesByReference.set(getReferenceString(resource), resource);
+      }
+      for (const resource of MedplumService.listEntryResources(
+        entries.filter(MedplumService.isIncludedEntry),
+      )) {
+        includedResourcesByReference.set(
+          getReferenceString(resource),
+          resource,
+        );
       }
     }
-    return [...resourcesByIdentifier.values()];
+    return {
+      includedResources: [...includedResourcesByReference.values()],
+      resources: [...resourcesByReference.values()],
+    };
   }
 
   protected async searchByIdentifiers<

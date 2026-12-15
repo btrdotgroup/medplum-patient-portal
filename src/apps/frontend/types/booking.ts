@@ -1,0 +1,47 @@
+import type { WithId } from "@medplum/core";
+import type {
+  Appointment,
+  HealthcareService,
+  Location,
+  Organization,
+  Patient,
+  Schedule,
+} from "@medplum/fhirtypes";
+
+export interface BookingDirectory {
+  locations: WithId<Location>[];
+  organizations: WithId<Organization>[];
+  schedules: WithId<Schedule>[];
+  services: WithId<HealthcareService>[];
+}
+
+export interface OpenTimeSearch {
+  scheduleReference: string;
+  serviceReference: string;
+}
+
+export interface FindOpenTimesParameters extends OpenTimeSearch {
+  end: Date;
+  start: Date;
+}
+
+export interface OpenTimes extends OpenTimeSearch {
+  appointments: Appointment[];
+}
+
+export type OpenTime = Appointment & { start: string };
+
+export interface Booking {
+  description: string;
+  openTime: OpenTime;
+  service: WithId<HealthcareService>;
+}
+
+export interface BookAppointmentParameters extends Booking {
+  accountPatient: WithId<Patient>;
+}
+
+export type FindBookedAppointmentParameters = Pick<
+  BookAppointmentParameters,
+  "accountPatient" | "openTime"
+>;

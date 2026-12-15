@@ -4,6 +4,7 @@ import {
   ApplicationError,
   ApplicationLayout,
   Appointments,
+  BookAppointment,
   CarePlans,
   HealthProfile,
   HealthRecords,
@@ -21,6 +22,8 @@ import {
   AllergyIntoleranceProvider,
   AppointmentListProvider,
   AppointmentProvider,
+  BookingAccessProvider,
+  BookingProvider,
   CarePlanListProvider,
   CarePlanProvider,
   CareTeamProvider,
@@ -59,15 +62,17 @@ export const routeObjects = [
             element: (
               <PatientProvider>
                 <FamilyCareProvider>
-                  <ApplicationLayout>
-                    <CarePlanProvider>
-                      <AppointmentProvider>
-                        <RecordSourceProvider>
-                          <RecordChoiceOutlet />
-                        </RecordSourceProvider>
-                      </AppointmentProvider>
-                    </CarePlanProvider>
-                  </ApplicationLayout>
+                  <BookingAccessProvider>
+                    <ApplicationLayout>
+                      <CarePlanProvider>
+                        <AppointmentProvider>
+                          <RecordSourceProvider>
+                            <RecordChoiceOutlet />
+                          </RecordSourceProvider>
+                        </AppointmentProvider>
+                      </CarePlanProvider>
+                    </ApplicationLayout>
+                  </BookingAccessProvider>
                 </FamilyCareProvider>
               </PatientProvider>
             ),
@@ -124,6 +129,14 @@ export const routeObjects = [
                       <AppointmentListProvider>
                         <Appointments />
                       </AppointmentListProvider>
+                    ),
+                  },
+                  {
+                    path: routes.BOOK_APPOINTMENT,
+                    element: (
+                      <BookingProvider>
+                        <BookAppointment />
+                      </BookingProvider>
                     ),
                   },
                   {

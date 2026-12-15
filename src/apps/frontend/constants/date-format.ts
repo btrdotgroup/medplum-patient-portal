@@ -5,6 +5,7 @@ export const DATE_FORMAT = {
   MONTH: { month: "long", year: "numeric" },
   YEAR: { year: "numeric" },
   TIME: { hour: "numeric", minute: "2-digit", timeZoneName: "longGeneric" },
+  WEEKDAY: { weekday: "long", day: "numeric", month: "long" },
   CLOCK_TIME: { hour: "numeric", minute: "2-digit" },
 } as const satisfies Record<string, Intl.DateTimeFormatOptions>;
 

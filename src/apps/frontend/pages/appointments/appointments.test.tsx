@@ -35,6 +35,7 @@ import {
 import routes from "../../constants/routes";
 import {
   AppointmentListProvider,
+  BookingAccessProvider,
   PatientProvider,
   RecordSourceProvider,
 } from "../../providers";
@@ -252,9 +253,11 @@ const renderAppointments = (
   render(
     <TestProviders medplum={medplum}>
       <PatientProvider>
-        <RecordSourceProvider>
-          <RouterProvider router={router} />
-        </RecordSourceProvider>
+        <BookingAccessProvider>
+          <RecordSourceProvider>
+            <RouterProvider router={router} />
+          </RecordSourceProvider>
+        </BookingAccessProvider>
       </PatientProvider>
     </TestProviders>,
   );
@@ -608,7 +611,7 @@ describe("Appointments", () => {
     );
     const cards = await listVisitCards(panel, UPCOMING);
     expect(readCard(cards[0], UPCOMING)).toMatchObject({
-      place: "300 Placeholder Avenue, Austin, TX",
+      place: "Maple Synthetic Dental · 300 Placeholder Avenue, Austin, TX",
       title: "Visit 1",
     });
     const titles = await listVisitTitles(panel, UPCOMING);
@@ -704,9 +707,21 @@ describe("Appointments", () => {
     );
     const cards = await listVisitCards(panel, PAST_VISITS);
     for (const [card, title, place] of [
-      [cards[0], `Visit ${visitCount}`, "300 Placeholder Avenue, Austin, TX"],
-      [cards[1], `Visit ${visitCount - 1}`, "120 Example Lane, Austin, TX"],
-      [cards[cards.length - 1], "Visit 1", "18 Demo Road, Austin, TX"],
+      [
+        cards[0],
+        `Visit ${visitCount}`,
+        "Maple Synthetic Dental · 300 Placeholder Avenue, Austin, TX",
+      ],
+      [
+        cards[1],
+        `Visit ${visitCount - 1}`,
+        "Oak Synthetic Dermatology · 120 Example Lane, Austin, TX",
+      ],
+      [
+        cards[cards.length - 1],
+        "Visit 1",
+        "Pine Synthetic Family Clinic · 18 Demo Road, Austin, TX",
+      ],
     ] as const) {
       expect(readCard(card, PAST_VISITS)).toMatchObject({ place, title });
     }

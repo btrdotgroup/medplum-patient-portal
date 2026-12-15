@@ -11,6 +11,7 @@ import {
   isReferenceToPatient,
 } from "./family-care-access";
 import {
+  describeAddress,
   describeTiming,
   formatPeriodOnPatientCalendar,
   formatRecordDate,
@@ -43,6 +44,7 @@ export {
   chooseNameInUse,
   describeAccess,
   describeActiveCarePlans,
+  describeAddress,
   describeCount,
   describeTiming,
   fillUnitFromCode,

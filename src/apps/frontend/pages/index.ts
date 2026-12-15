@@ -4,6 +4,7 @@ import ApplicationError from "./application-error/application-error.page";
 import ApplicationLayout from "./application-layout/application-layout";
 import RecordChoiceOutlet from "./application-layout/record-choice-outlet";
 import Appointments from "./appointments/appointments.page";
+import BookAppointment from "./book-appointment/book-appointment.page";
 import CarePlans from "./care-plans/care-plans.page";
 import HealthProfile from "./health-profile/health-profile.page";
 import HealthRecords from "./health-records/health-records.page";
@@ -23,6 +24,7 @@ export {
   ApplicationError,
   ApplicationLayout,
   Appointments,
+  BookAppointment,
   CarePlans,
   HealthProfile,
   HealthRecords,
