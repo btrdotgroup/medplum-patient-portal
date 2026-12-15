@@ -98,18 +98,49 @@ describe("summarizeBookableClinicians", () => {
         visits: [
           {
             address: "",
+            clinic: "Oak Synthetic Dermatology",
             name: "Skin concern",
             reference: getReferenceString(skinConcern),
             service: skinConcern,
           },
           {
             address: "",
+            clinic: "Oak Synthetic Dermatology",
             name: "Follow-up review",
             reference: getReferenceString(followUp),
             service: followUp,
           },
         ],
       },
+    ]);
+  });
+
+  it("names the clinic of each kind of visit apart, and every clinic on the clinician, for a schedule that offers kinds of visit at two clinics", () => {
+    const maple: WithId<Organization> = {
+      resourceType: RESOURCE_TYPE.ORGANIZATION,
+      id: "maple",
+      name: "Maple Synthetic Dental",
+    };
+    const checkup = createService("checkup", {
+      name: "Dental checkup",
+      providedBy: { reference: getReferenceString(maple) },
+    });
+
+    const [clinician] = summarize({
+      locations: [],
+      organizations: [oak, maple],
+      schedules: [
+        createSchedule("mira", { serviceType: offer(skinConcern, checkup) }),
+      ],
+      services: [skinConcern, checkup],
+    });
+
+    expect(clinician.clinic).toBe(
+      "Oak Synthetic Dermatology, Maple Synthetic Dental",
+    );
+    expect(clinician.visits.map(({ clinic, name }) => [name, clinic])).toEqual([
+      ["Skin concern", "Oak Synthetic Dermatology"],
+      ["Dental checkup", "Maple Synthetic Dental"],
     ]);
   });
 

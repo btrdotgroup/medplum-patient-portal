@@ -22,8 +22,6 @@ import type {
 } from "../types";
 import { readOpenTimeWindow } from "../utilities";
 
-const PROFILE_REFRESHED_EVENT = "profileRefreshed";
-
 export const BookingAccessProvider: FC<PropsWithChildren> = ({ children }) => {
   const { medplum } = useMedplumContext();
   const bookingService = useMemo(() => new BookingService(medplum), [medplum]);
@@ -32,13 +30,9 @@ export const BookingAccessProvider: FC<PropsWithChildren> = ({ children }) => {
   );
 
   useEffect(() => {
-    const readBookingAccess = () =>
-      setIsBookingAllowed(bookingService.isBookingAllowed());
-    readBookingAccess();
-    medplum.addEventListener(PROFILE_REFRESHED_EVENT, readBookingAccess);
-    return () =>
-      medplum.removeEventListener(PROFILE_REFRESHED_EVENT, readBookingAccess);
-  }, [bookingService, medplum]);
+    setIsBookingAllowed(bookingService.isBookingAllowed());
+    return bookingService.subscribeToBookingAccess(setIsBookingAllowed);
+  }, [bookingService]);
 
   const value = useMemo(() => ({ isBookingAllowed }), [isBookingAllowed]);
 

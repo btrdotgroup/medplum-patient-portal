@@ -5,7 +5,7 @@ import {
   getReferenceString,
   isResource,
   Operator,
-  ServiceTypeReferenceURI,
+  serviceTypeIncludesService,
   toAppointmentSiteReference,
   type Filter,
   type IncludeTarget,
@@ -46,6 +46,8 @@ const OPEN_TIME_COUNT = 1000;
 
 const BOOKING_TIME_LIMIT_IN_MILLISECONDS = 30 * 1000;
 
+const PROFILE_REFRESHED_EVENT = "profileRefreshed";
+
 const NOT_INACTIVE_FILTER: Filter = {
   code: SEARCH_PARAMETER.ACTIVE,
   operator: Operator.NOT,
@@ -81,6 +83,22 @@ export default class BookingService extends MedplumService {
   isBookingAllowed = (): boolean => {
     const accessPolicy = this.medplumClient.getAccessPolicy();
     return !accessPolicy || BookingService.allowsBooking(accessPolicy);
+  };
+
+  subscribeToBookingAccess = (
+    onBookingAccessChange: (isBookingAllowed: boolean) => void,
+  ): (() => void) => {
+    const readBookingAccess = () =>
+      onBookingAccessChange(this.isBookingAllowed());
+    this.medplumClient.addEventListener(
+      PROFILE_REFRESHED_EVENT,
+      readBookingAccess,
+    );
+    return () =>
+      this.medplumClient.removeEventListener(
+        PROFILE_REFRESHED_EVENT,
+        readBookingAccess,
+      );
   };
 
   listBookingDirectory = async (): Promise<
@@ -151,7 +169,6 @@ export default class BookingService extends MedplumService {
     const clinicianReferences = BookingService.listActorReferences(
       parameters.openTime,
     );
-    const serviceReference = getReferenceString(parameters.service);
     const { resources: bookedAppointments } = await this.searchAllPages(
       RESOURCE_TYPE.APPOINTMENT,
       BookingService.toBookedAppointmentFilters(parameters),
@@ -159,8 +176,9 @@ export default class BookingService extends MedplumService {
     return new ServiceResponse(
       bookedAppointments.find(
         (appointment) =>
-          BookingService.listServiceReferences(appointment).includes(
-            serviceReference,
+          serviceTypeIncludesService(
+            appointment.serviceType,
+            parameters.service,
           ) &&
           clinicianReferences.every((reference) =>
             BookingService.listActorReferences(appointment).includes(reference),
@@ -179,7 +197,10 @@ export default class BookingService extends MedplumService {
       ),
       BookingService.toBookParameters(parameters),
       undefined,
-      { signal: AbortSignal.timeout(BOOKING_TIME_LIMIT_IN_MILLISECONDS) },
+      {
+        maxRetries: 0,
+        signal: AbortSignal.timeout(BOOKING_TIME_LIMIT_IN_MILLISECONDS),
+      },
     );
   }
 
@@ -192,18 +213,6 @@ export default class BookingService extends MedplumService {
   private static listActorReferences({ participant }: Appointment): string[] {
     return participant.flatMap(({ actor }) =>
       actor?.reference ? [actor.reference] : [],
-    );
-  }
-
-  private static listServiceReferences({
-    serviceType = [],
-  }: Appointment): string[] {
-    return serviceType.flatMap(({ extension = [] }) =>
-      extension.flatMap(({ url, valueReference }) =>
-        url === ServiceTypeReferenceURI && valueReference?.reference
-          ? [valueReference.reference]
-          : [],
-      ),
     );
   }
 

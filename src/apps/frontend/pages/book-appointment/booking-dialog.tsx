@@ -72,7 +72,7 @@ const BookingDialog: FC<BookingDialogProperties> = ({ clinician, onClose }) => {
         {joinDetails(
           STEP_NUMBER[booking.step],
           clinician.name,
-          clinician.clinic,
+          booking.visit.clinic,
         )}
       </ParagraphSmall>
       <BookingStep booking={booking} clinician={clinician} onClose={onClose} />

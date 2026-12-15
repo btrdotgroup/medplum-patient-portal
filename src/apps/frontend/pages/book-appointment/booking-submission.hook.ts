@@ -50,7 +50,6 @@ interface BookingOutcome {
 interface BookingRequests {
   bookAppointment: (booking: Booking) => Promise<Nullable<Appointment>>;
   findBookedAppointment: FindBookedAppointment;
-  findEarlierBooking: FindBookedAppointment;
   loadOpenTimes: () => Promise<Nullable<OpenTimes>>;
 }
 
@@ -71,12 +70,12 @@ const settleFailedBooking = async (
         ({ start }) => start === search.openTime.start,
       ),
     );
-  const isUnverified = booked.status === "rejected" && !isStillOpen;
   return {
     bookedAppointment: booked.status === "fulfilled" ? booked.value : null,
-    bookingError: isUnverified
-      ? UNVERIFIED_BOOKING_MESSAGE
-      : (error as AsynchronousOperationError).message,
+    bookingError:
+      booked.status === "rejected"
+        ? UNVERIFIED_BOOKING_MESSAGE
+        : (error as AsynchronousOperationError).message,
     isTaken: hasOpenTimes && !isStillOpen && booked.status === "fulfilled",
   };
 };
@@ -87,7 +86,7 @@ const submitBooking = async (
   requests: BookingRequests,
 ): Promise<BookingOutcome> => {
   const [earlierBooking] = await Promise.allSettled([
-    requests.findEarlierBooking(search),
+    withinLookupTimeLimit(requests.findBookedAppointment(search)),
   ]);
   if (earlierBooking.status === "rejected") {
     return {
@@ -113,24 +112,7 @@ const submitBooking = async (
   }
 };
 
-const useEarlierBookingCheck = (
-  findBookedAppointment: FindBookedAppointment,
-) => {
-  const [failedStart, setFailedStart] = useState("");
-  return {
-    findEarlierBooking: async (search: BookedAppointmentSearch) =>
-      failedStart === search.openTime.start
-        ? withinLookupTimeLimit(findBookedAppointment(search))
-        : null,
-    rememberFailedBooking: ({ openTime }: BookedAppointmentSearch) =>
-      setFailedStart(openTime.start),
-  };
-};
-
-const useBookingOutcome = (
-  onTaken: () => void,
-  rememberFailedBooking: (search: BookedAppointmentSearch) => void,
-) => {
+const useBookingOutcome = (onTaken: () => void) => {
   const [bookingError, setBookingError] = useState("");
   const [bookedAppointment, setBookedAppointment] =
     useState<Nullable<Appointment>>(null);
@@ -138,12 +120,11 @@ const useBookingOutcome = (
     bookedAppointment,
     bookingError,
     clearBookingError: () => setBookingError(""),
-    showOutcome: (search: BookedAppointmentSearch, outcome: BookingOutcome) => {
+    showOutcome: (outcome: BookingOutcome) => {
       if (outcome.bookedAppointment) {
         setBookedAppointment(outcome.bookedAppointment);
         return;
       }
-      rememberFailedBooking(search);
       if (outcome.isTaken) {
         onTaken();
       } else {
@@ -161,13 +142,7 @@ const useBookingSubmission = (
   loadOpenTimes: () => Promise<Nullable<OpenTimes>>,
 ) => {
   const { bookAppointment, findBookedAppointment } = useBookingContext();
-  const { findEarlierBooking, rememberFailedBooking } = useEarlierBookingCheck(
-    findBookedAppointment,
-  );
-  const { showOutcome, ...outcome } = useBookingOutcome(
-    onTaken,
-    rememberFailedBooking,
-  );
+  const { showOutcome, ...outcome } = useBookingOutcome(onTaken);
   const [isBooking, setIsBooking] = useState(false);
 
   const confirmBooking = async () => {
@@ -183,11 +158,9 @@ const useBookingSubmission = (
     outcome.clearBookingError();
     try {
       showOutcome(
-        search,
         await submitBooking(search, visit, {
           bookAppointment,
           findBookedAppointment,
-          findEarlierBooking,
           loadOpenTimes,
         }),
       );

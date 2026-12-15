@@ -78,7 +78,7 @@ interface Clinic {
 
 interface SchedulingAnswers {
   bookingAnswer?: "empty" | "lost" | "unanswered";
-  bookingFailures?: Error[];
+  bookingFailures?: (Error | null)[];
   heldBooking?: Promise<void>;
   openTimeAnswers?: (() => Appointment[] | Error | Promise<Appointment[]>)[];
 }
@@ -317,25 +317,38 @@ const UNVERIFIED_BOOKING_MESSAGE =
 const BEFORE_THE_CLOCKS_GO_BACK = "2027-11-07T06:30:00.000Z";
 const AFTER_THE_CLOCKS_GO_BACK = "2027-11-07T07:30:00.000Z";
 
+type LookupAnswer = "found" | "failed" | "held";
+
 const answerBookedSearches = (
   medplum: MockClient,
   bookedAppointments: Appointment[],
 ) => {
-  const lookup: { answer: "found" | "failed" | "held" } = { answer: "found" };
-  interceptSearches(medplum, async (search, resourceType) => {
+  const lookup: { answer: LookupAnswer; nextAnswers: LookupAnswer[] } = {
+    answer: "found",
+    nextAnswers: [],
+  };
+  interceptSearches(medplum, async (search, resourceType, query) => {
     if (resourceType !== RESOURCE_TYPE.APPOINTMENT) {
       return search();
     }
-    if (lookup.answer === "failed") {
+    const searchedStart = readSearchRequest(
+      medplum,
+      RESOURCE_TYPE.APPOINTMENT,
+      query,
+    ).filters?.find(({ code }) => code === SEARCH_PARAMETER.DATE)?.value;
+    const answer = lookup.nextAnswers.shift() ?? lookup.answer;
+    if (answer === "failed") {
       throw networkFailure();
     }
-    if (lookup.answer === "held") {
+    if (answer === "held") {
       return new Promise<Bundle>(() => {});
     }
     return {
       resourceType: RESOURCE_TYPE.BUNDLE,
       type: BUNDLE_TYPE.SEARCHSET,
-      entry: bookedAppointments.map((resource) => ({ resource })),
+      entry: bookedAppointments
+        .filter(({ start }) => !searchedStart || start === searchedStart)
+        .map((resource) => ({ resource })),
     };
   });
   return lookup;
@@ -411,6 +424,17 @@ const answerInPages = (
           : [],
     };
   });
+
+const reviewTime = async (user: User, keys: string) => {
+  const timeField = screen.getByTestId("booking-time");
+  await user.click(timeField);
+  await user.keyboard(keys);
+  await waitFor(() =>
+    expect(readCombobox(timeField)).toHaveAttribute("aria-expanded", "false"),
+  );
+  await user.click(screen.getByTestId("booking-continue"));
+  await screen.findByTestId("booking-review");
+};
 
 const reviewFirstTime = async (user: User) => {
   await openBookingDialog(user);
@@ -709,6 +733,47 @@ describe("Book an appointment", () => {
     expect(
       screen.queryByTestId("booking-clinicians-error"),
     ).not.toBeInTheDocument();
+  });
+
+  it("names on the review and in the dialog the clinic of the kind of visit being booked, when the clinician's schedule offers kinds of visit at two clinics", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const clinic = await createClinic(medplum);
+    const [skinConcern, followUp] = await Promise.all(
+      clinic.services.map((service, index) =>
+        medplum.updateResource({
+          ...service,
+          providedBy: {
+            display: ["Oak Synthetic Dermatology", "Maple Synthetic Dental"][
+              index
+            ],
+          },
+        }),
+      ),
+    );
+    answerScheduling(medplum, { ...clinic, services: [skinConcern, followUp] });
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    expect(await screen.findByTestId("booking-clinician")).toHaveTextContent(
+      "Oak Synthetic Dermatology, Maple Synthetic Dental",
+    );
+    await openBookingDialog(user);
+    expect(screen.getByTestId("booking-byline")).toHaveTextContent(
+      /Dr\. Mira Synthetic · Oak Synthetic Dermatology$/,
+    );
+    await chooseAnotherVisit(user);
+    expect(screen.getByTestId("booking-byline")).toHaveTextContent(
+      /Dr\. Mira Synthetic · Maple Synthetic Dental$/,
+    );
+    await chooseFirstTime(user);
+    await user.click(screen.getByTestId("booking-continue"));
+
+    expect(await screen.findByTestId("booking-review")).toHaveTextContent(
+      /ClinicMaple Synthetic DentalLocation/,
+    );
+    expect(screen.getByTestId("booking-byline")).toHaveTextContent(
+      /Dr\. Mira Synthetic · Maple Synthetic Dental$/,
+    );
   });
 
   it("books a chosen time for the account at the clinic's place, and shows it under Upcoming, with focus on the Appointments title", async () => {
@@ -1314,13 +1379,12 @@ describe("Book an appointment", () => {
         () => [proposeAt(clinic, SECOND_TIME)],
       ],
     });
-    const lookup = answerBookedSearches(medplum, []);
+    answerBookedSearches(medplum, []).nextAnswers = ["found", "held"];
 
     renderRoutes(medplum, routes.BOOK_APPOINTMENT);
     await reviewFirstTime(user);
-    lookup.answer = "held";
     await user.click(screen.getByTestId("booking-confirm"));
-    await waitFor(() => expect(lookupTimeLimits).toHaveLength(2));
+    await waitFor(() => expect(lookupTimeLimits).toHaveLength(3));
     expect(screen.getByTestId("booking-back")).toBeDisabled();
     for (const endLookup of lookupTimeLimits) {
       endLookup();
@@ -1344,16 +1408,116 @@ describe("Book an appointment", () => {
 
     renderRoutes(medplum, routes.BOOK_APPOINTMENT);
     await reviewFirstTime(user);
-    lookup.answer = "failed";
+    lookup.nextAnswers = ["found", "failed"];
     await user.click(screen.getByTestId("booking-confirm"));
     await screen.findByTestId("booking-error");
-    lookup.answer = "found";
     await pressTryAgain(user, "booking-retry");
 
     expect(await screen.findByTestId("booking-booked")).toHaveTextContent(
       "Skin concern with Dr. Mira Synthetic",
     );
     expect(listBookings(book)).toHaveLength(1);
+  });
+
+  it("says it could not check, not that the booking failed, when the search for the booked visit fails while the time is still offered", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    answerScheduling(medplum, await createClinic(medplum), {
+      bookingFailures: [networkFailure()],
+    });
+    answerBookedSearches(medplum, []).nextAnswers = ["found", "failed"];
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    await user.click(screen.getByTestId("booking-confirm"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("booking-error")).toHaveTextContent(
+        UNVERIFIED_BOOKING_MESSAGE,
+      ),
+    );
+  });
+
+  it("looks for a visit booked at the time before a booking sent after the dialog is closed and opened again, and shows that visit instead of booking twice", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { book, bookedAppointments } = answerScheduling(
+      medplum,
+      await createClinic(medplum),
+      { bookingAnswer: "lost" },
+    );
+    const lookup = answerBookedSearches(medplum, bookedAppointments);
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    lookup.nextAnswers = ["found", "failed"];
+    await user.click(screen.getByTestId("booking-confirm"));
+    await waitFor(() =>
+      expect(screen.getByTestId("booking-error")).toHaveTextContent(
+        UNVERIFIED_BOOKING_MESSAGE,
+      ),
+    );
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByTestId("booking-dialog")).not.toBeInTheDocument(),
+    );
+    await reviewFirstTime(user);
+    await user.click(screen.getByTestId("booking-confirm"));
+
+    expect(await screen.findByTestId("booking-booked")).toHaveTextContent(
+      "Skin concern with Dr. Mira Synthetic",
+    );
+    expect(listBookings(book)).toHaveLength(1);
+  });
+
+  it("looks for a visit booked at the time before booking it again after a booking at another time failed", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { book, bookedAppointments } = answerScheduling(
+      medplum,
+      await createClinic(medplum),
+      { bookingAnswer: "lost", bookingFailures: [null, networkFailure()] },
+    );
+    const lookup = answerBookedSearches(medplum, bookedAppointments);
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    lookup.nextAnswers = ["found", "failed"];
+    await user.click(screen.getByTestId("booking-confirm"));
+    await screen.findByTestId("booking-error");
+    await user.click(screen.getByTestId("booking-back"));
+    await reviewTime(user, "{ArrowDown}{Enter}");
+    await user.click(screen.getByTestId("booking-confirm"));
+    await screen.findByTestId("booking-error");
+    await user.click(screen.getByTestId("booking-back"));
+    await reviewTime(user, "{ArrowUp}{Enter}");
+    await user.click(screen.getByTestId("booking-confirm"));
+
+    expect(await screen.findByTestId("booking-booked")).toHaveTextContent(
+      "Skin concern with Dr. Mira Synthetic",
+    );
+    expect(listBookings(book).map(({ start }) => start)).toEqual([
+      FIRST_TIME,
+      SECOND_TIME,
+    ]);
+  });
+
+  it("sends no booking when it cannot check for a visit already booked at the time", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { book } = answerScheduling(medplum, await createClinic(medplum));
+    answerBookedSearches(medplum, []).answer = "failed";
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    await user.click(screen.getByTestId("booking-confirm"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("booking-error")).toHaveTextContent(
+        UNVERIFIED_BOOKING_MESSAGE,
+      ),
+    );
+    expect(listBookings(book)).toHaveLength(0);
   });
 
   it("sends no second booking when it cannot check for a visit booked at the time", async () => {
@@ -1395,7 +1559,7 @@ describe("Book an appointment", () => {
 
     renderRoutes(medplum, routes.BOOK_APPOINTMENT);
     await reviewFirstTime(user);
-    lookup.answer = "failed";
+    lookup.nextAnswers = ["found", "failed"];
     await user.click(screen.getByTestId("booking-confirm"));
     await waitFor(() =>
       expect(screen.getByTestId("booking-error")).toHaveTextContent(
@@ -1405,7 +1569,6 @@ describe("Book an appointment", () => {
     expect(screen.getByTestId("booking-review")).toHaveTextContent(
       /When.+Length30 minutes/,
     );
-    lookup.answer = "found";
     await pressTryAgain(user, "booking-retry");
 
     expect(await screen.findByTestId("booking-booked")).toHaveTextContent(
@@ -1426,7 +1589,7 @@ describe("Book an appointment", () => {
         () => new Promise<Appointment[]>(() => {}),
       ],
     });
-    answerBookedSearches(medplum, []).answer = "held";
+    answerBookedSearches(medplum, []).nextAnswers = ["found", "held"];
 
     renderRoutes(medplum, routes.BOOK_APPOINTMENT);
     await reviewFirstTime(user);

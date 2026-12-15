@@ -5,6 +5,7 @@ import {
   forbidden,
   getAppointmentSite,
   getReferenceString,
+  MedplumClient,
   OperationOutcomeError,
   serverError,
   toAppointmentSiteReference,
@@ -80,6 +81,28 @@ const sendBooking = async (
 
 const sendBookingThatFails = async (failure: Error) =>
   (await sendBooking(() => Promise.reject(failure))).booking;
+
+const sendBookingThrough = (fetch: (url: string) => Promise<Response>) =>
+  new BookingService(
+    new MedplumClient({ baseUrl: "https://medplum.example.test/", fetch }),
+  ).bookAppointment({
+    accountPatient: {
+      resourceType: RESOURCE_TYPE.PATIENT,
+      id: "eleanor",
+    },
+    description: "Skin concern",
+    openTime: {
+      resourceType: RESOURCE_TYPE.APPOINTMENT,
+      status: APPOINTMENT_STATUS.PROPOSED,
+      start: "2026-12-16T15:00:00.000Z",
+      end: "2026-12-16T15:30:00.000Z",
+      participant: [],
+    },
+    service: {
+      resourceType: RESOURCE_TYPE.HEALTHCARE_SERVICE,
+      id: "skin-concern",
+    },
+  });
 
 const withoutInteraction = (
   resourceType: ResourceType,
@@ -180,6 +203,50 @@ describe("BookingService", () => {
       );
     },
   );
+
+  it.each([
+    [
+      "Medplum cannot be reached",
+      async () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ],
+    [
+      "Medplum is unavailable",
+      async () =>
+        new Response(JSON.stringify(serverError(new Error())), {
+          status: 503,
+          headers: { "Content-Type": "application/fhir+json" },
+        }),
+    ],
+  ])(
+    "sends the booking once, without Medplum's client sending it again, when %s",
+    async (_, answer) => {
+      const fetch = vi.fn(answer);
+
+      await expect(sendBookingThrough(fetch)).rejects.toBeDefined();
+
+      expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("reads whether booking is allowed again each time Medplum refreshes the profile, until the subscription ends", () => {
+    const medplum = new MockClient();
+    const getAccessPolicy = vi
+      .spyOn(medplum, "getAccessPolicy")
+      .mockReturnValue(portalPolicy);
+    const onBookingAccessChange = vi.fn();
+    const endSubscription = new BookingService(
+      medplum,
+    ).subscribeToBookingAccess(onBookingAccessChange);
+
+    getAccessPolicy.mockReturnValue(bookingPolicy);
+    medplum.dispatchEvent({ type: "profileRefreshed" });
+    endSubscription();
+    medplum.dispatchEvent({ type: "profileRefreshed" });
+
+    expect(onBookingAccessChange.mock.calls).toEqual([[true]]);
+  });
 
   it.each([
     [

@@ -1,8 +1,7 @@
 import {
-  ALL_SERVICE_TYPES_CODE,
   extractServiceTypeReferences,
   getReferenceString,
-  SCHEDULING_SERVICE_TYPE_SYSTEM,
+  serviceTypeIncludesAllServices,
   tryParseReference,
   type WithId,
 } from "@medplum/core";
@@ -20,6 +19,7 @@ import { describeAddress, nameCodeableConcept } from "../../utilities";
 
 export interface BookableVisit {
   address: string;
+  clinic: string;
   name: string;
   reference: string;
   service: WithId<HealthcareService>;
@@ -50,52 +50,6 @@ const isOfferedAtOnePlace = ({ location = [] }: HealthcareService): boolean =>
   new Set(location.map(({ display, reference }) => reference ?? display))
     .size <= 1;
 
-const toVisit = (
-  service: WithId<HealthcareService>,
-  locationsByReference: ReadonlyMap<string, WithId<Location>>,
-): BookableVisit => {
-  const [placeReference] = service.location ?? [];
-  const site = locationsByReference.get(placeReference?.reference ?? "");
-  return {
-    address:
-      describeAddress(site?.address) ||
-      site?.name ||
-      placeReference?.display ||
-      "",
-    name: nameVisit(service),
-    reference: getReferenceString(service),
-    service,
-    site,
-  };
-};
-
-const offersEveryService = ({ serviceType = [] }: Schedule): boolean =>
-  serviceType.some(({ coding = [] }) =>
-    coding.some(
-      ({ code, system }) =>
-        system === SCHEDULING_SERVICE_TYPE_SYSTEM &&
-        code === ALL_SERVICE_TYPES_CODE,
-    ),
-  );
-
-const listOfferedServices = (
-  schedule: Schedule,
-  servicesByReference: ReadonlyMap<string, WithId<HealthcareService>>,
-): WithId<HealthcareService>[] => {
-  if (offersEveryService(schedule)) {
-    return [...servicesByReference.values()];
-  }
-  const offeredReferences = new Set(
-    extractServiceTypeReferences(schedule.serviceType).map(
-      ({ reference }) => reference,
-    ),
-  );
-  return [...offeredReferences].flatMap((reference) => {
-    const service = servicesByReference.get(reference);
-    return service ? [service] : [];
-  });
-};
-
 const nameClinic = (
   services: HealthcareService[],
   organizationsByReference: ReadonlyMap<string, Organization>,
@@ -111,6 +65,49 @@ const nameClinic = (
   ]
     .filter(Boolean)
     .join(NAME_SEPARATOR);
+
+interface BookingPlaces {
+  locationsByReference: ReadonlyMap<string, WithId<Location>>;
+  organizationsByReference: ReadonlyMap<string, Organization>;
+}
+
+const toVisit = (
+  service: WithId<HealthcareService>,
+  { locationsByReference, organizationsByReference }: BookingPlaces,
+): BookableVisit => {
+  const [placeReference] = service.location ?? [];
+  const site = locationsByReference.get(placeReference?.reference ?? "");
+  return {
+    address:
+      describeAddress(site?.address) ||
+      site?.name ||
+      placeReference?.display ||
+      "",
+    clinic: nameClinic([service], organizationsByReference),
+    name: nameVisit(service),
+    reference: getReferenceString(service),
+    service,
+    site,
+  };
+};
+
+const listOfferedServices = (
+  schedule: Schedule,
+  servicesByReference: ReadonlyMap<string, WithId<HealthcareService>>,
+): WithId<HealthcareService>[] => {
+  if (serviceTypeIncludesAllServices(schedule.serviceType)) {
+    return [...servicesByReference.values()];
+  }
+  const offeredReferences = new Set(
+    extractServiceTypeReferences(schedule.serviceType).map(
+      ({ reference }) => reference,
+    ),
+  );
+  return [...offeredReferences].flatMap((reference) => {
+    const service = servicesByReference.get(reference);
+    return service ? [service] : [];
+  });
+};
 
 const clinicianResourceTypes: readonly string[] = CLINICIAN_RESOURCE_TYPES;
 
@@ -151,17 +148,19 @@ export const summarizeBookableClinicians = (
       .filter(isOfferedAtOnePlace)
       .map((service) => [getReferenceString(service), service] as const),
   );
-  const organizationsByReference = new Map(
-    organizations.map(
-      (organization) =>
-        [getReferenceString(organization), organization] as const,
+  const places: BookingPlaces = {
+    locationsByReference: new Map(
+      locations.map(
+        (location) => [getReferenceString(location), location] as const,
+      ),
     ),
-  );
-  const locationsByReference = new Map(
-    locations.map(
-      (location) => [getReferenceString(location), location] as const,
+    organizationsByReference: new Map(
+      organizations.map(
+        (organization) =>
+          [getReferenceString(organization), organization] as const,
+      ),
     ),
-  );
+  };
   return schedules
     .filter((schedule) => isTakingBookingsWithin(schedule, openTimeWindow))
     .map((schedule) => {
@@ -170,13 +169,11 @@ export const summarizeBookableClinicians = (
         servicesByReference,
       );
       return {
-        clinic: nameClinic(offeredServices, organizationsByReference),
+        clinic: nameClinic(offeredServices, places.organizationsByReference),
         clinicians: schedule.actor.filter(isClinician),
         identifier: schedule.id,
         scheduleReference: getReferenceString(schedule),
-        visits: offeredServices.map((service) =>
-          toVisit(service, locationsByReference),
-        ),
+        visits: offeredServices.map((service) => toVisit(service, places)),
       };
     })
     .filter(

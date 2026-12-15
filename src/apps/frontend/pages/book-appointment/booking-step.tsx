@@ -44,10 +44,10 @@ const listReviewLines = (
       value: appointment ? describeVisitLength(appointment) : "",
     },
     { title: "Provider", value: clinician.name },
-    { title: "Clinic", value: clinician.clinic },
+    { title: "Clinic", value: booking.visit.clinic },
     {
       title: "Location",
-      value: omitRepeatedDetail(booking.visit.address, clinician.clinic),
+      value: omitRepeatedDetail(booking.visit.address, booking.visit.clinic),
     },
   ].filter(({ value }) => value);
 };
