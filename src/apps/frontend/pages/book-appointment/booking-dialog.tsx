@@ -24,8 +24,6 @@ const STEP_NUMBER: Record<BookingStepName, string> = {
   review: "Step 2 of 2",
 };
 
-const focusTitle = (title: HTMLHeadingElement | null) => title?.focus();
-
 const BookingDialog: FC<BookingDialogProperties> = ({ clinician, onClose }) => {
   const booking = useBookingDialog(clinician);
   const { step, timeError, timeInputReference } = booking;
@@ -56,7 +54,7 @@ const BookingDialog: FC<BookingDialogProperties> = ({ clinician, onClose }) => {
         <HeadingXSmall
           key={step}
           as="h2"
-          ref={focusTitle}
+          ref={booking.focusStepTitle}
           tabIndex={-1}
           margin="0"
           data-testid="booking-title"

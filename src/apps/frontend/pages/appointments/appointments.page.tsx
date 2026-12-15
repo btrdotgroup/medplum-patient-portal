@@ -1,12 +1,14 @@
 import { Block } from "baseui/block";
+import { Button, SIZE } from "baseui/button";
 import { HeadingMedium, ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
 import {
-  BookAppointmentLink,
   RecordFilterControls,
   RecordListTabs,
+  RouterLink,
 } from "../../components";
+import routes from "../../constants/routes";
 import { useBookingAccessContext } from "../../contexts";
 import { useHeadingFocus, useRecordOwner } from "../../hooks";
 import AppointmentDialog from "./appointment-dialog";
@@ -61,7 +63,16 @@ const Appointments: FC = () => {
             Upcoming visits and past visits.
           </ParagraphSmall>
         </Block>
-        {isAccountRecord && isBookingAllowed ? <BookAppointmentLink /> : null}
+        {isAccountRecord && isBookingAllowed ? (
+          <Button
+            href={routes.BOOK_APPOINTMENT}
+            size={SIZE.compact}
+            overrides={{ BaseButton: { props: { $as: RouterLink } } }}
+            data-testid="book-appointment-link"
+          >
+            Book appointment
+          </Button>
+        ) : null}
       </Block>
       <RecordListTabs
         activeTabKey={activeTabKey}

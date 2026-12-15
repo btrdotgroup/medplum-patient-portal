@@ -20,10 +20,7 @@ import type {
   BookedAppointmentSearch,
   OpenTimeSearch,
 } from "../types";
-
-const OPEN_TIME_DAYS = 14;
-
-const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
+import { readOpenTimeWindow } from "../utilities";
 
 const PROFILE_REFRESHED_EVENT = "profileRefreshed";
 
@@ -68,14 +65,8 @@ export const BookingProvider: FC<PropsWithChildren> = ({ children }) => {
   );
 
   const findOpenTimes = useCallback(
-    async (search: OpenTimeSearch) => {
-      const start = new Date();
-      return loadOpenTimes({
-        ...search,
-        end: new Date(start.getTime() + OPEN_TIME_DAYS * DAY_IN_MILLISECONDS),
-        start,
-      });
-    },
+    async (search: OpenTimeSearch) =>
+      loadOpenTimes({ ...search, ...readOpenTimeWindow() }),
     [loadOpenTimes],
   );
 

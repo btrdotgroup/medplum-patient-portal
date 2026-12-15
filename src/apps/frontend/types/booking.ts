@@ -20,10 +20,12 @@ export interface OpenTimeSearch {
   serviceReference: string;
 }
 
-export interface FindOpenTimesParameters extends OpenTimeSearch {
+export interface OpenTimeWindow {
   end: Date;
   start: Date;
 }
+
+export type FindOpenTimesParameters = OpenTimeSearch & OpenTimeWindow;
 
 export interface OpenTimes extends OpenTimeSearch {
   appointments: Appointment[];
@@ -35,6 +37,7 @@ export interface Booking {
   description: string;
   openTime: OpenTime;
   service: WithId<HealthcareService>;
+  site?: WithId<Location>;
 }
 
 export interface BookAppointmentParameters extends Booking {

@@ -3,11 +3,10 @@ import {
   accessPolicySupportsInteraction,
   createReference,
   getReferenceString,
-  getStatus,
   isResource,
   Operator,
-  OperationOutcomeError,
   ServiceTypeReferenceURI,
+  toAppointmentSiteReference,
   type Filter,
   type IncludeTarget,
   type WithId,
@@ -15,7 +14,6 @@ import {
 import type {
   AccessPolicy,
   Appointment,
-  AppointmentParticipant,
   Bundle,
   Location,
   Organization,
@@ -47,11 +45,6 @@ import MedplumService from "../medplum/medplum.service";
 const OPEN_TIME_COUNT = 1000;
 
 const BOOKING_TIME_LIMIT_IN_MILLISECONDS = 30 * 1000;
-
-const BOOKING_REFUSED_STATUSES = [400, 403];
-
-const BOOKING_REFUSED_MESSAGE =
-  "This clinic cannot take this booking online. Contact the clinic to book the visit.";
 
 const NOT_INACTIVE_FILTER: Filter = {
   code: SEARCH_PARAMETER.ACTIVE,
@@ -179,30 +172,14 @@ export default class BookingService extends MedplumService {
   private async sendBooking(
     parameters: BookAppointmentParameters,
   ): Promise<Bundle> {
-    try {
-      return await this.medplumClient.post<Bundle>(
-        this.medplumClient.fhirUrl(
-          RESOURCE_TYPE.APPOINTMENT,
-          SCHEDULING_OPERATION.BOOK,
-        ),
-        BookingService.toBookParameters(parameters),
-        undefined,
-        { signal: AbortSignal.timeout(BOOKING_TIME_LIMIT_IN_MILLISECONDS) },
-      );
-    } catch (error) {
-      if (BookingService.isRefusal(error)) {
-        throw new AsynchronousOperationError(BOOKING_REFUSED_MESSAGE, {
-          cause: error,
-        });
-      }
-      throw error;
-    }
-  }
-
-  private static isRefusal(error: unknown): boolean {
-    return (
-      error instanceof OperationOutcomeError &&
-      BOOKING_REFUSED_STATUSES.includes(getStatus(error.outcome))
+    return this.medplumClient.post<Bundle>(
+      this.medplumClient.fhirUrl(
+        RESOURCE_TYPE.APPOINTMENT,
+        SCHEDULING_OPERATION.BOOK,
+      ),
+      BookingService.toBookParameters(parameters),
+      undefined,
+      { signal: AbortSignal.timeout(BOOKING_TIME_LIMIT_IN_MILLISECONDS) },
     );
   }
 
@@ -280,17 +257,8 @@ export default class BookingService extends MedplumService {
     accountPatient,
     description,
     openTime,
-    service,
+    site,
   }: BookAppointmentParameters): Parameters {
-    const [clinicLocation] = service.location ?? [];
-    const clinicLocations: AppointmentParticipant[] = clinicLocation
-      ? [
-          {
-            actor: clinicLocation,
-            status: APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED,
-          },
-        ]
-      : [];
     return {
       resourceType: RESOURCE_TYPE.PARAMETERS,
       parameter: [
@@ -299,6 +267,9 @@ export default class BookingService extends MedplumService {
           resource: {
             ...openTime,
             description,
+            ...(site && {
+              supportingInformation: [toAppointmentSiteReference(site)],
+            }),
             participant: [
               ...openTime.participant.map((participant) => ({
                 ...participant,
@@ -308,7 +279,6 @@ export default class BookingService extends MedplumService {
                 actor: createReference(accountPatient),
                 status: APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED,
               },
-              ...clinicLocations,
             ],
           },
         },

@@ -1,10 +1,12 @@
 import { Banner, KIND } from "baseui/banner";
 import { Block } from "baseui/block";
+import { Button, SIZE } from "baseui/button";
 import { StyledDivider } from "baseui/divider";
 import { HeadingMedium, ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
-import { BookAppointmentLink } from "../../components";
+import { RouterLink } from "../../components";
+import routes from "../../constants/routes";
 import { useBookingAccessContext } from "../../contexts";
 import { useHeadingFocus, useRecordOwner } from "../../hooks";
 import ConnectedRecords from "./connected-records";
@@ -59,7 +61,16 @@ const Home: FC = () => {
         >
           {greeting}
         </HeadingMedium>
-        {isAccountRecord && isBookingAllowed ? <BookAppointmentLink /> : null}
+        {isAccountRecord && isBookingAllowed ? (
+          <Button
+            href={routes.BOOK_APPOINTMENT}
+            size={SIZE.compact}
+            overrides={{ BaseButton: { props: { $as: RouterLink } } }}
+            data-testid="book-appointment-link"
+          >
+            Book appointment
+          </Button>
+        ) : null}
       </Block>
       {overviewErrorMessage ? (
         <Block role="alert" data-testid="home-overview-error">

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useBookingContext } from "../../contexts";
 import { useFocusAfterRetry, useReader } from "../../hooks";
 import type { Nullable } from "../../types";
+import { readOpenTimeWindow } from "../../utilities";
 import {
   summarizeBookableClinicians,
   type BookableClinician,
@@ -41,7 +42,9 @@ const useBookableClinicians = () => {
   return {
     chooseClinician,
     chosenClinician,
-    clinicians: result ? summarizeBookableClinicians(result) : [],
+    clinicians: result
+      ? summarizeBookableClinicians(result, readOpenTimeWindow())
+      : [],
     closeDialog: () => setChosenClinician(null),
     hasAnswer,
     hasFailed: error !== null || isRetrying,

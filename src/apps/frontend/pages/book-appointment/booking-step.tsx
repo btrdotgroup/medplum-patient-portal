@@ -79,6 +79,7 @@ const BookingStep: FC<BookingStepProperties> = ({
         lines={listReviewLines(booking, clinician, accountOwner.fullName)}
         onBack={booking.returnToDetails}
         onConfirm={() => void booking.confirmBooking()}
+        onRetry={booking.retryBooking}
       />
     );
   }
@@ -90,9 +91,7 @@ const BookingStep: FC<BookingStepProperties> = ({
       onChooseOpenTime={booking.chooseOpenTime}
       onChooseVisit={booking.chooseVisit}
       onContinue={booking.reviewBooking}
-      onRetryOpenTimes={() =>
-        void Promise.allSettled([booking.loadOpenTimes()])
-      }
+      onRetryOpenTimes={booking.retryOpenTimes}
       openTimeDays={booking.openTimeDays}
       openTimeIdentifier={booking.openTimeIdentifier}
       timeError={booking.timeError}

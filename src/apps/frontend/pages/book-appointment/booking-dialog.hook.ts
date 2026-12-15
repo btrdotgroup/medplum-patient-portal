@@ -90,6 +90,25 @@ const useBookingChoices = (clinician: BookableClinician) => {
   };
 };
 
+const useRetries = (
+  confirmBooking: () => Promise<void>,
+  loadOpenTimes: () => Promise<unknown>,
+) => {
+  const stepTitleReference = useRef<HTMLHeadingElement | null>(null);
+  const focusStepTitle = useCallback((title: HTMLHeadingElement | null) => {
+    stepTitleReference.current = title;
+    title?.focus();
+  }, []);
+  return {
+    focusStepTitle,
+    retryBooking: () => {
+      stepTitleReference.current?.focus();
+      void confirmBooking();
+    },
+    retryOpenTimes: () => void Promise.allSettled([loadOpenTimes()]),
+  };
+};
+
 const useBookingDialog = (clinician: BookableClinician) => {
   const [step, setStep] = useState<BookingStepName>("details");
   const choices = useBookingChoices(clinician);
@@ -140,6 +159,7 @@ const useBookingDialog = (clinician: BookableClinician) => {
     loadOpenTimes,
     openTime,
     openTimeDays,
+    ...useRetries(submission.confirmBooking, loadOpenTimes),
     returnToDetails: () => showDetails(),
     reviewBooking,
     step: submission.bookedAppointment ? "booked" : step,

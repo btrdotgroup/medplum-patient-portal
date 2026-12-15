@@ -1,4 +1,8 @@
-import { createReference, type WithId } from "@medplum/core";
+import {
+  createReference,
+  toAppointmentSiteReference,
+  type WithId,
+} from "@medplum/core";
 import type {
   Appointment,
   AppointmentParticipant,
@@ -231,6 +235,42 @@ describe("summarizeAppointment", () => {
 
     expect(summary.address).toBe("");
     expect(summary.clinician).toBe("");
+  });
+
+  it("gives the address and clinic of the site Medplum's scheduling records, not of a room the visit names, nor of the site's reference alone when it could not be read", () => {
+    const southWing: WithId<Location> = {
+      resourceType: RESOURCE_TYPE.LOCATION,
+      id: "south-wing",
+      name: "South Wing",
+      address: { line: ["1 Room Way"], city: "Austin", state: "TX" },
+    };
+
+    expect(
+      summarize(
+        {
+          participant: [
+            takePart(createReference(HomerSimpson)),
+            takePartAsPlace(southWing.id, "South Wing"),
+          ],
+          supportingInformation: [toAppointmentSiteReference(oakOffice)],
+        },
+        [oakOffice, southWing],
+      ),
+    ).toMatchObject({
+      address: "120 Example Lane, Austin, TX",
+      clinic: "Oak Synthetic Dermatology office",
+    });
+    expect(
+      summarize({
+        supportingInformation: [
+          { reference: "Observation/unrelated" },
+          toAppointmentSiteReference(oakOffice),
+        ],
+      }),
+    ).toMatchObject({
+      address: "Oak Synthetic Dermatology office",
+      clinic: "Oak Synthetic Dermatology office",
+    });
   });
 
   it("gives no address to a visit with no place", () => {

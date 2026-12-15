@@ -63,24 +63,32 @@ import {
   STRUCTURE_DEFINITION_FILES,
 } from "./constants/fhir";
 
-const BOOKING_RESOURCE_TYPES: string[] = [
-  RESOURCE_TYPE.HEALTHCARE_SERVICE,
-  RESOURCE_TYPE.SCHEDULE,
-  RESOURCE_TYPE.SLOT,
-];
-
 export const portalPolicy = patientAccessPolicy as AccessPolicy;
 
-export const portalPolicyBeforeBooking: AccessPolicy = {
+export const bookingPolicy: AccessPolicy = {
   ...portalPolicy,
-  resource: (portalPolicy.resource ?? []).filter(
-    ({ interaction = [], resourceType }) =>
-      !BOOKING_RESOURCE_TYPES.includes(resourceType) &&
-      !(
-        resourceType === RESOURCE_TYPE.APPOINTMENT &&
-        interaction.includes(AccessPolicyInteraction.CREATE)
-      ),
-  ),
+  resource: [
+    ...(portalPolicy.resource ?? []),
+    ...[
+      RESOURCE_TYPE.HEALTHCARE_SERVICE,
+      RESOURCE_TYPE.SCHEDULE,
+      RESOURCE_TYPE.SLOT,
+    ].map((resourceType) => ({
+      resourceType,
+      interaction: [
+        AccessPolicyInteraction.READ,
+        AccessPolicyInteraction.SEARCH,
+      ],
+    })),
+    {
+      resourceType: RESOURCE_TYPE.SLOT,
+      interaction: [AccessPolicyInteraction.CREATE],
+    },
+    {
+      resourceType: RESOURCE_TYPE.APPOINTMENT,
+      interaction: [AccessPolicyInteraction.CREATE],
+    },
+  ],
 };
 
 let areStructureDefinitionsIndexed = false;

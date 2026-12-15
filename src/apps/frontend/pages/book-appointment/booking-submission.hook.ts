@@ -83,7 +83,7 @@ const settleFailedBooking = async (
 
 const submitBooking = async (
   search: BookedAppointmentSearch,
-  description: string,
+  { name, site }: BookableVisit,
   requests: BookingRequests,
 ): Promise<BookingOutcome> => {
   const [earlierBooking] = await Promise.allSettled([
@@ -100,7 +100,11 @@ const submitBooking = async (
     return {
       bookedAppointment:
         earlierBooking.value ??
-        (await requests.bookAppointment({ ...search, description })),
+        (await requests.bookAppointment({
+          ...search,
+          description: name,
+          site,
+        })),
       bookingError: "",
       isTaken: false,
     };
@@ -180,7 +184,7 @@ const useBookingSubmission = (
     try {
       showOutcome(
         search,
-        await submitBooking(search, visit.name, {
+        await submitBooking(search, visit, {
           bookAppointment,
           findBookedAppointment,
           findEarlierBooking,

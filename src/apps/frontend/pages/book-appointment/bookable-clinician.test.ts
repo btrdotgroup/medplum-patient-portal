@@ -14,6 +14,8 @@ import type {
 import { describe, expect, it } from "vitest";
 
 import { CODE_SYSTEM, RESOURCE_TYPE } from "../../constants/fhir";
+import type { BookingDirectory } from "../../types";
+import { readOpenTimeWindow } from "../../utilities";
 import {
   summarizeBookableClinicians,
   UNNAMED_CLINICIAN,
@@ -69,10 +71,17 @@ const createSchedule = (
   ...fields,
 });
 
+const OPEN_TIME_WINDOW = readOpenTimeWindow(
+  new Date("2026-12-14T15:00:00.000Z"),
+);
+
+const summarize = (directory: BookingDirectory) =>
+  summarizeBookableClinicians(directory, OPEN_TIME_WINDOW);
+
 describe("summarizeBookableClinicians", () => {
   it("names each clinician, their clinic and the kinds of visit their schedule offers, in the order it lists them", () => {
     expect(
-      summarizeBookableClinicians({
+      summarize({
         locations: [],
         organizations: [oak],
         schedules: [
@@ -105,7 +114,7 @@ describe("summarizeBookableClinicians", () => {
   });
 
   it("offers every active kind of visit on a schedule marked as offering all of them", () => {
-    const [clinician] = summarizeBookableClinicians({
+    const [clinician] = summarize({
       locations: [],
       organizations: [oak],
       schedules: [
@@ -133,7 +142,7 @@ describe("summarizeBookableClinicians", () => {
 
   it("leaves out a schedule whose kinds of visit are not active or not listed, and a kind of visit listed twice once", () => {
     expect(
-      summarizeBookableClinicians({
+      summarize({
         locations: [],
         organizations: [oak],
         schedules: [
@@ -168,7 +177,7 @@ describe("summarizeBookableClinicians", () => {
     const unnamedService = createService("unnamed", { providedBy: undefined });
 
     expect(
-      summarizeBookableClinicians({
+      summarize({
         locations: [],
         organizations: [],
         schedules: [
@@ -240,7 +249,7 @@ describe("summarizeBookableClinicians", () => {
       createService("nowhere", { name: "Nowhere" }),
     ];
 
-    const [clinician] = summarizeBookableClinicians({
+    const [clinician] = summarize({
       locations: [addressedPlace, textAddressedPlace, namedPlace],
       organizations: [oak],
       schedules: [createSchedule("mira", { serviceType: offer(...services) })],
@@ -276,7 +285,7 @@ describe("summarizeBookableClinicians", () => {
     const elsewhere = atTwoPlaces("elsewhere", "Mole review");
 
     expect(
-      summarizeBookableClinicians({
+      summarize({
         locations: [],
         organizations: [oak],
         schedules: [
@@ -284,7 +293,12 @@ describe("summarizeBookableClinicians", () => {
             serviceType: offer(downtownAndNorth, skinConcern),
           }),
           createSchedule("lena", {
-            actor: [{ display: "Dr. Lena Synthetic" }],
+            actor: [
+              {
+                reference: referClinician("lena"),
+                display: "Dr. Lena Synthetic",
+              },
+            ],
             serviceType: offer(elsewhere),
           }),
         ],
@@ -296,20 +310,118 @@ describe("summarizeBookableClinicians", () => {
     ).toEqual([{ name: "Dr. Mira Synthetic", visits: ["Skin concern"] }]);
   });
 
+  it("names a clinician only from the clinicians a schedule lists, not its rooms or other actors, and leaves out a schedule that lists no clinician", () => {
+    const southWing = getReferenceString({
+      resourceType: RESOURCE_TYPE.LOCATION,
+      id: "south-wing",
+    });
+
+    expect(
+      summarize({
+        locations: [],
+        organizations: [oak],
+        schedules: [
+          createSchedule("mira", {
+            actor: [
+              {
+                reference: referClinician("mira"),
+                display: "Dr. Mira Synthetic",
+              },
+              { reference: southWing, display: "South Wing" },
+            ],
+          }),
+          createSchedule("lena", {
+            actor: [
+              {
+                type: RESOURCE_TYPE.PRACTITIONER_ROLE,
+                display: "Dr. Lena Synthetic, dermatologist",
+              },
+              { display: "Laser suite" },
+            ],
+          }),
+          createSchedule("room", {
+            actor: [{ reference: southWing, display: "South Wing" }],
+          }),
+          createSchedule("device", {
+            actor: [{ display: "Imaging device" }],
+          }),
+        ],
+        services: [skinConcern],
+      }).map(({ identifier, name }) => [identifier, name]),
+    ).toEqual([
+      ["lena", "Dr. Lena Synthetic, dermatologist"],
+      ["mira", "Dr. Mira Synthetic"],
+    ]);
+  });
+
+  it("leaves out a schedule whose planning horizon leaves no time in the next two weeks, and keeps one that overlaps them or sets none", () => {
+    const withHorizon = (identifier: string, start?: string, end?: string) =>
+      createSchedule(identifier, {
+        actor: [
+          {
+            reference: referClinician(identifier),
+            display: `Dr. ${identifier}`,
+          },
+        ],
+        planningHorizon: { start, end },
+      });
+
+    expect(
+      summarize({
+        locations: [],
+        organizations: [oak],
+        schedules: [
+          withHorizon(
+            "ended",
+            "2026-11-01T00:00:00.000Z",
+            "2026-12-14T14:59:00.000Z",
+          ),
+          withHorizon("later", "2026-12-28T15:01:00.000Z"),
+          withHorizon("ending", undefined, "2026-12-14T15:00:00.000Z"),
+          withHorizon("starting", "2026-12-28T15:00:00.000Z"),
+          withHorizon(
+            "within",
+            "2026-12-20T00:00:00.000Z",
+            "2026-12-21T00:00:00.000Z",
+          ),
+          createSchedule("unset"),
+        ],
+        services: [skinConcern],
+      })
+        .map(({ identifier }) => identifier)
+        .toSorted(),
+    ).toEqual(["ending", "starting", "unset", "within"]);
+  });
+
   it("lists clinicians by name, whatever order Medplum returns them in", () => {
     expect(
-      summarizeBookableClinicians({
+      summarize({
         locations: [],
         organizations: [oak],
         schedules: [
           createSchedule("owen", {
-            actor: [{ display: "Dr. Owen Synthetic" }],
+            actor: [
+              {
+                reference: referClinician("owen"),
+                display: "Dr. Owen Synthetic",
+              },
+            ],
           }),
           createSchedule("lena", {
-            actor: [{ display: "Dr. Lena Synthetic" }],
+            actor: [
+              {
+                reference: referClinician("lena"),
+                display: "Dr. Lena Synthetic",
+              },
+            ],
           }),
           createSchedule("mira", {
-            actor: [{ display: "Dr. Mira Synthetic" }],
+            actor: [
+              {
+                reference: referClinician("mira"),
+                display: "Dr. Mira Synthetic",
+              },
+            ],
           }),
         ],
         services: [skinConcern],

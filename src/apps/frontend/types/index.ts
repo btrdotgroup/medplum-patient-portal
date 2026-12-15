@@ -25,6 +25,7 @@ import type {
   OpenTime,
   OpenTimes,
   OpenTimeSearch,
+  OpenTimeWindow,
 } from "./booking";
 import type {
   CarePlanPage,
@@ -188,6 +189,7 @@ export {
   type OpenTime,
   type OpenTimes,
   type OpenTimeSearch,
+  type OpenTimeWindow,
   type ProcedurePage,
   type ProcedureSearch,
   type RecordFilter,

@@ -3,9 +3,11 @@ import {
   badRequest,
   createReference,
   forbidden,
+  getAppointmentSite,
   getReferenceString,
   OperationOutcomeError,
   serverError,
+  toAppointmentSiteReference,
   toServiceTypeCodeableConcepts,
   type WithId,
 } from "@medplum/core";
@@ -32,14 +34,11 @@ import {
 import {
   interceptSearches,
   networkFailure,
+  bookingPolicy,
   portalPolicy,
-  portalPolicyBeforeBooking,
 } from "../../test-medplum";
 import type { OpenTime } from "../../types";
 import BookingService from "./booking.service";
-
-const BOOKING_REFUSED_MESSAGE =
-  "This clinic cannot take this booking online. Contact the clinic to book the visit.";
 
 const clinician = getReferenceString({
   resourceType: RESOURCE_TYPE.PRACTITIONER,
@@ -48,7 +47,7 @@ const clinician = getReferenceString({
 
 const sendBooking = async (
   answer: () => Promise<Bundle>,
-  serviceFields: Partial<HealthcareService> = {},
+  site?: WithId<Location>,
 ) => {
   const medplum = new MockClient();
   const accountPatient = await medplum.createResource({
@@ -56,7 +55,6 @@ const sendBooking = async (
   });
   const service = await medplum.createResource({
     resourceType: RESOURCE_TYPE.HEALTHCARE_SERVICE,
-    ...serviceFields,
   });
   const post = vi.spyOn(medplum, "post").mockImplementation(answer);
   const booking = new BookingService(medplum).bookAppointment({
@@ -75,6 +73,7 @@ const sendBooking = async (
       ],
     },
     service,
+    site,
   });
   return { accountPatient, booking, post };
 };
@@ -86,8 +85,8 @@ const withoutInteraction = (
   resourceType: ResourceType,
   interaction: AccessPolicyInteraction,
 ): AccessPolicy => ({
-  ...portalPolicy,
-  resource: (portalPolicy.resource ?? []).map((entry) =>
+  ...bookingPolicy,
+  resource: (bookingPolicy.resource ?? []).map((entry) =>
     entry.resourceType === resourceType
       ? {
           ...entry,
@@ -106,13 +105,13 @@ const isBookingAllowedUnder = (accessPolicy: AccessPolicy | undefined) => {
 };
 
 describe("BookingService", () => {
-  it("allows booking under the portal's policy, and for an account that no policy limits", () => {
-    expect(isBookingAllowedUnder(portalPolicy)).toBe(true);
+  it("allows booking under a policy that grants what booking needs, and for an account that no policy limits", () => {
+    expect(isBookingAllowedUnder(bookingPolicy)).toBe(true);
     expect(isBookingAllowedUnder(undefined)).toBe(true);
   });
 
-  it("allows no booking under the portal's policy from before booking, which a project keeps until a maintainer updates it", () => {
-    expect(isBookingAllowedUnder(portalPolicyBeforeBooking)).toBe(false);
+  it("allows no booking under the portal's policy, which grants none until bookings go through a Bot", () => {
+    expect(isBookingAllowedUnder(portalPolicy)).toBe(false);
   });
 
   it.each([
@@ -134,63 +133,66 @@ describe("BookingService", () => {
     },
   );
 
-  it("sends the clinician, the patient and the place each accepted, naming a place once though the kind of visit lists it twice", async () => {
-    const place = getReferenceString({
-      resourceType: RESOURCE_TYPE.LOCATION,
-      id: "oak",
-    });
-    const { accountPatient, booking, post } = await sendBooking(
-      async () => ({
-        resourceType: RESOURCE_TYPE.BUNDLE,
-        type: BUNDLE_TYPE.TRANSACTION_RESPONSE,
-        entry: [
-          {
-            resource: {
-              resourceType: RESOURCE_TYPE.APPOINTMENT,
-              status: APPOINTMENT_STATUS.BOOKED,
-              participant: [],
-            },
-          },
-        ],
-      }),
-      { location: [{ reference: place }, { reference: place }] },
-    );
-    await booking;
-
-    const [[, parameters]] = post.mock.calls;
-    const [{ resource: appointment }] =
-      (parameters as Parameters).parameter ?? [];
-    expect(
-      (appointment as Appointment).participant.map(({ actor, status }) => [
-        actor?.reference,
-        status,
-      ]),
-    ).toEqual([
-      [clinician, APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED],
-      [
-        getReferenceString(accountPatient),
-        APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED,
-      ],
-      [place, APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED],
-    ]);
-  });
-
   it.each([
-    [
-      "it is refused as a bad request",
-      badRequest("Invalid reference (Forbidden)"),
-    ],
-    ["it is forbidden", forbidden],
-  ])(
-    "says the clinic cannot take the booking online when %s",
-    async (_, outcome) => {
-      await expect(
-        sendBookingThatFails(new OperationOutcomeError(outcome)),
-      ).rejects.toThrow(BOOKING_REFUSED_MESSAGE);
+    ["at a site", { resourceType: RESOURCE_TYPE.LOCATION, id: "oak" }],
+    ["with no site the portal could read", undefined],
+  ] as const)(
+    "sends the clinician and the patient each accepted, and records the site where Medplum's scheduling reads it, not as a participant, %s",
+    async (_, site) => {
+      const { accountPatient, booking, post } = await sendBooking(
+        async () => ({
+          resourceType: RESOURCE_TYPE.BUNDLE,
+          type: BUNDLE_TYPE.TRANSACTION_RESPONSE,
+          entry: [
+            {
+              resource: {
+                resourceType: RESOURCE_TYPE.APPOINTMENT,
+                status: APPOINTMENT_STATUS.BOOKED,
+                participant: [],
+              },
+            },
+          ],
+        }),
+        site,
+      );
+      await booking;
+
+      const [[, parameters]] = post.mock.calls;
+      const [{ resource }] = (parameters as Parameters).parameter ?? [];
+      const appointment = resource as Appointment;
+      expect(
+        appointment.participant.map(({ actor, status }) => [
+          actor?.reference,
+          status,
+        ]),
+      ).toEqual([
+        [clinician, APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED],
+        [
+          getReferenceString(accountPatient),
+          APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED,
+        ],
+      ]);
+      expect(getAppointmentSite(appointment)?.reference).toBe(
+        site && getReferenceString(site),
+      );
+      expect(appointment.supportingInformation).toEqual(
+        site && [toAppointmentSiteReference(site)],
+      );
     },
   );
 
   it.each([
+    [
+      "Medplum refuses a time already taken",
+      new OperationOutcomeError(
+        badRequest("Requested time slot is not available"),
+      ),
+    ],
+    [
+      "a gateway answers for Medplum, which Medplum's client reads as a bad request",
+      new OperationOutcomeError(badRequest("Bad Gateway")),
+    ],
+    ["it is forbidden", new OperationOutcomeError(forbidden)],
     ["Medplum cannot be reached", networkFailure()],
     ["Medplum fails", new OperationOutcomeError(serverError(new Error()))],
   ])("keeps the failure as it is when %s", async (_, failure) => {

@@ -2,6 +2,7 @@ import {
   badRequest,
   createReference,
   formatSearchQuery,
+  getAppointmentSite,
   getReferenceString,
   Operator,
   OperationOutcomeError,
@@ -60,8 +61,8 @@ import {
   DAY_IN_MILLISECONDS,
   interceptSearches,
   networkFailure,
+  bookingPolicy,
   portalPolicy,
-  portalPolicyBeforeBooking,
   readSearchRequest,
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
@@ -425,7 +426,7 @@ describe("Book an appointment", () => {
   ])("opens from %s on the account's own record", async (_, path) => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
-    vi.spyOn(medplum, "getAccessPolicy").mockReturnValue(portalPolicy);
+    vi.spyOn(medplum, "getAccessPolicy").mockReturnValue(bookingPolicy);
     await createClinic(medplum);
 
     renderRoutes(medplum, path);
@@ -474,9 +475,7 @@ describe("Book an appointment", () => {
     "offers no booking on %s while the account's access policy does not allow it",
     async (_, path, titleTestIdentifier) => {
       const medplum = new MockClient({ profile: HomerSimpson });
-      vi.spyOn(medplum, "getAccessPolicy").mockReturnValue(
-        portalPolicyBeforeBooking,
-      );
+      vi.spyOn(medplum, "getAccessPolicy").mockReturnValue(portalPolicy);
 
       renderRoutes(medplum, path);
 
@@ -491,14 +490,14 @@ describe("Book an appointment", () => {
     const medplum = new MockClient({ profile: HomerSimpson });
     const accessPolicy = vi
       .spyOn(medplum, "getAccessPolicy")
-      .mockReturnValue(portalPolicyBeforeBooking);
+      .mockReturnValue(portalPolicy);
 
     renderRoutes(medplum, routes.HOME);
     expect(await screen.findByTestId("home-greeting")).toBeVisible();
     expect(
       screen.queryByTestId("book-appointment-link"),
     ).not.toBeInTheDocument();
-    accessPolicy.mockReturnValue(portalPolicy);
+    accessPolicy.mockReturnValue(bookingPolicy);
     act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
 
     expect(await screen.findByTestId("book-appointment-link")).toBeVisible();
@@ -506,9 +505,7 @@ describe("Book an appointment", () => {
 
   it("says no clinic offers online booking, and asks Medplum for no clinician, while the account's access policy does not allow it", async () => {
     const medplum = new MockClient({ profile: HomerSimpson });
-    vi.spyOn(medplum, "getAccessPolicy").mockReturnValue(
-      portalPolicyBeforeBooking,
-    );
+    vi.spyOn(medplum, "getAccessPolicy").mockReturnValue(portalPolicy);
     await createClinic(medplum);
     const search = vi.spyOn(medplum, "search");
 
@@ -578,7 +575,7 @@ describe("Book an appointment", () => {
       await medplum.createResource<Schedule>({
         resourceType: RESOURCE_TYPE.SCHEDULE,
         active,
-        actor: [{ display }],
+        actor: [{ reference: `Practitioner/${display.length}`, display }],
         serviceType: toServiceTypeCodeableConcepts(service),
       });
     }
@@ -609,7 +606,9 @@ describe("Book an appointment", () => {
     const otherSchedule = await medplum.createResource<Schedule>({
       resourceType: RESOURCE_TYPE.SCHEDULE,
       active: true,
-      actor: [{ display: "Dr. Avery Synthetic" }],
+      actor: [
+        { reference: "Practitioner/avery", display: "Dr. Avery Synthetic" },
+      ],
       serviceType: toServiceTypeCodeableConcepts(otherService),
     });
     const [oak, place] = await Promise.all([
@@ -754,11 +753,10 @@ describe("Book an appointment", () => {
         getReferenceString(HomerSimpson),
         APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED,
       ],
-      [
-        clinic.services[0].location?.[0]?.reference,
-        APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED,
-      ],
     ]);
+    expect(getAppointmentSite(booking)?.reference).toBe(
+      clinic.services[0].location?.[0]?.reference,
+    );
     await user.click(screen.getByTestId("booking-view-appointments"));
     expect(
       await screen.findByTestId("upcoming-record-title"),
@@ -845,12 +843,20 @@ describe("Book an appointment", () => {
     );
   });
 
-  it("says the clinic cannot take the booking online when Medplum refuses it for a time still open", async () => {
+  it("says in Medplum's words that the time is not available when Medplum refuses it and the open times cannot be loaded again", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
-    answerScheduling(medplum, await createClinic(medplum), {
+    const clinic = await createClinic(medplum);
+    answerScheduling(medplum, clinic, {
       bookingFailures: [
-        new OperationOutcomeError(badRequest("Invalid reference (Forbidden)")),
+        new OperationOutcomeError(
+          badRequest("Requested time slot is not available"),
+        ),
+      ],
+      openTimeAnswers: [
+        () =>
+          [FIRST_TIME, SECOND_TIME].map((start) => proposeAt(clinic, start)),
+        () => networkFailure(),
       ],
     });
 
@@ -859,8 +865,9 @@ describe("Book an appointment", () => {
     await user.click(screen.getByTestId("booking-confirm"));
 
     expect(await screen.findByTestId("booking-error")).toHaveTextContent(
-      "This clinic cannot take this booking online. Contact the clinic to book the visit.",
+      "Requested time slot is not available",
     );
+    expect(screen.getByTestId("booking-review")).toBeInTheDocument();
   });
 
   it("asks for a time before the review, with focus on the time", async () => {
@@ -978,10 +985,72 @@ describe("Book an appointment", () => {
     await openBookingDialog(user);
     await screen.findByTestId("booking-open-times-error");
     await pressTryAgain(user, "booking-open-times-retry");
+    expect(getTimeField()).toHaveFocus();
     await chooseFirstTime(user);
     await user.click(screen.getByTestId("booking-continue"));
 
     expect(await screen.findByTestId("booking-review")).toBeInTheDocument();
+  });
+
+  it("moves focus to the step's title when the patient tries a failed booking again, so it is not lost when the error goes", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    answerScheduling(medplum, await createClinic(medplum), {
+      bookingFailures: [networkFailure(), networkFailure()],
+    });
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    await user.click(screen.getByTestId("booking-confirm"));
+    await screen.findByTestId("booking-error");
+    await pressTryAgain(user, "booking-retry");
+
+    expect(await screen.findByTestId("booking-error")).toBeInTheDocument();
+    expect(screen.getByTestId("booking-title")).toHaveFocus();
+    expect(screen.getByTestId("booking-title")).toHaveTextContent(
+      "Review your booking",
+    );
+  });
+
+  it("never shows a closed dialog's open times error in the next dialog", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const clinic = await createClinic(medplum);
+    answerScheduling(medplum, clinic, {
+      openTimeAnswers: [
+        () => networkFailure(),
+        () => [proposeAt(clinic, FIRST_TIME)],
+      ],
+    });
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await openBookingDialog(user);
+    await screen.findByTestId("booking-open-times-error");
+    await user.click(screen.getByTestId("booking-cancel"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("booking-dialog")).not.toBeInTheDocument(),
+    );
+    const shownErrors: Element[] = [];
+    const observer = new MutationObserver((records) => {
+      shownErrors.push(
+        ...records
+          .flatMap((record) => [...record.addedNodes])
+          .filter((node) => node instanceof HTMLElement)
+          .flatMap((node) => [
+            node,
+            ...within(node).queryAllByTestId("booking-open-times-error"),
+          ])
+          .filter(
+            (element) => element.dataset.testid === "booking-open-times-error",
+          ),
+      );
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    onTestFinished(() => observer.disconnect());
+    await openBookingDialog(user);
+    await chooseFirstTime(user);
+
+    expect(shownErrors).toEqual([]);
   });
 
   it("says when no time is open in the next two weeks", async () => {

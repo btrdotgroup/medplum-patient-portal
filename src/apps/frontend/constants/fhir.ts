@@ -30,7 +30,6 @@ import type {
   ResourceType,
   SearchParameter,
   ServiceRequest,
-  Slot,
   TimingRepeat,
   User,
 } from "@medplum/fhirtypes";
@@ -89,14 +88,6 @@ export const APPOINTMENT_PARTICIPANT_STATUS = {
   NEEDS_ACTION: "needs-action",
   TENTATIVE: "tentative",
 } as const satisfies Record<string, AppointmentParticipant["status"]>;
-
-export const SLOT_STATUS = {
-  BUSY: "busy",
-  BUSY_TENTATIVE: "busy-tentative",
-  BUSY_UNAVAILABLE: "busy-unavailable",
-  ENTERED_IN_ERROR: "entered-in-error",
-  FREE: "free",
-} as const satisfies Record<string, Slot["status"]>;
 
 export const CARE_PLAN_INTENT = {
   OPTION: "option",
@@ -725,6 +716,11 @@ export const USER_MULTI_FACTOR_AUTHENTICATION_METHOD = {
   EMAIL: "email",
   TOTP: "totp",
 } as const satisfies Record<string, NonNullable<User["mfaMethod"]>[number]>;
+
+export const CLINICIAN_RESOURCE_TYPES: string[] = [
+  RESOURCE_TYPE.PRACTITIONER,
+  RESOURCE_TYPE.PRACTITIONER_ROLE,
+];
 
 export const SCHEDULING_OPERATION = {
   BOOK: "$book",

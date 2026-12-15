@@ -16,6 +16,7 @@ interface BookingReviewStepProperties {
   lines: BookingReviewLine[];
   onBack: () => void;
   onConfirm: () => void;
+  onRetry: () => void;
 }
 
 interface BookingReviewListProperties {
@@ -51,6 +52,7 @@ const BookingReviewStep: FC<BookingReviewStepProperties> = ({
   lines,
   onBack,
   onConfirm,
+  onRetry,
 }) => (
   <>
     <ModalBody>
@@ -58,7 +60,7 @@ const BookingReviewStep: FC<BookingReviewStepProperties> = ({
       {bookingError ? (
         <Banner
           kind={BANNER_KIND.negative}
-          action={{ label: "Try again", onClick: onConfirm }}
+          action={{ label: "Try again", onClick: onRetry }}
           overrides={{
             Root: {
               props: {

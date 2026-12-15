@@ -35,6 +35,7 @@ import {
   nameTimeUnit,
 } from "./quantity-text";
 import { isSameRecordFilter } from "./record-filter";
+import { readOpenTimeWindow } from "./open-time-window";
 import { nameRecordReference, nameReference } from "./reference-name";
 import { formatVisitStart } from "./visit-start";
 
@@ -74,6 +75,7 @@ export {
   nameTimeUnit,
   omitRepeatedDetail,
   readHealthRecordsTabKey,
+  readOpenTimeWindow,
   summarizeCarePlan,
   summarizeNote,
 };
