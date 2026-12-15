@@ -1,26 +1,27 @@
 import {
-  formatAddress,
   formatHumanName,
+  getAppointmentSite,
   isResource,
   tryParseReference,
   type WithId,
 } from "@medplum/core";
 import type {
-  Address,
   Appointment,
-  AppointmentParticipant,
   Location,
   Practitioner,
+  Reference,
   Resource,
 } from "@medplum/fhirtypes";
 
 import {
   APPOINTMENT_PARTICIPANT_STATUS,
   APPOINTMENT_STATUS,
+  CLINICIAN_RESOURCE_TYPES,
   RESOURCE_TYPE,
 } from "../../constants/fhir";
 import type { AppointmentPage, RecordSourceNames } from "../../types";
 import {
+  describeAddress,
   findContainedResource,
   formatRecordDateTime,
   nameCodeableConcept,
@@ -47,6 +48,8 @@ interface ParticipantActor {
 
 const NAME_SEPARATOR = ", ";
 
+const clinicianResourceTypes: readonly string[] = CLINICIAN_RESOURCE_TYPES;
+
 const APPOINTMENT_STATUS_WORDS = {
   [APPOINTMENT_STATUS.ARRIVED]: "Arrived",
   [APPOINTMENT_STATUS.BOOKED]: "Scheduled",
@@ -60,24 +63,19 @@ const APPOINTMENT_STATUS_WORDS = {
   [APPOINTMENT_STATUS.WAITLIST]: "On the waitlist",
 } satisfies Record<Appointment["status"], string>;
 
-const CLINICIAN_RESOURCE_TYPES: string[] = [
-  RESOURCE_TYPE.PRACTITIONER,
-  RESOURCE_TYPE.PRACTITIONER_ROLE,
-];
-
 const readActor = (
   appointment: Appointment,
-  participant: AppointmentParticipant,
+  actor: Reference | undefined,
+  isDeclined = false,
 ): ParticipantActor => {
-  const contained = findContainedResource(appointment, participant.actor);
-  const [referenceType, identifier] =
-    tryParseReference(participant.actor) ?? [];
+  const contained = findContainedResource(appointment, actor);
+  const [referenceType, identifier] = tryParseReference(actor) ?? [];
   return {
     contained,
-    display: participant.actor?.display,
+    display: actor?.display,
     identifier,
-    isDeclined: participant.status === APPOINTMENT_PARTICIPANT_STATUS.DECLINED,
-    type: contained?.resourceType ?? referenceType ?? participant.actor?.type,
+    isDeclined,
+    type: contained?.resourceType ?? referenceType ?? actor?.type,
   };
 };
 
@@ -96,16 +94,13 @@ const nameClinicians = (actors: ParticipantActor[]): string =>
     actors
       .filter(
         ({ isDeclined, type }) =>
-          CLINICIAN_RESOURCE_TYPES.includes(type ?? "") && !isDeclined,
+          clinicianResourceTypes.includes(type ?? "") && !isDeclined,
       )
       .map(
         ({ contained, display }) =>
           display || nameContainedClinician(contained),
       ),
   );
-
-const describeAddress = (address: Address | undefined): string =>
-  (address && formatAddress(address)) || address?.text || "";
 
 const findLocation = (
   { contained, identifier }: ParticipantActor,
@@ -115,20 +110,31 @@ const findLocation = (
     ? contained
     : locations.get(identifier ?? "");
 
+const listLocationActors = (actors: ParticipantActor[]) =>
+  actors.filter(({ type }) => type === RESOURCE_TYPE.LOCATION);
+
 const describeLocations = (
-  actors: ParticipantActor[],
+  places: ParticipantActor[],
   page: AppointmentPage,
 ): string =>
   listNames(
-    actors
-      .filter(({ type }) => type === RESOURCE_TYPE.LOCATION)
-      .map((actor) => {
-        const location = findLocation(actor, page);
-        return (
-          describeAddress(location?.address) || location?.name || actor.display
-        );
-      }),
+    places.map((actor) => {
+      const location = findLocation(actor, page);
+      return (
+        describeAddress(location?.address) || location?.name || actor.display
+      );
+    }),
   );
+
+const nameSiteClinic = (site: ParticipantActor, page: AppointmentPage) => {
+  const location = findLocation(site, page);
+  return (
+    location?.managingOrganization?.display ||
+    location?.name ||
+    site.display ||
+    ""
+  );
+};
 
 const nameVisit = ({
   appointmentType,
@@ -145,12 +151,25 @@ export const summarizeAppointment = (
   page: AppointmentPage,
   recordSourceNames: RecordSourceNames,
 ): AppointmentSummary => {
-  const actors = appointment.participant.map((participant) =>
-    readActor(appointment, participant),
+  const actors = appointment.participant.map(({ actor, status }) =>
+    readActor(
+      appointment,
+      actor,
+      status === APPOINTMENT_PARTICIPANT_STATUS.DECLINED,
+    ),
   );
+  const site = getAppointmentSite(appointment);
+  const siteActor = site && readActor(appointment, site);
+  const source = appointment.meta?.source;
   return {
-    address: describeLocations(actors, page),
-    clinic: recordSourceNames.findName(appointment.meta?.source),
+    address: describeLocations(
+      siteActor ? [siteActor] : listLocationActors(actors),
+      page,
+    ),
+    clinic:
+      siteActor && !source
+        ? nameSiteClinic(siteActor, page)
+        : recordSourceNames.findName(source),
     clinician: nameClinicians(actors),
     identifier: appointment.id,
     preparation: appointment.patientInstruction ?? "",

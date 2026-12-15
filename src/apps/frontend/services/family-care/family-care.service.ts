@@ -44,13 +44,13 @@ const ACCOUNT_OWNER_ROLE: Record<FamilyRelationship, CodeableConcept> = {
 export default class FamilyCareService extends MedplumService {
   listConsents = async (
     parameters: ListFamilyCareConsentsParameters,
-  ): Promise<ServiceResponse<WithId<Consent>[]>> =>
-    new ServiceResponse(
-      await this.searchAllPages(
-        RESOURCE_TYPE.CONSENT,
-        FamilyCareService.toFilters(parameters),
-      ),
+  ): Promise<ServiceResponse<WithId<Consent>[]>> => {
+    const { resources } = await this.searchAllPages(
+      RESOURCE_TYPE.CONSENT,
+      FamilyCareService.toFilters(parameters),
     );
+    return new ServiceResponse(resources);
+  };
 
   createRequest = async (
     parameters: CreateFamilyCareRequestParameters,

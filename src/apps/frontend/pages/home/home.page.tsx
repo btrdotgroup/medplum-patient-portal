@@ -1,16 +1,16 @@
 import { Banner, KIND } from "baseui/banner";
 import { Block } from "baseui/block";
 import { StyledDivider } from "baseui/divider";
-import { HeadingMedium, ParagraphSmall } from "baseui/typography";
+import { ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
 import { useRecordOwner } from "../../hooks";
 import ConnectedRecords from "./connected-records";
 import CurrentCare from "./current-care";
-import useHeadingFocus from "./heading-focus.hook";
 import HealthProfileSection from "./health-profile-section";
 import HomeOverview from "./home-overview";
 import useHomeOverview from "./home-overview.hook";
+import HomeTitle from "./home-title";
 
 const Home: FC = () => {
   const {
@@ -25,8 +25,6 @@ const Home: FC = () => {
     overviewErrorMessage,
   } = useHomeOverview();
 
-  const headingReference = useHeadingFocus();
-
   const greeting = givenName ? `Hello, ${givenName}` : "Hello";
 
   return (
@@ -39,16 +37,7 @@ const Home: FC = () => {
       >
         {recordOwner}
       </ParagraphSmall>
-      <HeadingMedium
-        ref={headingReference}
-        tabIndex={-1}
-        as="h1"
-        marginTop="0"
-        marginBottom="scale900"
-        data-testid="home-greeting"
-      >
-        {greeting}
-      </HeadingMedium>
+      <HomeTitle greeting={greeting} />
       {overviewErrorMessage ? (
         <Block role="alert" data-testid="home-overview-error">
           <Banner

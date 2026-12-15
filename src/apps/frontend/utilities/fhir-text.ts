@@ -1,10 +1,12 @@
 import {
   capitalize,
+  formatAddress,
   formatDate,
   formatDateTime,
   formatTiming,
 } from "@medplum/core";
 import type {
+  Address,
   AllergyIntolerance,
   CodeableConcept,
   Period,
@@ -28,6 +30,9 @@ export const nameCodeableConcept = (
   concept?.text ||
   concept?.coding?.find(({ display }) => display)?.display ||
   "";
+
+export const describeAddress = (address: Address | undefined): string =>
+  (address && formatAddress(address)) || address?.text || "";
 
 export const nameAllergyIntolerance = (
   allergyIntolerance: AllergyIntolerance,

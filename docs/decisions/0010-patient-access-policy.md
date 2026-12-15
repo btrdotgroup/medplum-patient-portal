@@ -58,7 +58,7 @@ Harper's results mirror Quinn's. Three more checks:
 
 ## Consequences
 
-- A patient's token can only search their own care plans, conditions, allergies, test reports, observations, prescriptions, procedures, immunizations and lists, and the appointments they take part in; can read any medicine, any clinic and any place in the project by its identifier; and can change nothing through the API.
+- A patient's token can only search their own care plans, conditions, allergies, test reports, observations, prescriptions, procedures, immunizations and lists, and the appointments they take part in; can read any medicine, any clinic and any place in the project by its identifier; and can change nothing through the API apart from sending a family care request ([0025](0025-family-care-requests-and-limited-access.md)).
 - A visit shared by several patients shows each of them every participant.
 - The policy grows with the portal, one reviewed pull request at a time, and a reviewer sees every widening of access in the diff.
 - When an update to the portal changes the policy, each project's admin updates its copy of the `AccessPolicy` resource. The pull request and the release notes say so.

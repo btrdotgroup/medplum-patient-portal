@@ -3,8 +3,10 @@ import {
   getReferenceString,
   isResource,
   Operator,
+  toAppointmentSiteReference,
   tryParseReference,
   type SearchRequest,
+  type WithId,
 } from "@medplum/core";
 import type {
   Appointment,
@@ -35,6 +37,7 @@ import {
 import routes from "../../constants/routes";
 import {
   AppointmentListProvider,
+  BookingAccessProvider,
   PatientProvider,
   RecordSourceProvider,
 } from "../../providers";
@@ -252,9 +255,11 @@ const renderAppointments = (
   render(
     <TestProviders medplum={medplum}>
       <PatientProvider>
-        <RecordSourceProvider>
-          <RouterProvider router={router} />
-        </RecordSourceProvider>
+        <BookingAccessProvider>
+          <RecordSourceProvider>
+            <RouterProvider router={router} />
+          </RecordSourceProvider>
+        </BookingAccessProvider>
       </PatientProvider>
     </TestProviders>,
   );
@@ -351,6 +356,56 @@ describe("Appointments", () => {
     const title = screen.getByTestId("appointments-title");
     expect(title.tagName).toBe("H1");
     expect(title).toHaveTextContent(/^Appointments$/);
+  });
+
+  it("names the site Medplum's scheduling records on a visit, reading the sites the visits share in one request", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const site = (await createPlace(
+      medplum,
+      "Oak Synthetic Dermatology office",
+      "120 Example Lane",
+    )) as WithId<Location>;
+    for (const [description, daysAhead] of [
+      ["Skin check", 2],
+      ["Mole review", 3],
+    ] as const) {
+      await createVisit(
+        medplum,
+        description,
+        new Date(
+          Date.now() + daysAhead * 24 * 60 * MINUTE_IN_MILLISECONDS,
+        ).toISOString(),
+        {
+          participant: [takePart(homer), takePart(doctor)],
+          supportingInformation: [toAppointmentSiteReference(site)],
+        },
+      );
+    }
+    answerVisitsAsServer(medplum);
+    const batch = vi.spyOn(medplum, "executeBatch");
+
+    renderAppointments(medplum);
+
+    const panel = screen.getByTestId(`${UPCOMING}-panel`);
+    await waitFor(async () =>
+      expect(
+        (await listVisitCards(panel, UPCOMING)).map(
+          (card) => readCard(card, UPCOMING).place,
+        ),
+      ).toEqual([
+        "Dr. Mira Synthetic · Oak Synthetic Dermatology office · 120 Example Lane, Austin, TX",
+        "Dr. Mira Synthetic · Oak Synthetic Dermatology office · 120 Example Lane, Austin, TX",
+      ]),
+    );
+    expect(
+      batch.mock.calls
+        .map(([bundle]) =>
+          (bundle.entry ?? []).map(({ request }) => request?.url),
+        )
+        .filter((urls) =>
+          urls.some((url) => url?.startsWith(RESOURCE_TYPE.LOCATION)),
+        ),
+    ).toEqual([[getReferenceString(site)]]);
   });
 
   it("names the clinic once on a visit whose place could not be read and that names its place by the clinic's name, on its card and in its details", async () => {

@@ -11,6 +11,7 @@ import {
   isReferenceToPatient,
 } from "./family-care-access";
 import {
+  describeAddress,
   describeTiming,
   formatPeriodOnPatientCalendar,
   formatRecordDate,
@@ -27,6 +28,7 @@ import {
 import { chooseNameInUse, formatNameInUse, isFormerName } from "./human-name";
 import { formatMeasurementValue } from "./measurement-text";
 import { summarizeNote } from "./note-text";
+import { readOpenTimeWindow } from "./open-time-window";
 import {
   fillUnitFromCode,
   formatQuantityWithUnit,
@@ -43,6 +45,7 @@ export {
   chooseNameInUse,
   describeAccess,
   describeActiveCarePlans,
+  describeAddress,
   describeCount,
   describeTiming,
   fillUnitFromCode,
@@ -72,6 +75,7 @@ export {
   nameTimeUnit,
   omitRepeatedDetail,
   readHealthRecordsTabKey,
+  readOpenTimeWindow,
   summarizeCarePlan,
   summarizeNote,
 };

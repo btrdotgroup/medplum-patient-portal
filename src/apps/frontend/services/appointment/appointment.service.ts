@@ -1,6 +1,8 @@
 import {
   formatSearchQuery,
+  getAppointmentSite,
   Operator,
+  tryParseReference,
   type Filter,
   type IncludeTarget,
   type SearchRequest,
@@ -71,7 +73,10 @@ export default class AppointmentService extends MedplumService {
     );
     return new ServiceResponse({
       ...page,
-      locations: AppointmentService.mapLocations(includedResources),
+      locations: await this.addSites(
+        page.resources,
+        AppointmentService.mapLocations(includedResources),
+      ),
       resources: [...page.resources].reverse(),
     });
   };
@@ -86,12 +91,42 @@ export default class AppointmentService extends MedplumService {
     );
     return new ServiceResponse({
       ...page,
-      locations: new Map([
-        ...(parameters.previousPage?.locations ?? []),
-        ...AppointmentService.mapLocations(includedResources),
-      ]),
+      locations: await this.addSites(
+        page.resources,
+        new Map([
+          ...(parameters.previousPage?.locations ?? []),
+          ...AppointmentService.mapLocations(includedResources),
+        ]),
+      ),
     });
   };
+
+  private async addSites(
+    appointments: Appointment[],
+    locations: LocationsByIdentifier,
+  ): Promise<LocationsByIdentifier> {
+    const siteReferences = [
+      ...new Set(
+        appointments.flatMap((appointment) => {
+          const site = getAppointmentSite(appointment);
+          const [, identifier] = tryParseReference(site) ?? [];
+          return site?.reference && identifier && !locations.has(identifier)
+            ? [site.reference]
+            : [];
+        }),
+      ),
+    ];
+    const sites = await this.readVersions(
+      RESOURCE_TYPE.LOCATION,
+      siteReferences,
+    );
+    return new Map([
+      ...locations,
+      ...[...sites.values()].flatMap((site) =>
+        site.id ? [[site.id, site] as const] : [],
+      ),
+    ]);
+  }
 
   private static toVisitSearch(
     { patientReference, recordFilter }: ListAppointmentsParameters,

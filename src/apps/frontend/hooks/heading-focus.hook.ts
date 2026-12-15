@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router";
 
-import { HEADING_FOCUS_STATE } from "../../constants/routes";
+import { HEADING_FOCUS_STATE } from "../constants/routes";
 
 const isHeadingFocusDue = (state: unknown): boolean =>
   typeof state === "object" &&

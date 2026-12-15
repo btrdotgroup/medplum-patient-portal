@@ -1,11 +1,12 @@
 import { Block } from "baseui/block";
-import { HeadingMedium, ParagraphSmall } from "baseui/typography";
+import { ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
 import { RecordFilterControls, RecordListTabs } from "../../components";
 import { useRecordOwner } from "../../hooks";
 import AppointmentDialog from "./appointment-dialog";
 import AppointmentList from "./appointment-list";
+import AppointmentsTitle from "./appointments-title";
 import useAppointments from "./appointments.hook";
 
 const Appointments: FC = () => {
@@ -31,21 +32,7 @@ const Appointments: FC = () => {
       >
         {recordOwner}
       </ParagraphSmall>
-      <HeadingMedium
-        as="h1"
-        marginTop="0"
-        marginBottom="scale300"
-        data-testid="appointments-title"
-      >
-        Appointments
-      </HeadingMedium>
-      <ParagraphSmall
-        marginTop="0"
-        marginBottom="scale900"
-        color="contentSecondary"
-      >
-        Upcoming visits and past visits.
-      </ParagraphSmall>
+      <AppointmentsTitle />
       <RecordListTabs
         activeTabKey={activeTabKey}
         errorLabel="Appointments error"

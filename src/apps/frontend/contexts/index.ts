@@ -13,6 +13,12 @@ import {
   useAuthenticationContext,
 } from "./authentication.context";
 import {
+  BookingAccessContext,
+  BookingContext,
+  useBookingAccessContext,
+  useBookingContext,
+} from "./booking.context";
+import {
   CarePlanContext,
   CarePlanListContext,
   useCarePlanContext,
@@ -54,6 +60,8 @@ export {
   AppointmentContext,
   AppointmentListContext,
   AuthenticationContext,
+  BookingAccessContext,
+  BookingContext,
   CarePlanContext,
   CarePlanListContext,
   CareTeamContext,
@@ -72,6 +80,8 @@ export {
   useAppointmentContext,
   useAppointmentListContext,
   useAuthenticationContext,
+  useBookingAccessContext,
+  useBookingContext,
   useCarePlanContext,
   useCarePlanListContext,
   useCareTeamContext,
