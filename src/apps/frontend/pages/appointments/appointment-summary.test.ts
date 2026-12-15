@@ -263,7 +263,7 @@ describe("summarizeAppointment", () => {
     expect(
       summarize({
         supportingInformation: [
-          { reference: "Observation/unrelated" },
+          { reference: `${RESOURCE_TYPE.OBSERVATION}/unrelated` },
           toAppointmentSiteReference(oakOffice),
         ],
       }),
@@ -271,6 +271,38 @@ describe("summarizeAppointment", () => {
       address: "Oak Synthetic Dermatology office",
       clinic: "Oak Synthetic Dermatology office",
     });
+  });
+
+  it("names a site's clinic by the organization that manages it, as the booking does, and keeps the clinic a source names", () => {
+    const managedOffice: WithId<Location> = {
+      ...oakOffice,
+      managingOrganization: {
+        reference: `${RESOURCE_TYPE.ORGANIZATION}/oak`,
+        display: oakDermatology.name,
+      },
+    };
+    const site = toAppointmentSiteReference(managedOffice);
+
+    expect(
+      summarize({ supportingInformation: [site] }, [managedOffice]).clinic,
+    ).toBe(oakDermatology.name);
+    expect(
+      summarize(
+        {
+          meta: { source: oakDermatology.address },
+          supportingInformation: [toAppointmentSiteReference(oakOffice)],
+        },
+        [oakOffice],
+      ).clinic,
+    ).toBe(oakDermatology.name);
+  });
+
+  it("names no clinic from a room on a visit with no source and no site, and gives the room as its place", () => {
+    expect(
+      summarize({
+        participant: [takePartAsPlace("exam-3", "Exam room 3")],
+      }),
+    ).toMatchObject({ address: "Exam room 3", clinic: "" });
   });
 
   it("gives no address to a visit with no place", () => {

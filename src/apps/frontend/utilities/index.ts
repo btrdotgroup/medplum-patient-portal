@@ -28,6 +28,7 @@ import {
 import { chooseNameInUse, formatNameInUse, isFormerName } from "./human-name";
 import { formatMeasurementValue } from "./measurement-text";
 import { summarizeNote } from "./note-text";
+import { readOpenTimeWindow } from "./open-time-window";
 import {
   fillUnitFromCode,
   formatQuantityWithUnit,
@@ -35,7 +36,6 @@ import {
   nameTimeUnit,
 } from "./quantity-text";
 import { isSameRecordFilter } from "./record-filter";
-import { readOpenTimeWindow } from "./open-time-window";
 import { nameRecordReference, nameReference } from "./reference-name";
 import { formatVisitStart } from "./visit-start";
 

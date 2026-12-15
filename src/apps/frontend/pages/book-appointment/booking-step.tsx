@@ -34,7 +34,7 @@ const listReviewLines = (
   clinician: BookableClinician,
   patientName: string,
 ): BookingReviewLine[] => {
-  const appointment = booking.openTime?.appointment;
+  const appointment = booking.reviewedTime;
   return [
     { title: "Patient", value: patientName },
     { title: "Visit", value: booking.visit.name },

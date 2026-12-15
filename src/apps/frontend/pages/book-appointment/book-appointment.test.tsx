@@ -575,7 +575,12 @@ describe("Book an appointment", () => {
       await medplum.createResource<Schedule>({
         resourceType: RESOURCE_TYPE.SCHEDULE,
         active,
-        actor: [{ reference: `Practitioner/${display.length}`, display }],
+        actor: [
+          {
+            reference: `${RESOURCE_TYPE.PRACTITIONER}/${display.length}`,
+            display,
+          },
+        ],
         serviceType: toServiceTypeCodeableConcepts(service),
       });
     }
@@ -607,7 +612,10 @@ describe("Book an appointment", () => {
       resourceType: RESOURCE_TYPE.SCHEDULE,
       active: true,
       actor: [
-        { reference: "Practitioner/avery", display: "Dr. Avery Synthetic" },
+        {
+          reference: `${RESOURCE_TYPE.PRACTITIONER}/avery`,
+          display: "Dr. Avery Synthetic",
+        },
       ],
       serviceType: toServiceTypeCodeableConcepts(otherService),
     });
@@ -1369,6 +1377,65 @@ describe("Book an appointment", () => {
       ),
     );
     expect(listBookings(book)).toHaveLength(1);
+  });
+
+  it("tries a lost booking again from its review when the reloaded open times no longer offer the time and the first check failed", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const clinic = await createClinic(medplum);
+    const { book, bookedAppointments } = answerScheduling(medplum, clinic, {
+      bookingAnswer: "lost",
+      openTimeAnswers: [
+        () =>
+          [FIRST_TIME, SECOND_TIME].map((start) => proposeAt(clinic, start)),
+        () => [proposeAt(clinic, SECOND_TIME)],
+      ],
+    });
+    const lookup = answerBookedSearches(medplum, bookedAppointments);
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    lookup.answer = "failed";
+    await user.click(screen.getByTestId("booking-confirm"));
+    await waitFor(() =>
+      expect(screen.getByTestId("booking-error")).toHaveTextContent(
+        UNVERIFIED_BOOKING_MESSAGE,
+      ),
+    );
+    expect(screen.getByTestId("booking-review")).toHaveTextContent(
+      /When.+Length30 minutes/,
+    );
+    lookup.answer = "found";
+    await pressTryAgain(user, "booking-retry");
+
+    expect(await screen.findByTestId("booking-booked")).toHaveTextContent(
+      "Skin concern with Dr. Mira Synthetic",
+    );
+    expect(listBookings(book)).toHaveLength(1);
+  });
+
+  it("keeps the time and length on the review while it checks a failed booking", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const clinic = await createClinic(medplum);
+    const { find } = answerScheduling(medplum, clinic, {
+      bookingFailures: [networkFailure()],
+      openTimeAnswers: [
+        () =>
+          [FIRST_TIME, SECOND_TIME].map((start) => proposeAt(clinic, start)),
+        () => new Promise<Appointment[]>(() => {}),
+      ],
+    });
+    answerBookedSearches(medplum, []).answer = "held";
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    await user.click(screen.getByTestId("booking-confirm"));
+    await waitFor(() => expect(listFindAddresses(find)).toHaveLength(2));
+
+    expect(screen.getByTestId("booking-review")).toHaveTextContent(
+      /When.+Length30 minutes/,
+    );
   });
 
   it("names the specific time zone of a clock time that happens twice on the night the clocks go back, in the list, on the review and once booked", async () => {

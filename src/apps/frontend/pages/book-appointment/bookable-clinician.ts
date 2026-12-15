@@ -112,8 +112,10 @@ const nameClinic = (
     .filter(Boolean)
     .join(NAME_SEPARATOR);
 
+const clinicianResourceTypes: readonly string[] = CLINICIAN_RESOURCE_TYPES;
+
 const isClinician = (actor: Reference): boolean =>
-  CLINICIAN_RESOURCE_TYPES.includes(
+  clinicianResourceTypes.includes(
     tryParseReference(actor)?.[0] ?? actor.type ?? "",
   );
 

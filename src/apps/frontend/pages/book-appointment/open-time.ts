@@ -10,7 +10,7 @@ import {
   joinDetails,
 } from "../../utilities";
 
-export interface OpenTimeChoice {
+interface OpenTimeChoice {
   appointment: OpenTime;
   identifier: string;
   label: string;

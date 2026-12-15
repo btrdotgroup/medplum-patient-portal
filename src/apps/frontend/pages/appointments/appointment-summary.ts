@@ -48,6 +48,8 @@ interface ParticipantActor {
 
 const NAME_SEPARATOR = ", ";
 
+const clinicianResourceTypes: readonly string[] = CLINICIAN_RESOURCE_TYPES;
+
 const APPOINTMENT_STATUS_WORDS = {
   [APPOINTMENT_STATUS.ARRIVED]: "Arrived",
   [APPOINTMENT_STATUS.BOOKED]: "Scheduled",
@@ -92,7 +94,7 @@ const nameClinicians = (actors: ParticipantActor[]): string =>
     actors
       .filter(
         ({ isDeclined, type }) =>
-          CLINICIAN_RESOURCE_TYPES.includes(type ?? "") && !isDeclined,
+          clinicianResourceTypes.includes(type ?? "") && !isDeclined,
       )
       .map(
         ({ contained, display }) =>
@@ -124,13 +126,15 @@ const describeLocations = (
     }),
   );
 
-const nameLocations = (
-  places: ParticipantActor[],
-  page: AppointmentPage,
-): string =>
-  listNames(
-    places.map((actor) => findLocation(actor, page)?.name || actor.display),
+const nameSiteClinic = (site: ParticipantActor, page: AppointmentPage) => {
+  const location = findLocation(site, page);
+  return (
+    location?.managingOrganization?.display ||
+    location?.name ||
+    site.display ||
+    ""
   );
+};
 
 const nameVisit = ({
   appointmentType,
@@ -155,14 +159,17 @@ export const summarizeAppointment = (
     ),
   );
   const site = getAppointmentSite(appointment);
-  const places = site
-    ? [readActor(appointment, site)]
-    : listLocationActors(actors);
+  const siteActor = site && readActor(appointment, site);
+  const source = appointment.meta?.source;
   return {
-    address: describeLocations(places, page),
-    clinic: appointment.meta?.source
-      ? recordSourceNames.findName(appointment.meta.source)
-      : nameLocations(places, page),
+    address: describeLocations(
+      siteActor ? [siteActor] : listLocationActors(actors),
+      page,
+    ),
+    clinic:
+      siteActor && !source
+        ? nameSiteClinic(siteActor, page)
+        : recordSourceNames.findName(source),
     clinician: nameClinicians(actors),
     identifier: appointment.id,
     preparation: appointment.patientInstruction ?? "",

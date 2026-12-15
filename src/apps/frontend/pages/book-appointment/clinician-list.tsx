@@ -1,5 +1,5 @@
 import { Block } from "baseui/block";
-import { Button, KIND, SIZE } from "baseui/button";
+import { Button, SIZE } from "baseui/button";
 import { ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
@@ -55,7 +55,6 @@ const ClinicianList: FC<ClinicianListProperties> = ({
             }
           >
             <Button
-              kind={KIND.primary}
               size={SIZE.compact}
               aria-label={`Choose a visit with ${clinician.name}`}
               onClick={(event) =>

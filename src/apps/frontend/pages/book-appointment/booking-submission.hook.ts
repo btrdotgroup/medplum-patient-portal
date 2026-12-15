@@ -155,7 +155,7 @@ const useBookingOutcome = (
 
 const useBookingSubmission = (
   visit: BookableVisit,
-  openTime: OpenTime | undefined,
+  openTime: Nullable<OpenTime>,
   onTaken: () => void,
   onPassed: () => void,
   loadOpenTimes: () => Promise<Nullable<OpenTimes>>,

@@ -1,27 +1,22 @@
 import { Banner, KIND } from "baseui/banner";
 import { Block } from "baseui/block";
-import { Button, SIZE } from "baseui/button";
 import { StyledDivider } from "baseui/divider";
-import { HeadingMedium, ParagraphSmall } from "baseui/typography";
+import { ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
-import { RouterLink } from "../../components";
-import routes from "../../constants/routes";
-import { useBookingAccessContext } from "../../contexts";
-import { useHeadingFocus, useRecordOwner } from "../../hooks";
+import { useRecordOwner } from "../../hooks";
 import ConnectedRecords from "./connected-records";
 import CurrentCare from "./current-care";
 import HealthProfileSection from "./health-profile-section";
 import HomeOverview from "./home-overview";
 import useHomeOverview from "./home-overview.hook";
+import HomeTitle from "./home-title";
 
 const Home: FC = () => {
   const {
     accountOwner: { givenName },
-    isAccountRecord,
     recordOwner,
   } = useRecordOwner();
-  const { isBookingAllowed } = useBookingAccessContext();
   const {
     connectedRecords,
     currentCare,
@@ -29,8 +24,6 @@ const Home: FC = () => {
     overview,
     overviewErrorMessage,
   } = useHomeOverview();
-
-  const headingReference = useHeadingFocus();
 
   const greeting = givenName ? `Hello, ${givenName}` : "Hello";
 
@@ -44,34 +37,7 @@ const Home: FC = () => {
       >
         {recordOwner}
       </ParagraphSmall>
-      <Block
-        display="flex"
-        flexWrap
-        alignItems="center"
-        justifyContent="space-between"
-        gridGap="scale600"
-        marginBottom="scale900"
-      >
-        <HeadingMedium
-          ref={headingReference}
-          tabIndex={-1}
-          as="h1"
-          margin="0"
-          data-testid="home-greeting"
-        >
-          {greeting}
-        </HeadingMedium>
-        {isAccountRecord && isBookingAllowed ? (
-          <Button
-            href={routes.BOOK_APPOINTMENT}
-            size={SIZE.compact}
-            overrides={{ BaseButton: { props: { $as: RouterLink } } }}
-            data-testid="book-appointment-link"
-          >
-            Book appointment
-          </Button>
-        ) : null}
-      </Block>
+      <HomeTitle greeting={greeting} />
       {overviewErrorMessage ? (
         <Block role="alert" data-testid="home-overview-error">
           <Banner

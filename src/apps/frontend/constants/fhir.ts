@@ -743,10 +743,10 @@ export const USER_MULTI_FACTOR_AUTHENTICATION_METHOD = {
   TOTP: "totp",
 } as const satisfies Record<string, NonNullable<User["mfaMethod"]>[number]>;
 
-export const CLINICIAN_RESOURCE_TYPES: string[] = [
+export const CLINICIAN_RESOURCE_TYPES = [
   RESOURCE_TYPE.PRACTITIONER,
   RESOURCE_TYPE.PRACTITIONER_ROLE,
-];
+] as const satisfies readonly ResourceType[];
 
 export const SCHEDULING_OPERATION = {
   BOOK: "$book",

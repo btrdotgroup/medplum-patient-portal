@@ -1,4 +1,3 @@
-import { Banner, KIND } from "baseui/banner";
 import { Block } from "baseui/block";
 import { HeadingSmall, ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
@@ -6,6 +5,7 @@ import type { FC } from "react";
 import useBookableClinicians from "./bookable-clinicians.hook";
 import BookingDialog from "./booking-dialog";
 import ClinicianList from "./clinician-list";
+import CliniciansError from "./clinicians-error";
 
 const CliniciansSection: FC = () => {
   const {
@@ -31,22 +31,7 @@ const CliniciansSection: FC = () => {
       >
         Clinicians
       </HeadingSmall>
-      {hasFailed ? (
-        <Block role="alert" data-testid="booking-clinicians-error">
-          <Banner
-            kind={KIND.negative}
-            action={{ label: "Try again", onClick: () => void retry() }}
-            overrides={{
-              Root: { props: { "aria-label": "Clinicians error" } },
-              TrailingButtonContainer: {
-                props: { "data-testid": "booking-clinicians-retry" },
-              },
-            }}
-          >
-            Could not load the clinicians who take bookings.
-          </Banner>
-        </Block>
-      ) : null}
+      {hasFailed ? <CliniciansError onRetry={() => void retry()} /> : null}
       {hasAnswer ? (
         <ClinicianList
           clinicians={clinicians}

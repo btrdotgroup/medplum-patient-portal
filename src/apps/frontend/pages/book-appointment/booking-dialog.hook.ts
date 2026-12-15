@@ -2,7 +2,7 @@ import type { ImperativeMethods } from "baseui/select";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useBookingContext } from "../../contexts";
-import type { OpenTimeSearch } from "../../types";
+import type { Nullable, OpenTime, OpenTimeSearch } from "../../types";
 import type { BookableClinician } from "./bookable-clinician";
 import useBookingSubmission, { hasPassed } from "./booking-submission.hook";
 import { groupOpenTimes } from "./open-time";
@@ -111,6 +111,7 @@ const useRetries = (
 
 const useBookingDialog = (clinician: BookableClinician) => {
   const [step, setStep] = useState<BookingStepName>("details");
+  const [reviewedTime, setReviewedTime] = useState<Nullable<OpenTime>>(null);
   const choices = useBookingChoices(clinician);
   const { askForTime, clearOpenTime, openTimeIdentifier, visit } = choices;
   const { hasOpenTimesFailed, loadOpenTimes, openTimeDays } = useOpenTimes({
@@ -123,7 +124,7 @@ const useBookingDialog = (clinician: BookableClinician) => {
 
   const submission = useBookingSubmission(
     visit,
-    openTime?.appointment,
+    reviewedTime,
     () => showDetails(TAKEN_TIME_MESSAGE),
     () => showTimePassed(),
     loadOpenTimes,
@@ -148,6 +149,7 @@ const useBookingDialog = (clinician: BookableClinician) => {
     } else if (hasPassed(openTime.appointment)) {
       showTimePassed();
     } else {
+      setReviewedTime(openTime.appointment);
       setStep("review");
     }
   };
@@ -157,11 +159,11 @@ const useBookingDialog = (clinician: BookableClinician) => {
     ...submission,
     hasOpenTimesFailed,
     loadOpenTimes,
-    openTime,
     openTimeDays,
     ...useRetries(submission.confirmBooking, loadOpenTimes),
     returnToDetails: () => showDetails(),
     reviewBooking,
+    reviewedTime,
     step: submission.bookedAppointment ? "booked" : step,
   };
 };
