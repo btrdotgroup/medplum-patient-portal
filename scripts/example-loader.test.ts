@@ -13,29 +13,36 @@ import {
 } from "@medplum/core";
 import type {
   AccessPolicy,
+  Appointment,
+  AuditEvent,
   Consent,
   Patient,
   Project,
   ProjectMembership,
   ProjectMembershipAccess,
   Reference,
+  Resource,
+  Subscription,
   User,
 } from "@medplum/fhirtypes";
 import { MockClient } from "@medplum/mock";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readdir, readFile } from "node:fs/promises";
+import { extname, join } from "node:path";
 import {
   beforeAll,
   beforeEach,
   describe,
   expect,
   it,
+  type Mock,
   type MockInstance,
   vi,
 } from "vitest";
 
 import {
   ACCESS_POLICY_PARAMETER,
+  APPOINTMENT_PARTICIPANT_STATUS,
+  APPOINTMENT_STATUS,
   BUNDLE_TYPE,
   CONSENT_CODING,
   CONSENT_STATUS,
@@ -44,6 +51,10 @@ import {
   FAMILY_ROLE,
   RESOURCE_TYPE,
   SEARCH_PARAMETER,
+  SUBSCRIPTION_CHANNEL_TYPE,
+  SUBSCRIPTION_EXTENSION,
+  SUBSCRIPTION_INTERACTION,
+  SUBSCRIPTION_STATUS,
   USER_MULTI_FACTOR_AUTHENTICATION_METHOD,
 } from "../src/apps/frontend/constants/fhir.ts";
 import {
@@ -57,6 +68,7 @@ import {
 import {
   DEVELOPMENT_MODE,
   type ExampleSettings,
+  type LoadExampleDataParameters,
   loadExampleData,
   readSettings,
 } from "./example-loader.ts";
@@ -69,9 +81,12 @@ interface PostFailure {
 
 const DEMO_MODE = "demo";
 const LOAD_DAY = Temporal.PlainDate.from("2026-11-17");
+const NODE_CACHE_TIME_IN_MILLISECONDS = 0;
+const CORE_DATA_FOLDER = join(import.meta.dirname, "../data/core");
+const JSON_FILE_EXTENSION = ".json";
 const readAccessPolicyFile = async (fileName: string): Promise<AccessPolicy> =>
   JSON.parse(
-    await readFile(join(import.meta.dirname, "../data/core", fileName), "utf8"),
+    await readFile(join(CORE_DATA_FOLDER, fileName), "utf8"),
   ) as AccessPolicy;
 const PORTAL_ACCESS_POLICY = await readAccessPolicyFile(
   "patient-access-policy.json",
@@ -148,6 +163,8 @@ let familyAccessPolicy: WithId<AccessPolicy>;
 let limitedFamilyAccessPolicy: WithId<AccessPolicy>;
 let settings: ExampleSettings;
 let messages: string[];
+let shouldUpdateAccessPolicies: boolean;
+let wait: Mock<LoadExampleDataParameters["wait"]>;
 
 const copyWithPatientChanges = (
   { bundle, filePath }: ExampleBundle,
@@ -290,6 +307,8 @@ const load = (
     medplumClient,
     report: (message) => messages.push(message),
     settings,
+    shouldUpdateAccessPolicies,
+    wait,
   });
 
 const loadAndChangeAccount = async (
@@ -316,7 +335,9 @@ beforeAll(() => {
 });
 
 beforeEach(async () => {
-  medplumClient = new MockClient();
+  medplumClient = new MockClient({
+    cacheTime: NODE_CACHE_TIME_IN_MILLISECONDS,
+  });
   const projectIdentifier = medplumClient.getProject()?.id ?? "";
   project = await medplumClient.readResource(
     RESOURCE_TYPE.PROJECT,
@@ -330,6 +351,10 @@ beforeEach(async () => {
     mode: DEVELOPMENT_MODE,
   });
   messages = [];
+  shouldUpdateAccessPolicies = false;
+  wait = vi
+    .fn<LoadExampleDataParameters["wait"]>()
+    .mockResolvedValue(undefined);
   portalAccessPolicy = await createPortalAccessPolicy();
   familyAccessPolicy = await medplumClient.createResource<AccessPolicy>(
     FAMILY_ACCESS_POLICY_FILE,
@@ -1328,5 +1353,317 @@ describe("loadExampleData with a dependent", () => {
     );
 
     expect(messages).toContain(DEPENDENT_GRANTED_MESSAGE);
+  });
+});
+
+describe("loadExampleData updating the access policies", () => {
+  const outdateAccessPolicy = (
+    accessPolicy: WithId<AccessPolicy>,
+  ): Promise<WithId<AccessPolicy>> =>
+    medplumClient.updateResource({
+      ...accessPolicy,
+      resource: accessPolicy.resource?.slice(1),
+    });
+
+  const readAccessPolicy = (
+    accessPolicy: WithId<AccessPolicy>,
+  ): Promise<WithId<AccessPolicy>> =>
+    medplumClient.readResource(RESOURCE_TYPE.ACCESS_POLICY, accessPolicy.id);
+
+  beforeEach(() => {
+    shouldUpdateAccessPolicies = true;
+  });
+
+  it("should find in each JSON file of data/core an access policy with a name no other file uses, since it updates the project's one policy of that name", async () => {
+    const fileNames = (await readdir(CORE_DATA_FOLDER)).filter(
+      (fileName) => extname(fileName) === JSON_FILE_EXTENSION,
+    );
+
+    const accessPolicies = await Promise.all(
+      fileNames.map(readAccessPolicyFile),
+    );
+
+    expect(accessPolicies).toEqual(
+      fileNames.map(() =>
+        expect.objectContaining({
+          resourceType: RESOURCE_TYPE.ACCESS_POLICY,
+          name: expect.any(String),
+        }),
+      ),
+    );
+    expect(new Set(accessPolicies.map(({ name }) => name)).size).toBe(
+      fileNames.length,
+    );
+  });
+
+  it("should leave every access policy as it is without --update-access-policies", async () => {
+    shouldUpdateAccessPolicies = false;
+    fakeInvite();
+    const outdatedAccessPolicy = await outdateAccessPolicy(portalAccessPolicy);
+
+    await load();
+
+    expect(await readAccessPolicy(portalAccessPolicy)).toEqual(
+      outdatedAccessPolicy,
+    );
+    expect(messages).toEqual([
+      expect.stringMatching(/^Loaded /),
+      INVITED_MESSAGE,
+      SIGN_IN_INSTRUCTION,
+    ]);
+  });
+
+  it("should update an outdated access policy in place from its file, keeping its identifier, before loading anything", async () => {
+    fakeInvite();
+    const outdatedAccessPolicy = await outdateAccessPolicy(portalAccessPolicy);
+    const updateResource = vi.spyOn(medplumClient, "updateResource");
+    const executeBatch = vi.spyOn(medplumClient, "executeBatch");
+
+    await load();
+
+    const updatedAccessPolicy = await readAccessPolicy(portalAccessPolicy);
+    expect(updatedAccessPolicy.resource).toEqual(PORTAL_ACCESS_POLICY.resource);
+    expect(updateResource).toHaveBeenCalledOnce();
+    expect(updateResource.mock.calls[0][0].id).toBe(portalAccessPolicy.id);
+    expect(updateResource.mock.calls[0][1]).toMatchObject({
+      headers: { "If-Match": `W/"${outdatedAccessPolicy.meta?.versionId}"` },
+    });
+    expect(updateResource.mock.invocationCallOrder[0]).toBeLessThan(
+      executeBatch.mock.invocationCallOrder[0],
+    );
+    expect(messages.slice(0, 3)).toEqual([
+      'The access policy "Patient Portal Family Access Policy" already matches data/core/family-access-policy.json.',
+      'The access policy "Patient Portal Limited Family Access Policy" already matches data/core/limited-family-access-policy.json.',
+      'Updated the access policy "Patient Portal Access Policy" from data/core/patient-access-policy.json.',
+    ]);
+  });
+
+  it("should create an access policy the project lacks, and give it to the accounts that need it", async () => {
+    fakeInvite();
+    await medplumClient.deleteResource(
+      RESOURCE_TYPE.ACCESS_POLICY,
+      portalAccessPolicy.id,
+    );
+
+    const membership = await loadAccount();
+
+    const [createdAccessPolicy] = await medplumClient.searchResources(
+      RESOURCE_TYPE.ACCESS_POLICY,
+      formatSearchQuery({
+        resourceType: RESOURCE_TYPE.ACCESS_POLICY,
+        filters: [
+          {
+            code: SEARCH_PARAMETER.NAME,
+            operator: Operator.EXACT,
+            value: "Patient Portal Access Policy",
+          },
+        ],
+      }),
+    );
+    expect(createdAccessPolicy.resource).toEqual(PORTAL_ACCESS_POLICY.resource);
+    expect(membership.accessPolicy?.reference).toBe(
+      getReferenceString(createdAccessPolicy),
+    );
+  });
+
+  it("should report that it created an access policy the project lacks", async () => {
+    fakeInvite();
+    await medplumClient.deleteResource(
+      RESOURCE_TYPE.ACCESS_POLICY,
+      limitedFamilyAccessPolicy.id,
+    );
+
+    await load();
+
+    expect(messages).toContain(
+      'Created the access policy "Patient Portal Limited Family Access Policy" from data/core/limited-family-access-policy.json.',
+    );
+  });
+
+  it("should write no access policy and load nothing when two access policies have a file's name", async () => {
+    const executeBatch = vi.spyOn(medplumClient, "executeBatch");
+    const outdatedAccessPolicy = await outdateAccessPolicy(familyAccessPolicy);
+    await createPortalAccessPolicy();
+
+    await expect(load()).rejects.toThrow(
+      `Project ${project.name} has 2 access policies named "Patient Portal Access Policy", the name in data/core/patient-access-policy.json, so no access policy was updated and the example patients were not loaded. Keep exactly one, then load again.`,
+    );
+    expect(executeBatch).not.toHaveBeenCalled();
+    expect(await readAccessPolicy(familyAccessPolicy)).toEqual(
+      outdatedAccessPolicy,
+    );
+  });
+});
+
+describe("loadExampleData with a subscription on the records it writes", () => {
+  const createSubscription = (
+    criteria: string,
+    interactions: string[],
+  ): Promise<WithId<Subscription>> =>
+    medplumClient.createResource<Subscription>({
+      resourceType: RESOURCE_TYPE.SUBSCRIPTION,
+      status: SUBSCRIPTION_STATUS.ACTIVE,
+      reason: "Tell the clinic's other systems about changed records",
+      criteria,
+      channel: {
+        type: SUBSCRIPTION_CHANNEL_TYPE.REST_HOOK,
+        endpoint: "https://systems.example.com/records",
+      },
+      extension: interactions.map((interaction) => ({
+        url: SUBSCRIPTION_EXTENSION.SUPPORTED_INTERACTION,
+        valueCode: interaction,
+      })),
+    });
+
+  const createVisitSubscription = (
+    interactions: string[],
+  ): Promise<WithId<Subscription>> =>
+    createSubscription(RESOURCE_TYPE.APPOINTMENT, interactions);
+
+  const recordDelivery = (
+    subscription: WithId<Subscription>,
+    record: WithId<Resource>,
+  ): Promise<WithId<AuditEvent>> =>
+    medplumClient.createResource<AuditEvent>({
+      resourceType: RESOURCE_TYPE.AUDIT_EVENT,
+      type: {},
+      recorded: new Date().toISOString(),
+      agent: [{ requestor: false }],
+      source: { observer: createReference(subscription) },
+      entity: [
+        { what: createReference(record) },
+        { what: createReference(subscription) },
+      ],
+    });
+
+  const listVisits = (): Promise<WithId<Appointment>[]> => {
+    const searchRequest: SearchRequest<Appointment> = {
+      resourceType: RESOURCE_TYPE.APPOINTMENT,
+    };
+    return medplumClient.searchResources(
+      searchRequest.resourceType,
+      formatSearchQuery(searchRequest),
+    );
+  };
+
+  const listVisitIdentifiers = async (): Promise<string[]> =>
+    (await listVisits()).map(({ id }) => id);
+
+  it("should delete each example visit and create it again before loading its patient, so a subscription told only of updates hears of none", async () => {
+    fakeInvite();
+    await load();
+    const firstVisitIdentifiers = await listVisitIdentifiers();
+    const subscription = await createVisitSubscription([
+      SUBSCRIPTION_INTERACTION.UPDATE,
+    ]);
+    messages = [];
+    const deleteResource = vi.spyOn(medplumClient, "deleteResource");
+    const executeBatch = vi.spyOn(medplumClient, "executeBatch");
+
+    await load();
+
+    const secondVisitIdentifiers = await listVisitIdentifiers();
+    expect(secondVisitIdentifiers).toHaveLength(firstVisitIdentifiers.length);
+    expect(
+      secondVisitIdentifiers.filter((identifier) =>
+        firstVisitIdentifiers.includes(identifier),
+      ),
+    ).toEqual([]);
+    expect(
+      deleteResource.mock.calls.map(([, identifier]) => identifier).sort(),
+    ).toEqual([...firstVisitIdentifiers].sort());
+    expect(Math.max(...deleteResource.mock.invocationCallOrder)).toBeLessThan(
+      executeBatch.mock.invocationCallOrder[0],
+    );
+    expect(messages[0]).toBe(
+      `${getReferenceString(subscription)} is notified when Appointment records are updated, so the example Appointment records are deleted and created again instead.`,
+    );
+    expect(wait).toHaveBeenCalledOnce();
+    expect(messages.at(-1)).toBe(SIGN_IN_INSTRUCTION);
+  });
+
+  it("should stop before writing anything, access policies included, when a subscription hears of each new visit", async () => {
+    shouldUpdateAccessPolicies = true;
+    const outdatedAccessPolicy = await medplumClient.updateResource({
+      ...portalAccessPolicy,
+      resource: portalAccessPolicy.resource?.slice(1),
+    });
+    const subscription = await createVisitSubscription([
+      SUBSCRIPTION_INTERACTION.CREATE,
+    ]);
+    const executeBatch = vi.spyOn(medplumClient, "executeBatch");
+
+    await expect(load()).rejects.toThrow(
+      `Loading stopped before writing anything: ${getReferenceString(subscription)} is notified when Appointment records are created or deleted, and loading writes Appointment records.`,
+    );
+    expect(executeBatch).not.toHaveBeenCalled();
+    expect(
+      await medplumClient.readResource(
+        RESOURCE_TYPE.ACCESS_POLICY,
+        portalAccessPolicy.id,
+      ),
+    ).toEqual(outdatedAccessPolicy);
+  });
+
+  it.each([
+    [RESOURCE_TYPE.CONSENT],
+    [RESOURCE_TYPE.PROJECT_MEMBERSHIP],
+    [RESOURCE_TYPE.USER],
+    [RESOURCE_TYPE.USER_SECURITY_REQUEST],
+  ])(
+    "should stop before writing anything when a subscription hears of updates to %s records, which loading the accounts writes",
+    async (resourceType) => {
+      const subscription = await createSubscription(resourceType, [
+        SUBSCRIPTION_INTERACTION.UPDATE,
+      ]);
+      const executeBatch = vi.spyOn(medplumClient, "executeBatch");
+
+      await expect(load()).rejects.toThrow(
+        `Loading stopped before writing anything: ${getReferenceString(subscription)} is notified when ${resourceType} records are updated, and loading updates ${resourceType} records that it cannot delete and create again.`,
+      );
+      expect(executeBatch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("should fail the load when a watched subscription is notified of a visit it wrote", async () => {
+    fakeInvite();
+    const subscription = await createVisitSubscription([
+      SUBSCRIPTION_INTERACTION.UPDATE,
+    ]);
+    wait.mockImplementation(async () => {
+      const [writtenVisit] = await listVisits();
+      return recordDelivery(subscription, writtenVisit);
+    });
+
+    await expect(load()).rejects.toThrow(
+      `${getReferenceString(subscription)} was notified of a record the example data loaded, in AuditEvent/`,
+    );
+    expect(messages).not.toContain(SIGN_IN_INSTRUCTION);
+  });
+
+  it("should finish the load when a watched subscription is notified meanwhile only of a record it did not write, such as in a retry of an earlier delivery", async () => {
+    fakeInvite();
+    const subscription = await createVisitSubscription([
+      SUBSCRIPTION_INTERACTION.UPDATE,
+    ]);
+    const otherVisit = await medplumClient.createResource<Appointment>({
+      resourceType: RESOURCE_TYPE.APPOINTMENT,
+      status: APPOINTMENT_STATUS.BOOKED,
+      participant: [{ status: APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED }],
+    });
+    wait.mockImplementation(() => recordDelivery(subscription, otherVisit));
+
+    await load();
+
+    expect(wait).toHaveBeenCalledOnce();
+    expect(messages.at(-1)).toBe(SIGN_IN_INSTRUCTION);
+  });
+
+  it("should not wait for deliveries when no subscription hears of the records it writes", async () => {
+    fakeInvite();
+
+    await load();
+
+    expect(wait).not.toHaveBeenCalled();
   });
 });

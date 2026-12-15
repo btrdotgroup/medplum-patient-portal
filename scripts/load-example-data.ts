@@ -1,5 +1,6 @@
 import { ClientStorage, MedplumClient, MemoryStorage } from "@medplum/core";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { loadEnv } from "vite";
 
@@ -17,7 +18,10 @@ import {
 const EVERY_VARIABLE_PREFIX = "";
 
 const { values: options } = parseArgs({
-  options: { mode: { type: "string", default: DEVELOPMENT_MODE } },
+  options: {
+    mode: { type: "string", default: DEVELOPMENT_MODE },
+    "update-access-policies": { type: "boolean", default: false },
+  },
 });
 const settings = readSettings({
   environment: loadEnv(
@@ -44,4 +48,6 @@ await loadExampleData({
   medplumClient,
   report: console.log,
   settings,
+  shouldUpdateAccessPolicies: options["update-access-policies"],
+  wait: setTimeout,
 });

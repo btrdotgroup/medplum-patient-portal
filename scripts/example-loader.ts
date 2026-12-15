@@ -1,5 +1,6 @@
 import {
   createReference,
+  deepEquals,
   escapeSearchValue,
   formatSearchQuery,
   getReferenceString,
@@ -20,8 +21,8 @@ import type {
   ProjectMembershipAccess,
   User,
 } from "@medplum/fhirtypes";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readdir, readFile } from "node:fs/promises";
+import { extname, join } from "node:path";
 
 import {
   ACCESS_POLICY_PARAMETER,
@@ -44,6 +45,13 @@ import {
   readPatientEmail,
   readPatientName,
 } from "./example-data.ts";
+import {
+  assertNoSubscriptionNotified,
+  deleteReplacedRecords,
+  describeSubscriptionGuard,
+  guardSubscriptions,
+  type SubscriptionGuard,
+} from "./subscription-guard.ts";
 
 export interface ExampleSettings {
   clientIdentifier: string;
@@ -60,6 +68,12 @@ export interface LoadExampleDataParameters {
   medplumClient: MedplumClient;
   report: (message: string) => void;
   settings: ExampleSettings;
+  shouldUpdateAccessPolicies: boolean;
+  wait: (milliseconds: number) => Promise<unknown>;
+}
+
+interface LoadRun extends LoadExampleDataParameters {
+  guard: SubscriptionGuard;
 }
 
 interface ReadSettingsParameters {
@@ -94,6 +108,14 @@ interface PortalProject extends PortalAccessPolicies {
 interface AccessPolicyFile {
   path: string;
   purpose: string;
+}
+
+type NamedAccessPolicy = AccessPolicy & Required<Pick<AccessPolicy, "name">>;
+
+interface AccessPolicyUpdate {
+  accessPolicy: NamedAccessPolicy;
+  currentAccessPolicy: WithId<AccessPolicy> | undefined;
+  path: string;
 }
 
 interface Account {
@@ -161,6 +183,17 @@ const LIMITED_FAMILY_ACCESS_POLICY_FILE: AccessPolicyFile = {
   purpose:
     "an account the clinic gave limited access to a family member's record holds the limited policy, and the loader must tell it from any other",
 };
+
+const CORE_DATA_FOLDER = "data/core";
+
+const JSON_FILE_EXTENSION = ".json";
+
+const ACCOUNT_RESOURCE_TYPES = [
+  RESOURCE_TYPE.CONSENT,
+  RESOURCE_TYPE.PROJECT_MEMBERSHIP,
+  RESOURCE_TYPE.USER,
+  RESOURCE_TYPE.USER_SECURITY_REQUEST,
+];
 
 const SET_PASSWORD_PATH = "admin/projects/setpassword";
 
@@ -317,29 +350,38 @@ const readPortalProject = async (
   return medplumClient.readResource(RESOURCE_TYPE.PROJECT, projectIdentifier);
 };
 
-const readAccessPolicyName = async ({
-  path,
-}: AccessPolicyFile): Promise<string> => {
-  const { name } = JSON.parse(
+const readAccessPolicyFile = async (
+  path: string,
+): Promise<NamedAccessPolicy> => {
+  const content: unknown = JSON.parse(
     await readFile(join(import.meta.dirname, "..", path), "utf8"),
-  ) as AccessPolicy;
+  );
+  if (!isResource<AccessPolicy>(content, RESOURCE_TYPE.ACCESS_POLICY)) {
+    throw new Error(
+      `${path} is not an access policy: every file in ${CORE_DATA_FOLDER} is one.`,
+    );
+  }
+  const { name } = content;
   if (!name) {
     throw new Error(
       `${path} needs a name: the loader finds the policy in the project by it.`,
     );
   }
-  return name;
+  return { ...content, name };
 };
+
+const readAccessPolicyName = async ({
+  path,
+}: AccessPolicyFile): Promise<string> =>
+  (await readAccessPolicyFile(path)).name;
 
 const describeAccessPolicyCount = (count: number): string =>
   count === 0 ? "no access policy" : `${count} access policies`;
 
-const findAccessPolicy = async (
+const searchAccessPoliciesByName = (
   medplumClient: MedplumClient,
-  project: WithId<Project>,
-  accessPolicyFile: AccessPolicyFile,
-): Promise<WithId<AccessPolicy>> => {
-  const name = await readAccessPolicyName(accessPolicyFile);
+  name: string,
+): Promise<WithId<AccessPolicy>[]> => {
   const searchRequest: SearchRequest<AccessPolicy> = {
     resourceType: RESOURCE_TYPE.ACCESS_POLICY,
     filters: [
@@ -350,10 +392,19 @@ const findAccessPolicy = async (
       },
     ],
   };
-  const accessPolicies = await medplumClient.searchResources(
+  return medplumClient.searchResources(
     searchRequest.resourceType,
     formatSearchQuery(searchRequest),
   );
+};
+
+const findAccessPolicy = async (
+  medplumClient: MedplumClient,
+  project: WithId<Project>,
+  accessPolicyFile: AccessPolicyFile,
+): Promise<WithId<AccessPolicy>> => {
+  const name = await readAccessPolicyName(accessPolicyFile);
+  const accessPolicies = await searchAccessPoliciesByName(medplumClient, name);
   if (accessPolicies.length !== 1) {
     throw new Error(
       `Project ${project.name} has ${describeAccessPolicyCount(accessPolicies.length)} named "${name}", the name in ${accessPolicyFile.path}, so the example patients were not loaded: ${accessPolicyFile.purpose}. Keep exactly one, set up as the README's "Patient access" section describes, then load again.`,
@@ -382,6 +433,67 @@ const findPortalAccessPolicies = async (
     LIMITED_FAMILY_ACCESS_POLICY_FILE,
   ),
 });
+
+const listAccessPolicyPaths = async (): Promise<string[]> =>
+  (await readdir(join(import.meta.dirname, "..", CORE_DATA_FOLDER)))
+    .filter((fileName) => extname(fileName) === JSON_FILE_EXTENSION)
+    .sort()
+    .map((fileName) => join(CORE_DATA_FOLDER, fileName));
+
+const planAccessPolicyUpdate = async (
+  medplumClient: MedplumClient,
+  project: WithId<Project>,
+  path: string,
+): Promise<AccessPolicyUpdate> => {
+  const accessPolicy = await readAccessPolicyFile(path);
+  const accessPolicies = await searchAccessPoliciesByName(
+    medplumClient,
+    accessPolicy.name,
+  );
+  if (accessPolicies.length > 1) {
+    throw new Error(
+      `Project ${project.name} has ${describeAccessPolicyCount(accessPolicies.length)} named "${accessPolicy.name}", the name in ${path}, so no access policy was updated and the example patients were not loaded. Keep exactly one, then load again.`,
+    );
+  }
+  return { accessPolicy, currentAccessPolicy: accessPolicies[0], path };
+};
+
+const applyAccessPolicyUpdate = async (
+  medplumClient: MedplumClient,
+  { accessPolicy, currentAccessPolicy, path }: AccessPolicyUpdate,
+): Promise<string> => {
+  if (!currentAccessPolicy) {
+    await medplumClient.createResource(accessPolicy);
+    return `Created the access policy "${accessPolicy.name}" from ${path}.`;
+  }
+  const updatedAccessPolicy = {
+    ...accessPolicy,
+    id: currentAccessPolicy.id,
+    meta: currentAccessPolicy.meta,
+  };
+  if (deepEquals(updatedAccessPolicy, currentAccessPolicy)) {
+    return `The access policy "${accessPolicy.name}" already matches ${path}.`;
+  }
+  await medplumClient.updateResource(updatedAccessPolicy, {
+    headers: {
+      [IF_MATCH_HEADER]: `W/"${currentAccessPolicy.meta?.versionId}"`,
+    },
+  });
+  return `Updated the access policy "${accessPolicy.name}" from ${path}.`;
+};
+
+const updateAccessPolicies = async (
+  { medplumClient, report }: LoadExampleDataParameters,
+  project: WithId<Project>,
+): Promise<void> => {
+  const paths = await listAccessPolicyPaths();
+  const updates = await Promise.all(
+    paths.map((path) => planAccessPolicyUpdate(medplumClient, project, path)),
+  );
+  for (const update of updates) {
+    report(await applyAccessPolicyUpdate(medplumClient, update));
+  }
+};
 
 const listMembershipAccessPolicies = ({
   accessPolicy,
@@ -608,9 +720,14 @@ const createOrRestoreAccount = async (
 
 const loadExamplePatient = async (
   examplePatient: ExamplePatient,
-  { medplumClient, report, settings }: LoadExampleDataParameters,
+  { guard, medplumClient, report, settings }: LoadRun,
   portalProject: PortalProject,
 ): Promise<PatientAccount> => {
+  await deleteReplacedRecords({
+    bundle: examplePatient.bundle,
+    guard,
+    medplumClient,
+  });
   const response = await medplumClient.executeBatch(examplePatient.bundle);
   assertEveryEntrySucceeded(response);
   report(
@@ -751,9 +868,14 @@ const recordDependentApproval = async (
 
 const loadExampleDependent = async (
   exampleDependent: ExampleDependent,
-  { day, medplumClient, report }: LoadExampleDataParameters,
+  { day, guard, medplumClient, report }: LoadRun,
   account: DependentAccount,
 ): Promise<void> => {
+  await deleteReplacedRecords({
+    bundle: exampleDependent.bundle,
+    guard,
+    medplumClient,
+  });
   const response = await medplumClient.executeBatch(exampleDependent.bundle);
   assertEveryEntrySucceeded(response);
   const dependentName = formatPatientName(exampleDependent.name);
@@ -794,7 +916,7 @@ const stopAt = (
 
 const loadExamplePatientOrStop = async (
   examplePatient: ExamplePatient,
-  parameters: LoadExampleDataParameters,
+  parameters: LoadRun,
   portalProject: PortalProject,
 ): Promise<PatientAccount> => {
   try {
@@ -806,7 +928,7 @@ const loadExamplePatientOrStop = async (
 
 const loadExampleDependentOrStop = async (
   exampleDependent: ExampleDependent,
-  parameters: LoadExampleDataParameters,
+  parameters: LoadRun,
   account: DependentAccount,
 ): Promise<void> => {
   try {
@@ -814,6 +936,27 @@ const loadExampleDependentOrStop = async (
   } catch (error) {
     throw stopAt(exampleDependent, error);
   }
+};
+
+const guardProjectSubscriptions = async (
+  {
+    medplumClient,
+    report,
+    shouldUpdateAccessPolicies,
+  }: LoadExampleDataParameters,
+  bundles: Bundle[],
+): Promise<SubscriptionGuard> => {
+  const guard = await guardSubscriptions({
+    bundles,
+    medplumClient,
+    otherWrittenResourceTypes: shouldUpdateAccessPolicies
+      ? [...ACCOUNT_RESOURCE_TYPES, RESOURCE_TYPE.ACCESS_POLICY]
+      : ACCOUNT_RESOURCE_TYPES,
+  });
+  for (const message of describeSubscriptionGuard(guard)) {
+    report(message);
+  }
+  return guard;
 };
 
 export const loadExampleData = async (
@@ -826,6 +969,8 @@ export const loadExampleData = async (
     medplumClient,
     report,
     settings,
+    shouldUpdateAccessPolicies,
+    wait,
   } = parameters;
   const examplePatients = readExamplePatients(exampleBundles, day);
   const exampleDependents = dependentBundles.map((dependentBundle) =>
@@ -835,19 +980,27 @@ export const loadExampleData = async (
     medplumClient,
     settings.portalProjectIdentifier,
   );
+  const bundles = [...examplePatients, ...exampleDependents].map(
+    ({ bundle }) => bundle,
+  );
+  const guard = await guardProjectSubscriptions(parameters, bundles);
+  if (shouldUpdateAccessPolicies) {
+    await updateAccessPolicies(parameters, project);
+  }
   const accessPolicies = await findPortalAccessPolicies(medplumClient, project);
+  const run = { ...parameters, guard };
   // A failure must stop the load before the next patient is written, and each patient's report lines must stay together.
   for (const examplePatient of examplePatients) {
     const { membership, patient } = await loadExamplePatientOrStop(
       examplePatient,
-      parameters,
+      run,
       { ...accessPolicies, project },
     );
     const ownDependents = exampleDependents.filter(
       ({ accountPatient }) => accountPatient === examplePatient,
     );
     for (const exampleDependent of ownDependents) {
-      await loadExampleDependentOrStop(exampleDependent, parameters, {
+      await loadExampleDependentOrStop(exampleDependent, run, {
         familyAccessPolicy: accessPolicies.familyAccessPolicy,
         membership,
         name: examplePatient.name,
@@ -855,5 +1008,11 @@ export const loadExampleData = async (
       });
     }
   }
+  await assertNoSubscriptionNotified({
+    bundles,
+    guard,
+    medplumClient,
+    wait,
+  });
   report(SIGN_IN_INSTRUCTION);
 };
