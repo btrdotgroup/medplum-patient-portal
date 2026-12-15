@@ -210,11 +210,14 @@ export const readContactEmail = (bundle: Bundle): string => {
   return email.value;
 };
 
-export const assertEveryEntrySucceeded = (response: Bundle): void => {
-  const failures = (response.entry ?? [])
+export const listEntryFailures = (response: Bundle): string[] =>
+  (response.entry ?? [])
     .map(({ response: entryResponse }) => entryResponse?.outcome)
     .filter((outcome) => outcome !== undefined && !isOk(outcome))
     .map((outcome) => normalizeErrorString(outcome));
+
+export const assertEveryEntrySucceeded = (response: Bundle): void => {
+  const failures = listEntryFailures(response);
   if (failures.length > 0) {
     throw new Error(
       `Medplum refused part of the example data: ${failures.join("; ")}`,

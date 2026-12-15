@@ -13,6 +13,7 @@ const FamilyMembersSection: FC = () => {
     familyMembersHeadingReference,
     hasAccessFailed,
     hasAnswers,
+    isRequestAllowed,
     requests,
     retryAccess,
   } = useFamilyMembers();
@@ -40,6 +41,7 @@ const FamilyMembersSection: FC = () => {
       {hasAnswers ? (
         <FamilyMemberList
           familyMembers={familyMembers}
+          isRequestAllowed={isRequestAllowed}
           onOpenRecord={openRecord}
           openRecordIdentifier={openRecordIdentifier}
           requests={requests}

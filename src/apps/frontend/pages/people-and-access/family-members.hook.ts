@@ -10,7 +10,8 @@ import {
 const useFamilyMembers = () => {
   const { accountPatient, listPatients, patientListState } =
     usePatientContext();
-  const { consentListState, listConsents } = useFamilyCareContext();
+  const { consentListState, isRequestAllowed, listConsents } =
+    useFamilyCareContext();
   const patientList = useReader(patientListState);
   const consentList = useReader(consentListState);
   const [arrivedAt] = useState(() => new Date());
@@ -37,6 +38,7 @@ const useFamilyMembers = () => {
     hasAccessFailed:
       patientList.error !== null || consentList.error !== null || isRetrying,
     hasAnswers,
+    isRequestAllowed,
     requests: summaryPatient
       ? summarizeRequests(summaryPatient, patients, consents, arrivedAt)
       : [],

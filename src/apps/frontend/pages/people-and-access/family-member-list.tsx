@@ -13,6 +13,7 @@ import type {
 
 interface FamilyMemberListProperties {
   familyMembers: FamilyMemberSummary[];
+  isRequestAllowed: boolean;
   onOpenRecord: (patient: WithId<Patient>) => void;
   openRecordIdentifier: string | undefined;
   requests: FamilyCareRequestSummary[];
@@ -20,6 +21,7 @@ interface FamilyMemberListProperties {
 
 const FamilyMemberList: FC<FamilyMemberListProperties> = ({
   familyMembers,
+  isRequestAllowed,
   onOpenRecord,
   openRecordIdentifier,
   requests,
@@ -30,10 +32,10 @@ const FamilyMemberList: FC<FamilyMemberListProperties> = ({
       color="contentSecondary"
       data-testid="family-members-empty"
     >
-      No family member's record opens from this account yet. To help with a
-      child's, a parent's or a spouse's or partner's care, choose "Manage family
-      care" and say who the person is. The clinic checks your identity and your
-      authority before their record opens here.
+      No family member's record opens from this account yet.
+      {isRequestAllowed
+        ? ` To help with a child's, a parent's or a spouse's or partner's care, choose "Manage family care" and say who the person is. The clinic checks your identity and your authority before their record opens here.`
+        : null}
     </ParagraphSmall>
   ) : (
     <Block

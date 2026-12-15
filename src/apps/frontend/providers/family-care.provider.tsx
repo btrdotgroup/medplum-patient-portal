@@ -38,9 +38,14 @@ export const FamilyCareProvider: FC<PropsWithChildren> = ({ children }) => {
     [accountPatient, createRequest, listConsents],
   );
 
+  const isRequestAllowed = useMemo(
+    () => familyCareService.isRequestAllowed(),
+    [familyCareService],
+  );
+
   const value = useMemo(
-    () => ({ consentListState, listConsents, sendRequest }),
-    [consentListState, listConsents, sendRequest],
+    () => ({ consentListState, isRequestAllowed, listConsents, sendRequest }),
+    [consentListState, isRequestAllowed, listConsents, sendRequest],
   );
 
   return (

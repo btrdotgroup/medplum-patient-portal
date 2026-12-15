@@ -15,6 +15,7 @@ import type {
   AccessPolicy,
   Appointment,
   AuditEvent,
+  Bundle,
   Consent,
   Patient,
   Project,
@@ -43,10 +44,14 @@ import {
   ACCESS_POLICY_PARAMETER,
   APPOINTMENT_PARTICIPANT_STATUS,
   APPOINTMENT_STATUS,
+  BUNDLE_LINK_RELATION,
+  BUNDLE_REQUEST_METHOD,
   BUNDLE_TYPE,
+  CODE_SYSTEM,
   CONSENT_CODING,
   CONSENT_STATUS,
   CONTACT_POINT_SYSTEM,
+  CONTAINED_REFERENCE_PREFIX,
   FAMILY_ACCESS_POLICY,
   FAMILY_ROLE,
   RESOURCE_TYPE,
@@ -91,6 +96,9 @@ const readAccessPolicyFile = async (fileName: string): Promise<AccessPolicy> =>
 const PORTAL_ACCESS_POLICY = await readAccessPolicyFile(
   "patient-access-policy.json",
 );
+const DEMO_PATIENT_ACCESS_POLICY_FILE = await readAccessPolicyFile(
+  "demo-patient-access-policy.json",
+);
 const FAMILY_ACCESS_POLICY_FILE = await readAccessPolicyFile(
   "family-access-policy.json",
 );
@@ -106,6 +114,14 @@ const ENVIRONMENT = {
   EXAMPLE_PATIENT_PASSWORD: "example-password",
   VITE_MEDPLUM_PROJECT_IDENTIFIER: "example-project",
   VITE_MEDPLUM_SERVER_ADDRESS: "http://localhost:8103/",
+};
+const DEMO_PATIENT = {
+  name: "Eleanor Walsh",
+  journey: "Three clinics · one active plan",
+  record: "Eczema care, a care review to come, records of every kind.",
+  sources: ["Oak Dermatology"],
+  email: "eleanor.walsh@example.com",
+  password: "example-password",
 };
 const PATIENT_SIGN_IN = {
   email: "eleanor.walsh@example.com",
@@ -159,6 +175,7 @@ const thirdBundle = findExampleBundle("Liam");
 let medplumClient: MockClient;
 let project: WithId<Project>;
 let portalAccessPolicy: WithId<AccessPolicy>;
+let demoPatientAccessPolicy: WithId<AccessPolicy>;
 let familyAccessPolicy: WithId<AccessPolicy>;
 let limitedFamilyAccessPolicy: WithId<AccessPolicy>;
 let settings: ExampleSettings;
@@ -193,6 +210,11 @@ const createPortalAccessPolicy = (): Promise<WithId<AccessPolicy>> =>
   medplumClient.createResource<AccessPolicy>(PORTAL_ACCESS_POLICY);
 
 const readAccountMessage = (): string | undefined => messages.at(-2);
+
+const readMembership = (
+  membership: WithId<ProjectMembership>,
+): Promise<WithId<ProjectMembership>> =>
+  medplumClient.readResource(RESOURCE_TYPE.PROJECT_MEMBERSHIP, membership.id);
 
 const updateProject = async (changes: Partial<Project>): Promise<void> => {
   project = await medplumClient.updateResource({ ...project, ...changes });
@@ -356,6 +378,9 @@ beforeEach(async () => {
     .fn<LoadExampleDataParameters["wait"]>()
     .mockResolvedValue(undefined);
   portalAccessPolicy = await createPortalAccessPolicy();
+  demoPatientAccessPolicy = await medplumClient.createResource<AccessPolicy>(
+    DEMO_PATIENT_ACCESS_POLICY_FILE,
+  );
   familyAccessPolicy = await medplumClient.createResource<AccessPolicy>(
     FAMILY_ACCESS_POLICY_FILE,
   );
@@ -379,6 +404,7 @@ describe("readSettings", () => {
     ).toEqual({
       clientIdentifier: "example-client",
       clientSecret: "example-secret",
+      demoPatientEmails: [],
       patientPassword: "example-password",
       portalProjectIdentifier: "example-project",
       serverAddress: "http://localhost:8103/",
@@ -395,6 +421,56 @@ describe("readSettings", () => {
         }),
       ).toThrow(
         'Set EXAMPLE_PATIENT_PASSWORD in .env.local. The README\'s "Example data" section says what it holds.',
+      );
+    },
+  );
+
+  it("reads the email of each patient VITE_DEMO_PATIENTS lists, whatever its case", () => {
+    expect(
+      readSettings({
+        environment: {
+          ...ENVIRONMENT,
+          VITE_DEMO_PATIENTS: JSON.stringify([
+            { ...DEMO_PATIENT, email: "Eleanor.Walsh@Example.com" },
+            { ...DEMO_PATIENT, email: "maya.thompson@example.com" },
+          ]),
+        },
+        mode: DEVELOPMENT_MODE,
+      }).demoPatientEmails,
+    ).toEqual(["eleanor.walsh@example.com", "maya.thompson@example.com"]);
+  });
+
+  it.each([undefined, ""])(
+    "lists no demo patient when VITE_DEMO_PATIENTS is %j, as the README's default leaves it",
+    (value) => {
+      expect(
+        readSettings({
+          environment: { ...ENVIRONMENT, VITE_DEMO_PATIENTS: value },
+          mode: DEVELOPMENT_MODE,
+        }).demoPatientEmails,
+      ).toEqual([]);
+    },
+  );
+
+  it.each<[string, string, string, string]>([
+    ["not JSON", "eleanor.walsh@example.com", DEVELOPMENT_MODE, ".env.local"],
+    ["an empty list", "[]", DEVELOPMENT_MODE, ".env.local"],
+    [
+      "a patient with no email",
+      JSON.stringify([{ ...DEMO_PATIENT, email: undefined }]),
+      DEMO_MODE,
+      ".env.demo.local",
+    ],
+  ])(
+    "refuses VITE_DEMO_PATIENTS that is %s, naming the setting and the mode's file",
+    (_case, value, mode, fileName) => {
+      expect(() =>
+        readSettings({
+          environment: { ...ENVIRONMENT, VITE_DEMO_PATIENTS: value },
+          mode,
+        }),
+      ).toThrow(
+        `Set VITE_DEMO_PATIENTS in ${fileName} to a list of demo patients, or leave it blank. The README's "Getting started" section says what it holds.`,
       );
     },
   );
@@ -627,6 +703,11 @@ describe("loadExampleData", () => {
       `no access policy named "Patient Portal Family Access Policy", the name in data/core/family-access-policy.json, so the example patients were not loaded: an account opens a dependent's record through the family policy`,
     ],
     [
+      "demo patients'",
+      () => demoPatientAccessPolicy,
+      `no access policy named "Patient Portal Demo Patient Access Policy", the name in data/core/demo-patient-access-policy.json, so the example patients were not loaded: the account of each patient that VITE_DEMO_PATIENTS lists holds the demo patients' policy, under which no family care request can be sent`,
+    ],
+    [
       "limited family",
       () => limitedFamilyAccessPolicy,
       `no access policy named "Patient Portal Limited Family Access Policy", the name in data/core/limited-family-access-policy.json, so the example patients were not loaded: an account the clinic gave limited access to a family member's record holds the limited policy`,
@@ -761,7 +842,7 @@ describe("loadExampleData", () => {
       const post = vi.spyOn(medplumClient, "post");
 
       await expect(load()).rejects.toThrow(
-        `Eleanor Walsh's records loaded, but their account has an access policy other than the portal's "Patient Portal Access Policy", "Patient Portal Family Access Policy" and "Patient Portal Limited Family Access Policy"`,
+        `Eleanor Walsh's records loaded, but their account has an access policy other than the portal's "Patient Portal Access Policy", "Patient Portal Demo Patient Access Policy", "Patient Portal Family Access Policy" and "Patient Portal Limited Family Access Policy"`,
       );
       expect(listAdministrationRequests(post)).toEqual([]);
     },
@@ -1004,11 +1085,6 @@ describe("loadExampleData with a dependent", () => {
   const loadWithDependent = (
     bundlesToLoad = [exampleBundle, secondBundle],
   ): Promise<void> => load(bundlesToLoad, [dependentBundle]);
-
-  const readMembership = (
-    membership: WithId<ProjectMembership>,
-  ): Promise<WithId<ProjectMembership>> =>
-    medplumClient.readResource(RESOURCE_TYPE.PROJECT_MEMBERSHIP, membership.id);
 
   const loadAccountWithDependent = async (): Promise<
     WithId<ProjectMembership>
@@ -1431,7 +1507,8 @@ describe("loadExampleData updating the access policies", () => {
     expect(updateResource.mock.invocationCallOrder[0]).toBeLessThan(
       executeBatch.mock.invocationCallOrder[0],
     );
-    expect(messages.slice(0, 3)).toEqual([
+    expect(messages.slice(0, 4)).toEqual([
+      'The access policy "Patient Portal Demo Patient Access Policy" already matches data/core/demo-patient-access-policy.json.',
       'The access policy "Patient Portal Family Access Policy" already matches data/core/family-access-policy.json.',
       'The access policy "Patient Portal Limited Family Access Policy" already matches data/core/limited-family-access-policy.json.',
       'Updated the access policy "Patient Portal Access Policy" from data/core/patient-access-policy.json.',
@@ -1665,5 +1742,448 @@ describe("loadExampleData with a subscription on the records it writes", () => {
     await load();
 
     expect(wait).not.toHaveBeenCalled();
+  });
+});
+
+describe("loadExampleData with demo patients", () => {
+  const REQUESTED_PERSON = "person";
+  const TREATMENT_SCOPE = {
+    system: CODE_SYSTEM.CONSENT_SCOPE,
+    code: "treatment",
+    display: "Treatment",
+  };
+  const OFFSET_PARAMETER = "_offset";
+  const PAGE_SIZE = 10;
+  const MORE_REQUESTS_THAN_ONE_PAGE = 25;
+  const NO_REQUEST_DELETED_MESSAGE =
+    "Family care requests deleted from Eleanor Walsh's account, which VITE_DEMO_PATIENTS lists: 0.";
+  const DEMO_PATIENT_POLICY_MESSAGE =
+    "Gave their account the demo patients' access policy, under which no family care request can be sent, since VITE_DEMO_PATIENTS lists them.";
+  const PORTAL_POLICY_MESSAGE =
+    "Gave their account the portal's access policy back, since VITE_DEMO_PATIENTS does not list them.";
+
+  const listAsDemoPatients = (...emails: string[]): void => {
+    settings = { ...settings, demoPatientEmails: emails };
+  };
+
+  const loadPatients = async (): Promise<WithId<Patient>[]> => {
+    const executeBatch = vi.spyOn(medplumClient, "executeBatch");
+    fakeInvite();
+    await load([exampleBundle, secondBundle]);
+    messages = [];
+    const patients = await Promise.all(
+      executeBatch.mock.results.map(async ({ value }) =>
+        findPatient(await value),
+      ),
+    );
+    executeBatch.mockRestore();
+    return patients;
+  };
+
+  const createConsent = (
+    actor: WithId<Patient>,
+    changes: Partial<Consent> = {},
+  ): Promise<WithId<Consent>> => {
+    const consent: Consent = {
+      resourceType: RESOURCE_TYPE.CONSENT,
+      status: CONSENT_STATUS.PROPOSED,
+      scope: { coding: [CONSENT_CODING.PRIVACY_CONSENT] },
+      category: [{ coding: [CONSENT_CODING.PATIENT_CONSENT] }],
+      policyRule: { coding: [CONSENT_CODING.OPT_IN] },
+      contained: [
+        {
+          resourceType: RESOURCE_TYPE.PATIENT,
+          id: REQUESTED_PERSON,
+          name: [{ given: ["Ruth"], family: "Sample" }],
+          birthDate: "1951-03-04",
+        },
+      ],
+      patient: {
+        reference: `${CONTAINED_REFERENCE_PREFIX}${REQUESTED_PERSON}`,
+      },
+      dateTime: "2026-11-16T15:00:00.000Z",
+      provision: {
+        actor: [
+          {
+            role: { coding: [FAMILY_ROLE.CHILD] },
+            reference: createReference(actor),
+          },
+        ],
+      },
+      ...changes,
+    };
+    validateResource(consent);
+    return medplumClient.createResource(consent);
+  };
+
+  const listConsentIdentifiers = async (): Promise<string[]> =>
+    (
+      await medplumClient.searchResources(RESOURCE_TYPE.CONSENT, {
+        _count: "1000",
+      })
+    )
+      .map(({ id }) => id)
+      .toSorted();
+
+  const answerConsentsInPages = (failingPage = 0): void => {
+    const search = medplumClient.search.bind(medplumClient);
+    let pageCount = 0;
+    const answerPage = async (
+      ...[resourceType, query, options]: Parameters<MockClient["search"]>
+    ): Promise<Bundle> => {
+      pageCount += 1;
+      if (pageCount === failingPage) {
+        throw REQUEST_FAILURE;
+      }
+      const url = medplumClient.fhirSearchUrl(resourceType, query);
+      const offset = Number(url.searchParams.get(OFFSET_PARAMETER) ?? 0);
+      url.searchParams.delete(OFFSET_PARAMETER);
+      const { entry = [], ...answer } = await search(
+        resourceType,
+        url.searchParams,
+        options,
+      );
+      url.searchParams.set(OFFSET_PARAMETER, String(offset + PAGE_SIZE));
+      return {
+        ...answer,
+        entry: entry.slice(offset, offset + PAGE_SIZE),
+        link:
+          offset + PAGE_SIZE < entry.length
+            ? [{ relation: BUNDLE_LINK_RELATION.NEXT, url: url.toString() }]
+            : [],
+      };
+    };
+    vi.spyOn(medplumClient, "search").mockImplementation(((
+      resourceType,
+      query,
+      options,
+    ) =>
+      resourceType === RESOURCE_TYPE.CONSENT
+        ? answerPage(resourceType, query, options)
+        : search(resourceType, query, options)) as MockClient["search"]);
+  };
+
+  const isDeletion = (bundle: Bundle): boolean =>
+    Boolean(
+      bundle.entry?.every(
+        ({ request }) => request?.method === BUNDLE_REQUEST_METHOD.DELETE,
+      ),
+    );
+
+  it("should invite a patient VITE_DEMO_PATIENTS lists with the demo patients' access policy, and every other patient with the portal's", async () => {
+    listAsDemoPatients("eleanor.walsh@example.com");
+    const invite = fakeInvite();
+
+    await load([exampleBundle, secondBundle]);
+
+    expect(
+      invite.mock.calls.map(([, request]) => [
+        request.email,
+        request.membership?.accessPolicy,
+      ]),
+    ).toEqual([
+      ["eleanor.walsh@example.com", createReference(demoPatientAccessPolicy)],
+      ["maya.thompson@example.com", createReference(portalAccessPolicy)],
+    ]);
+    expect(messages).toEqual([
+      `Loaded ${exampleBundle.bundle.entry?.length} example resources for Eleanor Walsh into project ${project.name}.`,
+      INVITED_MESSAGE,
+      NO_REQUEST_DELETED_MESSAGE,
+      `Loaded ${secondBundle.bundle.entry?.length} example resources for Maya Thompson into project ${project.name}.`,
+      `Invited Maya Thompson, maya.thompson@example.com. ${PASSWORD_SET_MESSAGE}`,
+      SIGN_IN_INSTRUCTION,
+    ]);
+  });
+
+  it("should move an account from the portal's policy to the demo patients' once VITE_DEMO_PATIENTS lists it, in its Access entries too, and leave the family policies as they are", async () => {
+    const membership = await loadAccount();
+    const dependentReference = {
+      reference: `${RESOURCE_TYPE.PATIENT}/synthetic-dependent`,
+    };
+    const portalEntry: ProjectMembershipAccess = {
+      policy: createReference(portalAccessPolicy),
+    };
+    const familyEntry: ProjectMembershipAccess = {
+      policy: createReference(familyAccessPolicy),
+      parameter: [
+        {
+          name: ACCESS_POLICY_PARAMETER.PATIENT,
+          valueReference: dependentReference,
+        },
+      ],
+    };
+    const limitedEntry: ProjectMembershipAccess = {
+      ...familyEntry,
+      policy: createReference(limitedFamilyAccessPolicy),
+    };
+    await medplumClient.updateResource({
+      ...(await readMembership(membership)),
+      access: [portalEntry, familyEntry, limitedEntry],
+    });
+    listAsDemoPatients("eleanor.walsh@example.com");
+
+    await load();
+
+    const movedMembership = await readMembership(membership);
+    expect(movedMembership.accessPolicy).toEqual(
+      createReference(demoPatientAccessPolicy),
+    );
+    expect(movedMembership.access).toEqual([
+      { policy: createReference(demoPatientAccessPolicy) },
+      familyEntry,
+      limitedEntry,
+    ]);
+    expect(messages.at(-3)).toBe(
+      `Eleanor Walsh already has an account, eleanor.walsh@example.com. ${DEMO_PATIENT_POLICY_MESSAGE} ${PASSWORD_SET_MESSAGE}`,
+    );
+  });
+
+  it("should create the demo patients' policy that the project lacks and move the account to it in the same load with --update-access-policies, as the demo's first load with that policy does", async () => {
+    const membership = await loadAccount();
+    await medplumClient.deleteResource(
+      RESOURCE_TYPE.ACCESS_POLICY,
+      demoPatientAccessPolicy.id,
+    );
+    listAsDemoPatients("eleanor.walsh@example.com");
+    shouldUpdateAccessPolicies = true;
+
+    await load();
+
+    const [createdAccessPolicy] = await medplumClient.searchResources(
+      RESOURCE_TYPE.ACCESS_POLICY,
+      formatSearchQuery({
+        resourceType: RESOURCE_TYPE.ACCESS_POLICY,
+        filters: [
+          {
+            code: SEARCH_PARAMETER.NAME,
+            operator: Operator.EXACT,
+            value: "Patient Portal Demo Patient Access Policy",
+          },
+        ],
+      }),
+    );
+    expect(createdAccessPolicy.resource).toEqual(
+      DEMO_PATIENT_ACCESS_POLICY_FILE.resource,
+    );
+    expect((await readMembership(membership)).accessPolicy).toEqual(
+      createReference(createdAccessPolicy),
+    );
+  });
+
+  it("should move an account whose own policy is only an Access entry, as one that opens family members' records may have", async () => {
+    const membership = await loadAccount();
+    await medplumClient.updateResource({
+      ...(await readMembership(membership)),
+      accessPolicy: undefined,
+      access: [{ policy: createReference(portalAccessPolicy) }],
+    });
+    listAsDemoPatients("eleanor.walsh@example.com");
+
+    await load();
+
+    const movedMembership = await readMembership(membership);
+    expect(movedMembership.accessPolicy).toBeUndefined();
+    expect(movedMembership.access).toEqual([
+      { policy: createReference(demoPatientAccessPolicy) },
+    ]);
+  });
+
+  it("should give the portal's policy back to an account VITE_DEMO_PATIENTS no longer lists", async () => {
+    listAsDemoPatients("eleanor.walsh@example.com");
+    const membership = await loadAccount();
+    listAsDemoPatients();
+
+    await load();
+
+    expect((await readMembership(membership)).accessPolicy).toEqual(
+      createReference(portalAccessPolicy),
+    );
+    expect(readAccountMessage()).toBe(
+      `Eleanor Walsh already has an account, eleanor.walsh@example.com. ${PORTAL_POLICY_MESSAGE} ${PASSWORD_SET_MESSAGE}`,
+    );
+  });
+
+  it("should leave a demo patient's account as it is on a later load", async () => {
+    listAsDemoPatients("eleanor.walsh@example.com");
+    const membership = await loadAccount();
+    const readVersion = (await readMembership(membership)).meta?.versionId;
+
+    await load();
+
+    expect((await readMembership(membership)).meta?.versionId).toBe(
+      readVersion,
+    );
+    expect(messages.at(-3)).toBe(RESTORED_MESSAGE);
+  });
+
+  it("should change the account's policy only if it is still the version it read, so a change made meanwhile is not overwritten", async () => {
+    const membership = await loadAccount();
+    const readVersion = (await readMembership(membership)).meta?.versionId;
+    listAsDemoPatients("eleanor.walsh@example.com");
+    const updateResource = vi.spyOn(medplumClient, "updateResource");
+
+    await load();
+
+    const membershipUpdates = updateResource.mock.calls.filter(
+      ([resource]) =>
+        resource.resourceType === RESOURCE_TYPE.PROJECT_MEMBERSHIP,
+    );
+    expect(membershipUpdates).toHaveLength(1);
+    expect(membershipUpdates[0][1]).toMatchObject({
+      headers: { "If-Match": `W/"${readVersion}"` },
+    });
+  });
+
+  it("should delete only the waiting family care requests that name a listed patient as actor, keeping their approvals, their declined requests, other kinds of consent and other patients' requests", async () => {
+    listAsDemoPatients("eleanor.walsh@example.com");
+    const [eleanor, maya] = await loadPatients();
+    await createConsent(eleanor);
+    await createConsent(eleanor);
+    const kept = await Promise.all([
+      createConsent(eleanor, {
+        status: CONSENT_STATUS.ACTIVE,
+        patient: { reference: `${RESOURCE_TYPE.PATIENT}/synthetic-dependent` },
+        contained: undefined,
+      }),
+      createConsent(eleanor, { status: CONSENT_STATUS.REJECTED }),
+      createConsent(eleanor, { scope: { coding: [TREATMENT_SCOPE] } }),
+      createConsent(maya),
+    ]);
+
+    await load([exampleBundle, secondBundle]);
+
+    expect(await listConsentIdentifiers()).toEqual(
+      kept.map(({ id }) => id).toSorted(),
+    );
+    expect(messages).toContain(
+      "Family care requests deleted from Eleanor Walsh's account, which VITE_DEMO_PATIENTS lists: 2.",
+    );
+    expect(messages.join(" ")).not.toContain("Maya Thompson's account");
+  });
+
+  it("should delete the waiting requests of every listed patient, from every page of the answer", async () => {
+    listAsDemoPatients(
+      "eleanor.walsh@example.com",
+      "maya.thompson@example.com",
+    );
+    const [eleanor, maya] = await loadPatients();
+    for (let index = 0; index < MORE_REQUESTS_THAN_ONE_PAGE; index += 1) {
+      await createConsent(eleanor);
+    }
+    await createConsent(maya);
+    answerConsentsInPages();
+
+    await load([exampleBundle, secondBundle]);
+
+    vi.mocked(medplumClient.search).mockRestore();
+    expect(await listConsentIdentifiers()).toEqual([]);
+    expect(messages).toContain(
+      `Family care requests deleted from Eleanor Walsh's account, which VITE_DEMO_PATIENTS lists: ${MORE_REQUESTS_THAN_ONE_PAGE}.`,
+    );
+    expect(messages).toContain(
+      "Family care requests deleted from Maya Thompson's account, which VITE_DEMO_PATIENTS lists: 1.",
+    );
+  });
+
+  it("should delete after moving the account to the demo patients' policy, so no request can be sent in between", async () => {
+    const [eleanor] = await loadPatients();
+    await createConsent(eleanor);
+    listAsDemoPatients("eleanor.walsh@example.com");
+    const updateResource = vi.spyOn(medplumClient, "updateResource");
+    const executeBatch = vi.spyOn(medplumClient, "executeBatch");
+
+    await load();
+
+    const membershipUpdateOrder = updateResource.mock.calls.findIndex(
+      ([resource]) =>
+        resource.resourceType === RESOURCE_TYPE.PROJECT_MEMBERSHIP,
+    );
+    const deletionOrder = executeBatch.mock.calls.findIndex(([bundle]) =>
+      isDeletion(bundle),
+    );
+    expect(
+      updateResource.mock.invocationCallOrder[membershipUpdateOrder],
+    ).toBeLessThan(executeBatch.mock.invocationCallOrder[deletionOrder]);
+    expect(await listConsentIdentifiers()).toEqual([]);
+  });
+
+  it.each<[string, () => void, string]>([
+    [
+      "Medplum refuses to delete a request",
+      () => {
+        const executeBatch = medplumClient.executeBatch.bind(medplumClient);
+        vi.spyOn(medplumClient, "executeBatch").mockImplementation(
+          async (bundle, ...rest) =>
+            isDeletion(bundle)
+              ? {
+                  resourceType: RESOURCE_TYPE.BUNDLE,
+                  type: BUNDLE_TYPE.BATCH_RESPONSE,
+                  entry: [
+                    { response: { status: "200" } },
+                    {
+                      response: {
+                        status: String(getStatus(REQUEST_FAILURE.outcome)),
+                        outcome: REQUEST_FAILURE.outcome,
+                      },
+                    },
+                  ],
+                }
+              : executeBatch(bundle, ...rest),
+        );
+      },
+      "Medplum did not delete every family care request sent from Eleanor Walsh's account, and answered: Example failure. Load again to delete the rest.",
+    ],
+    [
+      "the search for requests fails on a later page",
+      () => answerConsentsInPages(2),
+      "Example failure",
+    ],
+  ])(
+    "should stop with a message that names the patient when %s, and load no one after",
+    async (_case, failRequest, answer) => {
+      listAsDemoPatients("eleanor.walsh@example.com");
+      const [eleanor] = await loadPatients();
+      for (let index = 0; index < MORE_REQUESTS_THAN_ONE_PAGE; index += 1) {
+        await createConsent(eleanor);
+      }
+      failRequest();
+
+      await expect(load([exampleBundle, secondBundle])).rejects.toThrow(
+        `Loading stopped at Eleanor Walsh in ${exampleBundle.filePath}: ${answer}`,
+      );
+      expect(messages.join(" ")).not.toContain("Maya Thompson");
+      expect(messages.join(" ")).not.toContain("Family care requests deleted");
+    },
+  );
+
+  it("should keep the clinic's approval of a dependent's record, however often it loads", async () => {
+    listAsDemoPatients("eleanor.walsh@example.com");
+    fakeInvite();
+    await load([exampleBundle], [dependentBundle]);
+
+    await load([exampleBundle], [dependentBundle]);
+
+    const consents = await medplumClient.searchResources(
+      RESOURCE_TYPE.CONSENT,
+      {},
+    );
+    expect(consents).toHaveLength(1);
+    expect(consents[0].status).toBe(CONSENT_STATUS.ACTIVE);
+    expect(messages).toContain(DEPENDENT_APPROVAL_MESSAGE);
+  });
+
+  it("should stop before writing anything when VITE_DEMO_PATIENTS lists an email of no example patient, whose account it cannot keep from sending requests", async () => {
+    listAsDemoPatients("someone.else@example.com");
+    shouldUpdateAccessPolicies = true;
+    const executeBatch = vi.spyOn(medplumClient, "executeBatch");
+    const createResource = vi.spyOn(medplumClient, "createResource");
+    const updateResource = vi.spyOn(medplumClient, "updateResource");
+
+    await expect(load()).rejects.toThrow(
+      "Loading stopped before writing anything: VITE_DEMO_PATIENTS lists someone.else@example.com, which belongs to no example patient, so the loader cannot keep that account from sending family care requests.",
+    );
+    expect(executeBatch).not.toHaveBeenCalled();
+    expect(createResource).not.toHaveBeenCalled();
+    expect(updateResource).not.toHaveBeenCalled();
   });
 });

@@ -1,33 +1,10 @@
 import { z } from "zod";
 
 import type { DemoPatient } from "../types";
+import { demoPatientListSchema } from "./demo-patients";
 
 const treatBlankAsUnset = (value: unknown) =>
   value === "" ? undefined : value;
-
-const demoPatientSchema = z.object({
-  name: z.string().min(1),
-  journey: z.string().min(1),
-  record: z.string().min(1),
-  sources: z.array(z.string().min(1)).min(1),
-  email: z.email(),
-  password: z.string().min(1),
-}) satisfies z.ZodType<DemoPatient>;
-
-const demoPatientListSchema = z
-  .string()
-  .transform((value, context) => {
-    try {
-      return JSON.parse(value) as unknown;
-    } catch {
-      context.addIssue({
-        code: "custom",
-        message: "Must be a JSON list of demo patients",
-      });
-      return z.NEVER;
-    }
-  })
-  .pipe(z.array(demoPatientSchema).min(1));
 
 const configurationSchema = z.object({
   VITE_MEDPLUM_SERVER_ADDRESS: z.url(),
@@ -39,7 +16,7 @@ const configurationSchema = z.object({
   VITE_DEMO_PATIENTS: z.preprocess(
     treatBlankAsUnset,
     demoPatientListSchema.optional(),
-  ),
+  ) satisfies z.ZodType<DemoPatient[] | undefined>,
 });
 
 export const readConfiguration = (environment: unknown) => {

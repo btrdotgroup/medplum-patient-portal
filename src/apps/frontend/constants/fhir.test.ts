@@ -12,6 +12,7 @@ import {
 import { readJson } from "@medplum/definitions";
 import type {
   AccessPolicy,
+  AccessPolicyResource,
   AllergyIntolerance,
   Appointment,
   Bundle,
@@ -39,6 +40,7 @@ import type {
 } from "@medplum/fhirtypes";
 import { describe, expect, it } from "vitest";
 
+import demoPatientAccessPolicy from "../../../../data/core/demo-patient-access-policy.json";
 import familyAccessPolicy from "../../../../data/core/family-access-policy.json";
 import limitedFamilyAccessPolicy from "../../../../data/core/limited-family-access-policy.json";
 import patientAccessPolicy from "../../../../data/core/patient-access-policy.json";
@@ -1046,6 +1048,47 @@ describe("patient access policy", () => {
       expect(
         listAllowedInteractions(rowan, quinnWithLimitedHarperPolicy),
       ).toEqual([]);
+    });
+  });
+
+  describe("for a demo patient", () => {
+    const createsFamilyCareRequests = ({
+      interaction,
+      resourceType,
+    }: AccessPolicyResource) =>
+      resourceType === RESOURCE_TYPE.CONSENT &&
+      Boolean(interaction?.includes(AccessPolicyInteraction.CREATE));
+
+    it("is the portal's policy, under its own name, without the entry that lets an account create family care requests", () => {
+      const portalPolicy = patientAccessPolicy as AccessPolicy;
+
+      expect(
+        portalPolicy.resource?.filter(createsFamilyCareRequests),
+      ).toHaveLength(1);
+      expect({
+        ...demoPatientAccessPolicy,
+        name: portalPolicy.name,
+      }).toEqual({
+        ...portalPolicy,
+        resource: portalPolicy.resource?.filter(
+          (policyResource) => !createsFamilyCareRequests(policyResource),
+        ),
+      });
+      expect(demoPatientAccessPolicy.name).not.toBe(portalPolicy.name);
+    });
+
+    it("lets a demo patient search the family care requests that name them, and create none, through their own entry and through a dependent's", () => {
+      const quinnWithHarperPolicy = combinePolicies(
+        fillPolicy(demoPatientAccessPolicy as AccessPolicy, quinn, quinn),
+        fillFamilyPolicyFor(harper, quinn),
+      );
+
+      expect(
+        listAllowedInteractions(
+          buildRequest(quinn, CONSENT_STATUS.PROPOSED),
+          quinnWithHarperPolicy,
+        ),
+      ).toEqual([AccessPolicyInteraction.SEARCH]);
     });
   });
 });

@@ -3,6 +3,7 @@ import { StyledDivider } from "baseui/divider";
 import { HeadingMedium, ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
+import { useFamilyCareContext } from "../../contexts";
 import { useRecordOwner } from "../../hooks";
 import AccessRules from "./access-rules";
 import AccountOwnerCard from "./account-owner-card";
@@ -12,6 +13,7 @@ import FamilyMembersSection from "./family-members-section";
 
 const PeopleAndAccess: FC = () => {
   const { accountOwner } = useRecordOwner();
+  const { isRequestAllowed } = useFamilyCareContext();
 
   return (
     <Block data-testid="people-and-access">
@@ -44,7 +46,7 @@ const PeopleAndAccess: FC = () => {
       </ParagraphSmall>
       <AccountOwnerCard fullName={accountOwner.fullName || UNNAMED_PERSON} />
       <Block as={StyledDivider} margin="0" />
-      <FamilyCareRequestControls />
+      {isRequestAllowed ? <FamilyCareRequestControls /> : null}
       <FamilyMembersSection />
       <AccessRules />
     </Block>

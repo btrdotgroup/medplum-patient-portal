@@ -1,4 +1,6 @@
 import {
+  AccessPolicyInteraction,
+  accessPolicySupportsInteraction,
   createReference,
   getReferenceString,
   Operator,
@@ -42,6 +44,18 @@ const ACCOUNT_OWNER_ROLE: Record<FamilyRelationship, CodeableConcept> = {
 };
 
 export default class FamilyCareService extends MedplumService {
+  isRequestAllowed = (): boolean => {
+    const accessPolicy = this.medplumClient.getAccessPolicy();
+    return (
+      !accessPolicy ||
+      accessPolicySupportsInteraction(
+        accessPolicy,
+        AccessPolicyInteraction.CREATE,
+        RESOURCE_TYPE.CONSENT,
+      )
+    );
+  };
+
   listConsents = async (
     parameters: ListFamilyCareConsentsParameters,
   ): Promise<ServiceResponse<WithId<Consent>[]>> => {

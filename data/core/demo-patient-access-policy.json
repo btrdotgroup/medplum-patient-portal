@@ -1,0 +1,93 @@
+{
+  "resourceType": "AccessPolicy",
+  "name": "Patient Portal Demo Patient Access Policy",
+  "resource": [
+    {
+      "resourceType": "AllergyIntolerance",
+      "criteria": "AllergyIntolerance?patient=%patient",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "Appointment",
+      "criteria": "Appointment?patient=%patient",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "CarePlan",
+      "criteria": "CarePlan?subject=%patient",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "CareTeam",
+      "criteria": "CareTeam?patient=%patient",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "Condition",
+      "criteria": "Condition?patient=%patient",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "Consent",
+      "criteria": "Consent?actor=%profile&scope=http://terminology.hl7.org/CodeSystem/consentscope|patient-privacy",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "DiagnosticReport",
+      "criteria": "DiagnosticReport?patient=%patient",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "Goal",
+      "criteria": "Goal?patient=%patient",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "List",
+      "criteria": "List?subject=%patient",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "Location",
+      "interaction": ["read"]
+    },
+    {
+      "resourceType": "Medication",
+      "interaction": ["read", "vread"]
+    },
+    {
+      "resourceType": "MedicationRequest",
+      "criteria": "MedicationRequest?patient=%patient",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "Observation",
+      "criteria": "Observation?patient=%patient",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "Organization",
+      "interaction": ["read"]
+    },
+    {
+      "resourceType": "Patient",
+      "criteria": "Patient?_id=%patient.id",
+      "interaction": ["read", "search"]
+    },
+    {
+      "resourceType": "Procedure",
+      "criteria": "Procedure?patient=%patient",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "ServiceRequest",
+      "criteria": "ServiceRequest?patient=%patient",
+      "interaction": ["search"]
+    },
+    {
+      "resourceType": "Immunization",
+      "criteria": "Immunization?patient=%patient",
+      "interaction": ["search"]
+    }
+  ]
+}

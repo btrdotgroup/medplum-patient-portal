@@ -678,12 +678,14 @@ export const BUNDLE_LINK_RELATION = {
 
 export const BUNDLE_TYPE = {
   BATCH: "batch",
+  BATCH_RESPONSE: "batch-response",
   SEARCHSET: "searchset",
   TRANSACTION: "transaction",
   TRANSACTION_RESPONSE: "transaction-response",
 } as const satisfies Record<string, Bundle["type"]>;
 
 export const BUNDLE_REQUEST_METHOD = {
+  DELETE: "DELETE",
   GET: "GET",
   PUT: "PUT",
 } as const satisfies Record<string, BundleEntryRequest["method"]>;
