@@ -1,4 +1,4 @@
-import type { SearchRequest } from "@medplum/core";
+import type { BackgroundJobInteraction, SearchRequest } from "@medplum/core";
 import type {
   AllergyIntoleranceReaction,
   Appointment,
@@ -30,6 +30,8 @@ import type {
   ResourceType,
   SearchParameter,
   ServiceRequest,
+  Subscription,
+  SubscriptionChannel,
   TimingRepeat,
   User,
 } from "@medplum/fhirtypes";
@@ -38,6 +40,7 @@ export const RESOURCE_TYPE = {
   ACCESS_POLICY: "AccessPolicy",
   ALLERGY_INTOLERANCE: "AllergyIntolerance",
   APPOINTMENT: "Appointment",
+  AUDIT_EVENT: "AuditEvent",
   BUNDLE: "Bundle",
   CARE_PLAN: "CarePlan",
   CARE_TEAM: "CareTeam",
@@ -66,7 +69,9 @@ export const RESOURCE_TYPE = {
   SCHEDULE: "Schedule",
   SERVICE_REQUEST: "ServiceRequest",
   SLOT: "Slot",
+  SUBSCRIPTION: "Subscription",
   USER: "User",
+  USER_SECURITY_REQUEST: "UserSecurityRequest",
 } as const satisfies Record<string, ResourceType>;
 
 export const APPOINTMENT_STATUS = {
@@ -576,6 +581,7 @@ export const SEARCH_PARAMETER = {
   CODE: "code",
   DATE: "date",
   EMAIL: "email",
+  ENTITY: "entity",
   ID: "_id",
   IDENTIFIER: "identifier",
   INTENT: "intent",
@@ -711,6 +717,26 @@ export const SEARCH_ENTRY_MODE = {
 export const ACCESS_POLICY_PARAMETER = {
   PATIENT: "patient",
 } as const satisfies Record<string, ProjectMembershipAccessParameter["name"]>;
+
+export const SUBSCRIPTION_STATUS = {
+  ACTIVE: "active",
+  OFF: "off",
+} as const satisfies Record<string, Subscription["status"]>;
+
+export const SUBSCRIPTION_CHANNEL_TYPE = {
+  REST_HOOK: "rest-hook",
+} as const satisfies Record<string, SubscriptionChannel["type"]>;
+
+export const SUBSCRIPTION_EXTENSION = {
+  SUPPORTED_INTERACTION:
+    "https://medplum.com/fhir/StructureDefinition/subscription-supported-interaction",
+} as const;
+
+export const SUBSCRIPTION_INTERACTION = {
+  CREATE: "create",
+  DELETE: "delete",
+  UPDATE: "update",
+} as const satisfies Record<string, BackgroundJobInteraction>;
 
 export const USER_MULTI_FACTOR_AUTHENTICATION_METHOD = {
   EMAIL: "email",

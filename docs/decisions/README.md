@@ -31,7 +31,8 @@ One file per consequential decision: what was decided, why, and what follows fro
 | [0026](0026-booking-through-medplum-scheduling.md)      | Booking through Medplum's scheduling                     | Accepted                                                                                                                                                                   |
 | [0027](0027-first-page-and-demo-patients.md)            | First page and demo patients                             | Accepted                                                                                                                                                                   |
 | [0028](0028-checks-on-every-pull-request.md)            | Checks on every pull request                             | Accepted                                                                                                                                                                   |
-| [0029](0029-deploying-the-demo-on-every-merge.md)       | Deploying the demo on every merge                        | Accepted                                                                                                                                                                   |
+| [0029](0029-deploying-the-demo-on-every-merge.md)       | Deploying the demo on every merge                        | Accepted; holding no Medplum credential superseded by [0030](0030-updating-the-demo-medplum-project.md)                                                                    |
+| [0030](0030-updating-the-demo-medplum-project.md)       | Updating the demo's Medplum project on every merge       | Accepted                                                                                                                                                                   |
 
 Number 0014 is held for where a patient's connection tokens are kept, which is decided before the first hospital connection is built.
 
