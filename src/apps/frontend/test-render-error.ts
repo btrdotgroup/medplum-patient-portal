@@ -1,4 +1,20 @@
+import { HomerSimpson } from "@medplum/mock";
 import { onTestFinished, vi } from "vitest";
+
+export const UNREADABLE_NAME_FAILURE = "Synthetic failure";
+
+export const createPatientWithUnreadableName = () => {
+  const reading = { isNameReadable: false };
+  const patient = Object.defineProperty({ ...HomerSimpson }, "name", {
+    get: () => {
+      if (!reading.isNameReadable) {
+        throw new Error(UNREADABLE_NAME_FAILURE);
+      }
+      return HomerSimpson.name;
+    },
+  });
+  return { patient, reading };
+};
 
 export const silenceExpectedRenderError = (expectedFailure: string) => {
   const writeError = console.error.bind(console);

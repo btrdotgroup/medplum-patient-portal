@@ -14,6 +14,7 @@ type AuthenticationContextType = {
     password: string,
   ) => Promise<Nullable<ProfileResource>>;
   signOut: () => Promise<Nullable<void>>;
+  signOutWithTimeLimit: () => Promise<Nullable<void>>;
   signUp: (parameters: SignUpParameters) => Promise<Nullable<ProfileResource>>;
 };
 

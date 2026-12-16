@@ -36,6 +36,7 @@ import {
   ImmunizationContext,
   useImmunizationContext,
 } from "./immunization.context";
+import { InactivityContext, useInactivityContext } from "./inactivity.context";
 import {
   MedicationRequestContext,
   useMedicationRequestContext,
@@ -70,6 +71,7 @@ export {
   FamilyCareContext,
   GoalContext,
   ImmunizationContext,
+  InactivityContext,
   MedicationRequestContext,
   ObservationContext,
   PatientContext,
@@ -90,6 +92,7 @@ export {
   useFamilyCareContext,
   useGoalContext,
   useImmunizationContext,
+  useInactivityContext,
   useMedicationRequestContext,
   useObservationContext,
   usePatientContext,

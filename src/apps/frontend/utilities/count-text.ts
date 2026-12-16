@@ -6,6 +6,12 @@ interface CountWords {
   singular: string;
 }
 
+const MINUTE_COUNT_WORDS: CountWords = {
+  none: "no time",
+  plural: "minutes",
+  singular: "minute",
+};
+
 export const describeCount = (
   count: Nullable<number>,
   { none, plural, singular }: CountWords,
@@ -15,3 +21,6 @@ export const describeCount = (
   }
   return `${count} ${count === 1 ? singular : plural}`;
 };
+
+export const describeMinutes = (minutes: number): string =>
+  describeCount(minutes, MINUTE_COUNT_WORDS);

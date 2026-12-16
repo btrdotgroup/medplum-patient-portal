@@ -47,6 +47,10 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
   const { asynchronousCallback: signOut, isLoading: isSignOutLoading } =
     useAsynchronous(authenticationService.signOut);
 
+  const { asynchronousCallback: signOutWithTimeLimit } = useAsynchronous(
+    authenticationService.signOutWithTimeLimit,
+  );
+
   const { asynchronousCallback: signUp, isLoading: isSignUpLoading } =
     useAsynchronous(authenticationService.signUp);
 
@@ -61,6 +65,7 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
       isUserAuthenticated,
       signIn,
       signOut,
+      signOutWithTimeLimit,
       signUp,
     }),
     [
@@ -71,6 +76,7 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
       isUserAuthenticated,
       signIn,
       signOut,
+      signOutWithTimeLimit,
       signUp,
     ],
   );

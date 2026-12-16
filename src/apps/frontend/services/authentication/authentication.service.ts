@@ -11,6 +11,8 @@ import {
 } from "../../types";
 import MedplumService from "../medplum/medplum.service";
 
+const SIGN_OUT_TIME_LIMIT_IN_MILLISECONDS = 5 * 1000;
+
 export default class AuthenticationService extends MedplumService {
   restoreSession = async (): Promise<void> => {
     await this.medplumClient.getInitPromise();
@@ -58,6 +60,22 @@ export default class AuthenticationService extends MedplumService {
     } catch (error) {
       // The session must end on this device even when the server cannot be reached to revoke it.
       console.error(error);
+      this.medplumClient.clear();
+    }
+    return new ServiceResponse<void>();
+  };
+
+  signOutWithTimeLimit = async (): Promise<ServiceResponse<void>> => {
+    try {
+      await this.medplumClient.post(
+        this.medplumClient.getLogoutUrl(),
+        {},
+        undefined,
+        { signal: AbortSignal.timeout(SIGN_OUT_TIME_LIMIT_IN_MILLISECONDS) },
+      );
+    } catch (error) {
+      console.error(error);
+    } finally {
       this.medplumClient.clear();
     }
     return new ServiceResponse<void>();

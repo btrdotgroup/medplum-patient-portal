@@ -14,6 +14,10 @@ const routes = {
 
 export const HEADING_FOCUS_STATE = { isHeadingFocusDue: true } as const;
 
+export const INACTIVITY_SIGN_OUT_STATE = {
+  isSignedOutAfterInactivity: true,
+} as const;
+
 export const ROUTE_SEARCH_PARAMETER = {
   PLAN: "plan",
   SEARCH: "search",
