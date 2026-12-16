@@ -2,7 +2,7 @@ import { nameAccountOwner } from "./account-owner";
 import { formatCalendarDate, hasEnded } from "./calendar-date";
 import { describeActiveCarePlans, summarizeCarePlan } from "./care-plan-text";
 import { findContainedResource } from "./contained-resource";
-import { describeCount } from "./count-text";
+import { describeCount, describeMinutes } from "./count-text";
 import { joinDetails, omitRepeatedDetail } from "./detail-line";
 import {
   describeAccess,
@@ -37,6 +37,7 @@ import {
 } from "./quantity-text";
 import { isSameRecordFilter } from "./record-filter";
 import { nameRecordReference, nameReference } from "./reference-name";
+import { hasRouteState } from "./route-state";
 import { formatVisitStart } from "./visit-start";
 
 export {
@@ -47,6 +48,7 @@ export {
   describeActiveCarePlans,
   describeAddress,
   describeCount,
+  describeMinutes,
   describeTiming,
   fillUnitFromCode,
   findAccessConsent,
@@ -60,6 +62,7 @@ export {
   formatRecordDateTime,
   formatVisitStart,
   hasEnded,
+  hasRouteState,
   humanizeCode,
   isActiveApproval,
   isFormerName,

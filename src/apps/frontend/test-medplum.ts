@@ -129,7 +129,9 @@ export const harborLaboratory = {
   name: laboratory.display,
 };
 
-export const DAY_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
+export const MINUTE_IN_MILLISECONDS = 60 * 1000;
+
+export const DAY_IN_MILLISECONDS = 24 * 60 * MINUTE_IN_MILLISECONDS;
 
 export const networkFailure = () => new TypeError("Failed to fetch");
 

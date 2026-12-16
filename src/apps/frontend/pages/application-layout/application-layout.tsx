@@ -6,6 +6,7 @@ import { useAuthenticationContext, usePatientContext } from "../../contexts";
 import { nameAccountOwner } from "../../utilities";
 import LimitedAccessNotice from "./limited-access-notice";
 import PatientSwitcher from "./patient-switcher";
+import SignOutWarning from "./sign-out-warning";
 
 const navigationItems = [
   { title: "Home", itemId: routes.HOME },
@@ -36,6 +37,7 @@ const ApplicationLayout: FC<PropsWithChildren> = ({ children }) => {
         <LimitedAccessNotice />
         {children}
       </Fragment>
+      <SignOutWarning />
     </ApplicationShell>
   );
 };

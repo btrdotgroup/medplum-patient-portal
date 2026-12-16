@@ -3,9 +3,11 @@ import { Card } from "baseui/card";
 import { HeadingXSmall } from "baseui/typography";
 import type { FC } from "react";
 
+import { useHeadingFocus } from "../../hooks";
 import type { DemoPatient } from "../../types";
 import BackToFirstPage from "./back-to-first-page";
 import DemoPatientList from "./demo-patient-list";
+import InactivitySignOutNotice from "./inactivity-sign-out-notice";
 import SignInBrand from "./sign-in-brand";
 import SignInForm from "./sign-in-form";
 import useSignIn from "./sign-in.hook";
@@ -16,6 +18,7 @@ interface SignInColumnProperties {
 
 const SignInColumn: FC<SignInColumnProperties> = ({ demoPatients }) => {
   const { demoSignIn, signInForm } = useSignIn();
+  const headingReference = useHeadingFocus();
   return (
     <Block
       as="main"
@@ -45,6 +48,8 @@ const SignInColumn: FC<SignInColumnProperties> = ({ demoPatients }) => {
           <Card>
             <Block display="flex" justifyContent="center">
               <HeadingXSmall
+                ref={headingReference}
+                tabIndex={-1}
                 as="h1"
                 marginTop="0"
                 marginBottom="scale500"
@@ -53,6 +58,7 @@ const SignInColumn: FC<SignInColumnProperties> = ({ demoPatients }) => {
                 Sign in to Patient portal
               </HeadingXSmall>
             </Block>
+            <InactivitySignOutNotice />
             <SignInForm signInForm={signInForm} />
           </Card>
         </Block>

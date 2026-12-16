@@ -1,0 +1,662 @@
+import type { MedplumRequestOptions, WithId } from "@medplum/core";
+import type { Patient } from "@medplum/fhirtypes";
+import { HomerSimpson, MockClient } from "@medplum/mock";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
+import { createMemoryRouter, type InitialEntry } from "react-router";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+
+import constant from "../constants";
+import routes from "../constants/routes";
+import "../pages/landing/landing.page";
+import { AuthenticationProvider } from "../providers";
+import { MINUTE_IN_MILLISECONDS } from "../test-medplum";
+import { TestProviders } from "../test-providers";
+import { FIRST_PAGE_WAIT } from "../test-timeouts";
+import { ApplicationRoutes } from "./index";
+import { routeObjects } from "./route-objects";
+
+const WARNING_DELAY =
+  (constant.INACTIVITY_SIGN_OUT_MINUTES - constant.INACTIVITY_WARNING_MINUTES) *
+  MINUTE_IN_MILLISECONDS;
+const WARNING_LENGTH =
+  constant.INACTIVITY_WARNING_MINUTES * MINUTE_IN_MILLISECONDS;
+const SIGN_OUT_DELAY = WARNING_DELAY + WARNING_LENGTH;
+const NOTICE_TEXT = "You were signed out after 15 minutes without activity.";
+
+type SignOutAnswer = (options?: MedplumRequestOptions) => Promise<unknown>;
+
+const answerSignOutRequest = (
+  medplum: MockClient,
+  answer: SignOutAnswer = async () => ({}),
+) => {
+  const post = medplum.post.bind(medplum);
+  const signOutRequest = vi.fn(answer);
+  vi.spyOn(medplum, "post").mockImplementation((async (
+    url,
+    body,
+    contentType,
+    options,
+  ) =>
+    String(url) === medplum.getLogoutUrl()
+      ? signOutRequest(options)
+      : post(url, body, contentType, options)) as typeof medplum.post);
+  vi.spyOn(medplum, "clear").mockImplementation(() => {
+    localStorage.clear();
+    medplum.mock.setProfile(undefined);
+  });
+  return signOutRequest;
+};
+
+const createSignedInClient = (answer?: SignOutAnswer) => {
+  const medplum = new MockClient({ profile: HomerSimpson });
+  const signOutRequest = answerSignOutRequest(medplum, answer);
+  return { medplum, signOutRequest };
+};
+
+const holdSignOutRequest = () => {
+  let finishSignOutRequest = () => {};
+  const answer = () =>
+    new Promise<void>((resolve) => {
+      finishSignOutRequest = resolve;
+    });
+  return {
+    answer,
+    finishSignOutRequest: () => act(async () => finishSignOutRequest()),
+  };
+};
+
+const renderPortal = (
+  medplum: MockClient,
+  path: InitialEntry = routes.HOME,
+) => {
+  const router = createMemoryRouter(routeObjects, { initialEntries: [path] });
+  const view = render(
+    <TestProviders medplum={medplum}>
+      <AuthenticationProvider>
+        <ApplicationRoutes router={router} />
+      </AuthenticationProvider>
+    </TestProviders>,
+  );
+  return { router, unmount: view.unmount };
+};
+
+const renderSignedIn = async (path: InitialEntry = routes.HOME) => {
+  const { medplum, signOutRequest } = createSignedInClient();
+  const { router, unmount } = renderPortal(medplum, path);
+  await screen.findByTestId("sign-out");
+  return { medplum, router, signOutRequest, unmount };
+};
+
+const passTime = (milliseconds: number) =>
+  act(() => vi.advanceTimersByTimeAsync(milliseconds));
+
+const recordActivityInAnotherTab = (time = Date.now()) => {
+  localStorage.setItem(constant.LAST_ACTIVITY_STORAGE_KEY, String(time));
+  window.dispatchEvent(
+    new StorageEvent("storage", {
+      key: constant.LAST_ACTIVITY_STORAGE_KEY,
+      newValue: String(time),
+    }),
+  );
+};
+
+const signInAgain = async (
+  user: ReturnType<typeof userEvent.setup>,
+  medplum: MockClient,
+) => {
+  vi.spyOn(medplum, "processCode").mockImplementation(async () => {
+    medplum.mock.setProfile(HomerSimpson);
+    return HomerSimpson;
+  });
+  await user.type(screen.getByTestId("email"), "patient@example.com");
+  await user.type(screen.getByTestId("password"), "password");
+  await user.click(screen.getByTestId("sign-in"));
+  await screen.findByTestId("sign-out");
+};
+
+const clearSessionInAnotherTab = () => {
+  localStorage.clear();
+  window.dispatchEvent(new StorageEvent("storage", { key: null }));
+};
+
+describe("Sign-out after a period without activity", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => {
+      vi.useRealTimers();
+      sessionStorage.clear();
+    });
+  });
+
+  it("warns a minute before, then signs the patient out and says why on the sign-in page", async () => {
+    const { router, signOutRequest } = await renderSignedIn(routes.MEDICATIONS);
+
+    await passTime(WARNING_DELAY - 1000);
+    expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
+
+    await passTime(1000);
+    expect(await screen.findByTestId("sign-out-warning")).toBeInTheDocument();
+
+    await passTime(WARNING_LENGTH - 1000);
+    expect(signOutRequest).not.toHaveBeenCalled();
+
+    await passTime(1000);
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(screen.getByTestId("inactivity-sign-out-status")).toHaveAttribute(
+      "role",
+      "status",
+    );
+    expect(signOutRequest).toHaveBeenCalledOnce();
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+    expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
+  });
+
+  it("shows the sign-in page, not the first page, to a patient signed out on Home", async () => {
+    const { router, signOutRequest } = await renderSignedIn(routes.HOME);
+
+    await passTime(SIGN_OUT_DELAY);
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+    expect(screen.queryByTestId("landing")).not.toBeInTheDocument();
+    expect(signOutRequest).toHaveBeenCalledOnce();
+  });
+
+  it("puts focus on the sign-in heading and adds the notice to its status region once the page shows", async () => {
+    await renderSignedIn(routes.MEDICATIONS);
+
+    await passTime(SIGN_OUT_DELAY);
+    const status = await screen.findByTestId("inactivity-sign-out-status");
+
+    expect(
+      within(status).queryByTestId("inactivity-sign-out-notice"),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId("sign-in-heading")).toHaveFocus(),
+    );
+    expect(
+      await within(status).findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+  });
+
+  it("announces the warning as an alert dialog, with its text, and puts focus on Stay signed in", async () => {
+    await renderSignedIn();
+
+    await passTime(WARNING_DELAY);
+
+    const warning = await screen.findByTestId("sign-out-warning");
+    expect(warning).toHaveAttribute("role", "alertdialog");
+    expect(warning).toHaveAccessibleName("You will be signed out soon");
+    expect(warning).toHaveAccessibleDescription(
+      "To keep your health record private, the portal signs you out after 15 minutes without activity. You will be signed out within 1 minute.",
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("stay-signed-in")).toHaveFocus(),
+    );
+  });
+
+  it("keeps the patient signed in when they choose Stay signed in, and counts the time again from then", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { signOutRequest } = await renderSignedIn();
+
+    await passTime(WARNING_DELAY);
+    await user.click(await screen.findByTestId("stay-signed-in"));
+    await waitFor(() =>
+      expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument(),
+    );
+
+    await passTime(WARNING_LENGTH);
+    expect(signOutRequest).not.toHaveBeenCalled();
+    expect(screen.getByTestId("sign-out")).toBeInTheDocument();
+
+    await passTime(WARNING_DELAY - WARNING_LENGTH);
+    expect(await screen.findByTestId("sign-out-warning")).toBeInTheDocument();
+    expect(signOutRequest).not.toHaveBeenCalled();
+  });
+
+  it("keeps the patient signed in when they close the warning with the Escape key", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { signOutRequest } = await renderSignedIn();
+
+    await passTime(WARNING_DELAY);
+    await screen.findByTestId("sign-out-warning");
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument(),
+    );
+
+    await passTime(WARNING_LENGTH);
+    expect(signOutRequest).not.toHaveBeenCalled();
+  });
+
+  it("returns focus to where it was once the patient stays signed in", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderSignedIn();
+    const menuButton = screen.getByTestId("open-navigation");
+    menuButton.focus();
+
+    await passTime(WARNING_DELAY);
+    await user.click(await screen.findByTestId("stay-signed-in"));
+
+    await waitFor(() => expect(menuButton).toHaveFocus());
+    expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      activity: "a key press",
+      recordActivity: () => fireEvent.keyDown(document.body, { key: "a" }),
+    },
+    {
+      activity: "a click",
+      recordActivity: () => fireEvent.pointerDown(document.body),
+    },
+    {
+      activity: "a scroll",
+      recordActivity: () => fireEvent.wheel(document.body),
+    },
+  ])("counts $activity as activity", async ({ recordActivity }) => {
+    const { signOutRequest } = await renderSignedIn();
+
+    await passTime(WARNING_LENGTH);
+    recordActivity();
+    await passTime(WARNING_DELAY - 1000);
+
+    expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
+    expect(signOutRequest).not.toHaveBeenCalled();
+    await passTime(1000);
+    expect(await screen.findByTestId("sign-out-warning")).toBeInTheDocument();
+  });
+
+  it("records a burst of scrolling once, and again only after a few seconds", async () => {
+    await renderSignedIn();
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const countActivityWrites = () =>
+      setItem.mock.calls.filter(
+        ([key]) => key === constant.LAST_ACTIVITY_STORAGE_KEY,
+      ).length;
+
+    await passTime(WARNING_LENGTH);
+    for (let wheelTurn = 0; wheelTurn < 120; wheelTurn += 1) {
+      fireEvent.wheel(document.body);
+    }
+    expect(countActivityWrites()).toBe(1);
+
+    await passTime(5 * 1000);
+    fireEvent.wheel(document.body);
+    expect(countActivityWrites()).toBe(2);
+  });
+
+  it("does not count moving the pointer as activity", async () => {
+    await renderSignedIn();
+
+    await passTime(WARNING_LENGTH);
+    fireEvent.pointerMove(document.body);
+    await passTime(WARNING_DELAY - WARNING_LENGTH);
+
+    expect(await screen.findByTestId("sign-out-warning")).toBeInTheDocument();
+  });
+
+  it("does not count a key press inside the open warning as activity", async () => {
+    const { signOutRequest } = await renderSignedIn();
+
+    await passTime(WARNING_DELAY);
+    fireEvent.keyDown(await screen.findByTestId("stay-signed-in"), {
+      key: "Tab",
+    });
+    await passTime(WARNING_LENGTH);
+
+    await waitFor(() => expect(signOutRequest).toHaveBeenCalledOnce());
+  });
+
+  it("keeps the patient signed in while they are active in another tab", async () => {
+    const { signOutRequest } = await renderSignedIn();
+
+    await passTime(WARNING_DELAY - 1000);
+    recordActivityInAnotherTab();
+    await passTime(WARNING_DELAY - 1000);
+
+    expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
+    await passTime(SIGN_OUT_DELAY);
+    await waitFor(() => expect(signOutRequest).toHaveBeenCalledOnce());
+  });
+
+  it("closes the warning when the patient stays signed in from another tab", async () => {
+    const { signOutRequest } = await renderSignedIn();
+
+    await passTime(WARNING_DELAY);
+    await screen.findByTestId("sign-out-warning");
+    recordActivityInAnotherTab();
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument(),
+    );
+    await passTime(WARNING_LENGTH);
+    expect(signOutRequest).not.toHaveBeenCalled();
+  });
+
+  it("shows the notice after the reload when another tab signed out once the time ran out", async () => {
+    const { unmount } = await renderSignedIn(routes.HOME);
+
+    await passTime(WARNING_DELAY);
+    vi.setSystemTime(Date.now() + WARNING_LENGTH);
+    clearSessionInAnotherTab();
+    unmount();
+    const { router } = renderPortal(new MockClient({ profile: null }));
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+  });
+
+  it("shows the notice after the reload when this tab also lost its session before the reload", async () => {
+    const { medplum, unmount } = await renderSignedIn(routes.MEDICATIONS);
+
+    await passTime(WARNING_DELAY);
+    vi.setSystemTime(Date.now() + WARNING_LENGTH);
+    clearSessionInAnotherTab();
+    act(() => medplum.mock.setProfile(undefined));
+    unmount();
+    const { router } = renderPortal(
+      new MockClient({ profile: null }),
+      routes.MEDICATIONS,
+    );
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+  });
+
+  it("does not show the notice after the reload when the patient signed out by hand in another tab", async () => {
+    const { unmount } = await renderSignedIn(routes.MEDICATIONS);
+
+    await passTime(WARNING_DELAY - 1000);
+    clearSessionInAnotherTab();
+    unmount();
+    const { router } = renderPortal(
+      new MockClient({ profile: null }),
+      routes.MEDICATIONS,
+    );
+
+    expect(await screen.findByTestId("email")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+    await passTime(constant.INACTIVITY_NOTICE_DELAY_MILLISECONDS);
+    expect(
+      screen.queryByTestId("inactivity-sign-out-notice"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not show the notice when another tab signed out by hand after this tab's own recent activity", async () => {
+    const { unmount } = await renderSignedIn(routes.MEDICATIONS);
+
+    await passTime(WARNING_DELAY - 1000);
+    fireEvent.keyDown(document.body, { key: "a" });
+    vi.setSystemTime(Date.now() + WARNING_LENGTH + 1000);
+    clearSessionInAnotherTab();
+    unmount();
+    renderPortal(new MockClient({ profile: null }), routes.MEDICATIONS);
+
+    expect(await screen.findByTestId("email")).toBeInTheDocument();
+    await passTime(constant.INACTIVITY_NOTICE_DELAY_MILLISECONDS);
+    expect(
+      screen.queryByTestId("inactivity-sign-out-notice"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("signs out at once a stored session whose last activity is more than 15 minutes old", async () => {
+    localStorage.setItem(
+      constant.LAST_ACTIVITY_STORAGE_KEY,
+      String(Date.now() - SIGN_OUT_DELAY),
+    );
+    const { medplum, signOutRequest } = createSignedInClient();
+    const isLoading = vi.spyOn(medplum, "isLoading").mockReturnValue(true);
+    vi.spyOn(medplum, "getProfileAsync").mockImplementation(async () => {
+      isLoading.mockReturnValue(false);
+      return HomerSimpson as WithId<Patient>;
+    });
+    const { router } = renderPortal(medplum, routes.HOME);
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(signOutRequest).toHaveBeenCalledOnce();
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+  });
+
+  it("counts from when the tab opens a stored session with no activity recorded", async () => {
+    const openedAt = Date.now();
+    const { signOutRequest } = await renderSignedIn();
+
+    expect(
+      Number(localStorage.getItem(constant.LAST_ACTIVITY_STORAGE_KEY)),
+    ).toBeGreaterThanOrEqual(openedAt);
+    await passTime(WARNING_DELAY - 1000);
+    expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
+    expect(signOutRequest).not.toHaveBeenCalled();
+  });
+
+  it("signs out a tab whose timer was held back, as soon as it is shown again", async () => {
+    const { router, signOutRequest } = await renderSignedIn(routes.MEDICATIONS);
+
+    vi.setSystemTime(Date.now() + SIGN_OUT_DELAY);
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(signOutRequest).toHaveBeenCalledOnce();
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+  });
+
+  it("signs out once, though the tab checks again while the sign-out request is under way", async () => {
+    const { answer, finishSignOutRequest } = holdSignOutRequest();
+    const { medplum, signOutRequest } = createSignedInClient(answer);
+    renderPortal(medplum, routes.MEDICATIONS);
+    await screen.findByTestId("sign-out");
+
+    await passTime(SIGN_OUT_DELAY);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await finishSignOutRequest();
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toBeInTheDocument();
+    expect(signOutRequest).toHaveBeenCalledOnce();
+  });
+
+  it("closes the warning as the sign-out starts, so Stay signed in cannot be pressed while the request is under way", async () => {
+    const { answer, finishSignOutRequest } = holdSignOutRequest();
+    const { medplum, signOutRequest } = createSignedInClient(answer);
+    const { router } = renderPortal(medplum, routes.MEDICATIONS);
+    await screen.findByTestId("sign-out");
+
+    await passTime(WARNING_DELAY);
+    expect(await screen.findByTestId("stay-signed-in")).toBeInTheDocument();
+    await passTime(WARNING_LENGTH);
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("stay-signed-in")).not.toBeInTheDocument(),
+    );
+    expect(signOutRequest).toHaveBeenCalledOnce();
+    await finishSignOutRequest();
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+  });
+
+  it("ends the session and shows the notice when the sign-out request fails", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const { medplum } = createSignedInClient(async () => {
+      throw new TypeError("offline");
+    });
+    const { router } = renderPortal(medplum, routes.MEDICATIONS);
+    await screen.findByTestId("sign-out");
+
+    await passTime(SIGN_OUT_DELAY);
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(TypeError));
+  });
+
+  it("stops waiting for a sign-out request Medplum never answers, and ends the session", async () => {
+    const consoleError = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    const timeLimit = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(timeLimit.signal);
+    const { medplum, signOutRequest } = createSignedInClient(
+      (options) =>
+        new Promise((_, reject) => {
+          options?.signal?.addEventListener("abort", () =>
+            reject(options.signal?.reason),
+          );
+        }),
+    );
+    const { router } = renderPortal(medplum, routes.MEDICATIONS);
+    await screen.findByTestId("sign-out");
+
+    await passTime(SIGN_OUT_DELAY);
+    expect(signOutRequest).toHaveBeenCalledOnce();
+    expect(router.state.location.pathname).toBe(routes.MEDICATIONS);
+    act(() =>
+      timeLimit.abort(
+        new DOMException("The request timed out.", "TimeoutError"),
+      ),
+    );
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+    expect(timeout).toHaveBeenCalledOnce();
+    expect(signOutRequest.mock.calls[0][0]?.signal).toBe(timeLimit.signal);
+    expect(consoleError).toHaveBeenCalledWith(expect.any(DOMException));
+  });
+
+  it("signs out once and shows the notice under React's StrictMode, which runs every effect twice in development", async () => {
+    const { medplum, signOutRequest } = createSignedInClient();
+    const router = createMemoryRouter(routeObjects, {
+      initialEntries: [routes.MEDICATIONS],
+    });
+    render(
+      <StrictMode>
+        <TestProviders medplum={medplum}>
+          <AuthenticationProvider>
+            <ApplicationRoutes router={router} />
+          </AuthenticationProvider>
+        </TestProviders>
+      </StrictMode>,
+    );
+    await screen.findByTestId("sign-out");
+
+    await passTime(WARNING_DELAY);
+    expect(await screen.findAllByTestId("sign-out-warning")).toHaveLength(1);
+    await passTime(WARNING_LENGTH);
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(signOutRequest).toHaveBeenCalledOnce();
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+  });
+
+  it("shows the notice only until the patient leaves the sign-in page", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await renderSignedIn(routes.MEDICATIONS);
+
+    await passTime(SIGN_OUT_DELAY);
+    await screen.findByTestId("inactivity-sign-out-notice");
+    await user.click(screen.getByTestId("sign-in-back"));
+    await user.click(
+      await screen.findByTestId("landing-sign-in", {}, FIRST_PAGE_WAIT),
+    );
+
+    expect(await screen.findByTestId("email")).toBeInTheDocument();
+    await passTime(constant.INACTIVITY_NOTICE_DELAY_MILLISECONDS);
+    expect(
+      screen.queryByTestId("inactivity-sign-out-notice"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says why again when a patient who signed in from the notice is signed out after another 15 minutes", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { medplum, router, signOutRequest } = await renderSignedIn(
+      routes.MEDICATIONS,
+    );
+    await passTime(SIGN_OUT_DELAY);
+    await screen.findByTestId("inactivity-sign-out-notice");
+    await signInAgain(user, medplum);
+    await act(() => router.navigate(routes.MEDICATIONS));
+    await screen.findByTestId("sign-out");
+
+    await passTime(SIGN_OUT_DELAY);
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(signOutRequest).toHaveBeenCalledTimes(2);
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+  });
+
+  it("does not say why when a patient who signed in from the notice later signs out with the button", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { medplum, router } = await renderSignedIn(routes.MEDICATIONS);
+    await passTime(SIGN_OUT_DELAY);
+    await screen.findByTestId("inactivity-sign-out-notice");
+    await signInAgain(user, medplum);
+    await act(() => router.navigate(routes.MEDICATIONS));
+    await screen.findByTestId("sign-out");
+
+    await user.click(await screen.findByTestId("sign-out"));
+
+    expect(await screen.findByTestId("email")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+    await passTime(constant.INACTIVITY_NOTICE_DELAY_MILLISECONDS);
+    expect(
+      screen.queryByTestId("inactivity-sign-out-notice"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("gives a patient who signs in again the full 15 minutes", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { medplum, signOutRequest } = await renderSignedIn(
+      routes.MEDICATIONS,
+    );
+    await passTime(SIGN_OUT_DELAY);
+    await screen.findByTestId("inactivity-sign-out-notice");
+    localStorage.setItem(
+      constant.LAST_ACTIVITY_STORAGE_KEY,
+      String(Date.now() - SIGN_OUT_DELAY),
+    );
+
+    await signInAgain(user, medplum);
+    await passTime(WARNING_DELAY - 1000);
+
+    expect(signOutRequest).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
+    expect(screen.getByTestId("sign-out")).toBeInTheDocument();
+  });
+});

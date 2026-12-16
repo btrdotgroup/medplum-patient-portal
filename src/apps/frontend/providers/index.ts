@@ -12,6 +12,7 @@ import { DiagnosticReportProvider } from "./diagnostic-report.provider";
 import { FamilyCareProvider } from "./family-care.provider";
 import { GoalProvider } from "./goal.provider";
 import { ImmunizationProvider } from "./immunization.provider";
+import { InactivityProvider } from "./inactivity.provider";
 import { MedicationRequestProvider } from "./medication-request.provider";
 import { ObservationProvider } from "./observation.provider";
 import { PatientProvider } from "./patient.provider";
@@ -34,6 +35,7 @@ export {
   FamilyCareProvider,
   GoalProvider,
   ImmunizationProvider,
+  InactivityProvider,
   MedicationRequestProvider,
   ObservationProvider,
   PatientProvider,

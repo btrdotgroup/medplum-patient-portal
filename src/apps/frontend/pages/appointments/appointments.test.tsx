@@ -46,6 +46,7 @@ import {
   createRecordSources,
   interceptSearches,
   mapleDental,
+  MINUTE_IN_MILLISECONDS,
   networkFailure,
   newPatient,
   oakDermatology,
@@ -61,7 +62,6 @@ import Appointments from "./appointments.page";
 
 const UPCOMING = "upcoming";
 const PAST_VISITS = "past-visits";
-const MINUTE_IN_MILLISECONDS = 60 * 1000;
 const homer = createReference(HomerSimpson);
 const doctor = {
   reference: `${RESOURCE_TYPE.PRACTITIONER}/mira-chen`,

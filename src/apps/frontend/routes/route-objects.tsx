@@ -1,3 +1,5 @@
+import { Outlet } from "react-router";
+
 import { configuration } from "../configuration";
 import routes from "../constants/routes";
 import {
@@ -32,6 +34,7 @@ import {
   FamilyCareProvider,
   GoalProvider,
   ImmunizationProvider,
+  InactivityProvider,
   MedicationRequestProvider,
   ObservationProvider,
   PatientProvider,
@@ -44,6 +47,11 @@ import { PublicRoute } from "./guards/public-route";
 
 export const routeObjects = [
   {
+    element: (
+      <InactivityProvider>
+        <Outlet />
+      </InactivityProvider>
+    ),
     errorElement: <ApplicationError />,
     children: [
       {
