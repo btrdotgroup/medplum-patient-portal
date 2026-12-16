@@ -503,6 +503,11 @@ export const formatSearchToken = (system: string, code: string): string =>
 const formatSearchTokens = (system: string, codes: string[]): string[] =>
   codes.map((code) => formatSearchToken(system, code));
 
+export const PRIVACY_CONSENT_SEARCH_TOKEN = formatSearchToken(
+  CONSENT_CODING.PRIVACY_CONSENT.system,
+  CONSENT_CODING.PRIVACY_CONSENT.code,
+);
+
 export const DIAGNOSTIC_REPORT_CATEGORY = {
   IMAGING: [
     ...formatSearchTokens(
@@ -678,12 +683,14 @@ export const BUNDLE_LINK_RELATION = {
 
 export const BUNDLE_TYPE = {
   BATCH: "batch",
+  BATCH_RESPONSE: "batch-response",
   SEARCHSET: "searchset",
   TRANSACTION: "transaction",
   TRANSACTION_RESPONSE: "transaction-response",
 } as const satisfies Record<string, Bundle["type"]>;
 
 export const BUNDLE_REQUEST_METHOD = {
+  DELETE: "DELETE",
   GET: "GET",
   PUT: "PUT",
 } as const satisfies Record<string, BundleEntryRequest["method"]>;

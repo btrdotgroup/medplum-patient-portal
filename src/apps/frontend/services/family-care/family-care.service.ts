@@ -1,11 +1,16 @@
 import {
+  AccessPolicyInteraction,
   createReference,
   getReferenceString,
   Operator,
   type Filter,
   type WithId,
 } from "@medplum/core";
-import type { CodeableConcept, Consent } from "@medplum/fhirtypes";
+import type {
+  CodeableConcept,
+  Consent,
+  ResourceType,
+} from "@medplum/fhirtypes";
 
 import {
   ANOTHER_ADULT_ROLE,
@@ -13,7 +18,7 @@ import {
   CONSENT_STATUS,
   CONTAINED_REFERENCE_PREFIX,
   FAMILY_ROLE,
-  formatSearchToken,
+  PRIVACY_CONSENT_SEARCH_TOKEN,
   RESOURCE_TYPE,
   SEARCH_PARAMETER,
   SEARCH_VALUE_SEPARATOR,
@@ -27,6 +32,10 @@ import {
 import MedplumService from "../medplum/medplum.service";
 
 const PERSON_IDENTIFIER = "person";
+
+const REQUEST_INTERACTIONS: [ResourceType, AccessPolicyInteraction][] = [
+  [RESOURCE_TYPE.CONSENT, AccessPolicyInteraction.CREATE],
+];
 
 const LISTED_STATUSES = [
   CONSENT_STATUS.ACTIVE,
@@ -42,6 +51,16 @@ const ACCOUNT_OWNER_ROLE: Record<FamilyRelationship, CodeableConcept> = {
 };
 
 export default class FamilyCareService extends MedplumService {
+  isRequestAllowed = (): boolean =>
+    this.allowsInteractions(REQUEST_INTERACTIONS);
+
+  subscribeToRequestAccess = (
+    onRequestAccessChange: (isRequestAllowed: boolean) => void,
+  ): (() => void) =>
+    this.subscribeToAccessPolicy(() =>
+      onRequestAccessChange(this.isRequestAllowed()),
+    );
+
   listConsents = async (
     parameters: ListFamilyCareConsentsParameters,
   ): Promise<ServiceResponse<WithId<Consent>[]>> => {
@@ -78,10 +97,7 @@ export default class FamilyCareService extends MedplumService {
       {
         code: SEARCH_PARAMETER.SCOPE,
         operator: Operator.EQUALS,
-        value: formatSearchToken(
-          CONSENT_CODING.PRIVACY_CONSENT.system,
-          CONSENT_CODING.PRIVACY_CONSENT.code,
-        ),
+        value: PRIVACY_CONSENT_SEARCH_TOKEN,
       },
     ];
   }

@@ -4,7 +4,13 @@ import {
   getReferenceString,
   type WithId,
 } from "@medplum/core";
-import type { Bundle, Consent, Patient, Resource } from "@medplum/fhirtypes";
+import type {
+  AccessPolicy,
+  Bundle,
+  Consent,
+  Patient,
+  Resource,
+} from "@medplum/fhirtypes";
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import {
   act,
@@ -18,6 +24,8 @@ import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
+import demoPatientAccessPolicy from "../../../../../data/core/demo-patient-access-policy.json";
+import patientAccessPolicy from "../../../../../data/core/patient-access-policy.json";
 import { ApplicationErrorBoundary } from "../../components";
 import {
   ANOTHER_ADULT_ROLE,
@@ -268,6 +276,15 @@ const fillRequest = async (
   }
 };
 
+const ASK_FOR_ACCESS_TEXT =
+  "No family member's record opens from this account yet. To help with a child's, a parent's or a spouse's or partner's care, choose \"Manage family care\" and say who the person is. The clinic checks your identity and your authority before their record opens here.";
+
+const createMedplumUnder = (accessPolicy: AccessPolicy) => {
+  const medplum = new MockClient({ profile: HomerSimpson });
+  vi.spyOn(medplum, "getAccessPolicy").mockReturnValue(accessPolicy);
+  return medplum;
+};
+
 const listConsents = (medplum: MockClient) =>
   medplum.searchResources(RESOURCE_TYPE.CONSENT, {
     [SEARCH_PARAMETER.ACTOR]: getReferenceString(accountPatient),
@@ -337,9 +354,124 @@ describe("People & access", () => {
     renderRoutes(medplum);
 
     expect(await screen.findByTestId("family-members-empty")).toHaveTextContent(
-      "No family member's record opens from this account yet. To help with a child's, a parent's or a spouse's or partner's care, choose \"Manage family care\" and say who the person is. The clinic checks your identity and your authority before their record opens here.",
+      ASK_FOR_ACCESS_TEXT,
     );
     expect(screen.queryByTestId("family-member")).not.toBeInTheDocument();
+  });
+
+  it("offers Manage family care, and explains how to ask, under the portal's own access policy", async () => {
+    const medplum = createMedplumUnder(patientAccessPolicy as AccessPolicy);
+    answerSearches(medplum, { openPatients: [accountPatient] });
+    renderRoutes(medplum);
+
+    expect(await screen.findByTestId("family-members-empty")).toHaveTextContent(
+      ASK_FOR_ACCESS_TEXT,
+    );
+    expect(screen.getByTestId("manage-family-care")).toHaveAccessibleName(
+      "Manage family care",
+    );
+  });
+
+  it("offers no family care request, and no text points to one, when the account's access policy lets it create none, as a demo patient's does", async () => {
+    const medplum = createMedplumUnder(demoPatientAccessPolicy as AccessPolicy);
+    answerSearches(medplum, { openPatients: [accountPatient] });
+    renderRoutes(medplum);
+
+    expect(await screen.findByTestId("family-members-empty")).toHaveTextContent(
+      /^No family member's record opens from this account yet\.$/,
+    );
+    expect(screen.queryByTestId("manage-family-care")).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("family-care-request-status-message"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId("people-and-access")).not.toHaveTextContent(
+      "Manage family care",
+    );
+  });
+
+  it("offers Manage family care once Medplum refreshes the account's profile with a policy that allows a request, with no reload", async () => {
+    const medplum = createMedplumUnder(demoPatientAccessPolicy as AccessPolicy);
+    answerSearches(medplum, { openPatients: [accountPatient] });
+    renderRoutes(medplum);
+    expect(await screen.findByTestId("family-members-empty")).toBeVisible();
+    expect(screen.queryByTestId("manage-family-care")).not.toBeInTheDocument();
+
+    vi.mocked(medplum.getAccessPolicy).mockReturnValue(
+      patientAccessPolicy as AccessPolicy,
+    );
+    act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+
+    expect(await screen.findByTestId("manage-family-care")).toBeVisible();
+    expect(screen.getByTestId("family-members-empty")).toHaveTextContent(
+      ASK_FOR_ACCESS_TEXT,
+    );
+  });
+
+  it("stops offering Manage family care once Medplum refreshes the account's profile with a policy that allows no request, with no reload", async () => {
+    const medplum = createMedplumUnder(patientAccessPolicy as AccessPolicy);
+    answerSearches(medplum, { openPatients: [accountPatient] });
+    renderRoutes(medplum);
+    expect(await screen.findByTestId("manage-family-care")).toBeVisible();
+
+    vi.mocked(medplum.getAccessPolicy).mockReturnValue(
+      demoPatientAccessPolicy as AccessPolicy,
+    );
+    act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("manage-family-care"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("family-members-empty")).toHaveTextContent(
+      /^No family member's record opens from this account yet.$/,
+    );
+  });
+
+  it("still lists the family members the clinic approved, and a request sent before, for an account that can send none", async () => {
+    const medplum = createMedplumUnder(demoPatientAccessPolicy as AccessPolicy);
+    await createApproval(medplum, theo);
+    await medplum.createResource<Consent>(
+      assertValidResource({
+        resourceType: RESOURCE_TYPE.CONSENT,
+        status: CONSENT_STATUS.PROPOSED,
+        scope: { coding: [CONSENT_CODING.PRIVACY_CONSENT] },
+        category: [{ coding: [CONSENT_CODING.PATIENT_CONSENT] }],
+        policyRule: { coding: [CONSENT_CODING.OPT_IN] },
+        contained: [
+          {
+            resourceType: RESOURCE_TYPE.PATIENT,
+            id: REQUESTED_PERSON,
+            name: [{ given: ["Ada"], family: "Synthetic" }],
+          },
+        ],
+        patient: requestedPersonReference,
+        provision: {
+          actor: [
+            {
+              role: ANOTHER_ADULT_ROLE,
+              reference: createReference(accountPatient),
+            },
+          ],
+        },
+      }),
+    );
+    answerSearches(medplum, { openPatients: [accountPatient, theo] });
+    renderRoutes(medplum);
+
+    expect(
+      within(await findFamilyMember("Theo Synthetic")).getByTestId(
+        "family-member-status",
+      ),
+    ).toHaveTextContent(/^Full access$/);
+    const request = screen.getByTestId("family-care-request");
+    expect(
+      within(request).getByTestId("family-care-request-title"),
+    ).toHaveTextContent(/^Ada Synthetic · Another adult$/);
+    expect(
+      within(request).getByTestId("family-care-request-status"),
+    ).toHaveTextContent(/^Waiting for review$/);
+    expect(screen.queryByTestId("manage-family-care")).not.toBeInTheDocument();
   });
 
   it("asks Medplum once for the records the account can open when the page is opened directly", async () => {

@@ -19,18 +19,24 @@ import type {
   Project,
   ProjectMembership,
   ProjectMembershipAccess,
+  Reference,
   User,
 } from "@medplum/fhirtypes";
 import { readdir, readFile } from "node:fs/promises";
 import { extname, join } from "node:path";
+import { z } from "zod";
 
+import { demoPatientListSchema } from "../src/apps/frontend/configuration/demo-patients.ts";
 import {
   ACCESS_POLICY_PARAMETER,
+  BUNDLE_REQUEST_METHOD,
+  BUNDLE_TYPE,
   CONSENT_CODING,
   CONSENT_STATUS,
   FAMILY_ACCESS_POLICY,
   FAMILY_ROLE,
   formatSearchToken,
+  PRIVACY_CONSENT_SEARCH_TOKEN,
   RESOURCE_TYPE,
   SEARCH_PARAMETER,
   USER_MULTI_FACTOR_AUTHENTICATION_METHOD,
@@ -39,6 +45,7 @@ import {
   assertEveryEntrySucceeded,
   type ExampleBundle,
   findPatient,
+  listEntryFailures,
   moveDatesToDay,
   type PatientName,
   readContactEmail,
@@ -56,6 +63,7 @@ import {
 export interface ExampleSettings {
   clientIdentifier: string;
   clientSecret: string;
+  demoPatientEmails: string[];
   patientPassword: string;
   portalProjectIdentifier: string;
   serverAddress: string;
@@ -97,8 +105,14 @@ interface ExampleDependent {
 
 interface PortalAccessPolicies {
   accessPolicy: WithId<AccessPolicy>;
+  demoPatientAccessPolicy: WithId<AccessPolicy>;
   familyAccessPolicy: WithId<AccessPolicy>;
   limitedFamilyAccessPolicy: WithId<AccessPolicy>;
+}
+
+interface OwnAccessPolicyChange {
+  ownAccessPolicy: WithId<AccessPolicy>;
+  replacedAccessPolicy: WithId<AccessPolicy>;
 }
 
 interface PortalProject extends PortalAccessPolicies {
@@ -121,6 +135,12 @@ interface AccessPolicyUpdate {
 interface Account {
   membership: WithId<ProjectMembership>;
   message: string;
+}
+
+interface FamilyCareRequestDeletionParameters {
+  examplePatient: ExamplePatient;
+  medplumClient: MedplumClient;
+  patient: WithId<Patient>;
 }
 
 interface PatientAccount {
@@ -178,6 +198,12 @@ const FAMILY_ACCESS_POLICY_FILE: AccessPolicyFile = {
   purpose: "an account opens a dependent's record through the family policy",
 };
 
+const DEMO_PATIENT_ACCESS_POLICY_FILE: AccessPolicyFile = {
+  path: "data/core/demo-patient-access-policy.json",
+  purpose:
+    "the account of each patient that VITE_DEMO_PATIENTS lists holds the demo patients' policy, under which no family care request can be sent",
+};
+
 const LIMITED_FAMILY_ACCESS_POLICY_FILE: AccessPolicyFile = {
   path: "data/core/limited-family-access-policy.json",
   purpose:
@@ -202,6 +228,7 @@ const IF_MATCH_HEADER = "If-Match";
 const VARIABLE_NAME = {
   CLIENT_IDENTIFIER: "MEDPLUM_CLIENT_IDENTIFIER",
   CLIENT_SECRET: "MEDPLUM_CLIENT_SECRET",
+  DEMO_PATIENTS: "VITE_DEMO_PATIENTS",
   PATIENT_PASSWORD: "EXAMPLE_PATIENT_PASSWORD",
   PROJECT_IDENTIFIER: "VITE_MEDPLUM_PROJECT_IDENTIFIER",
   SERVER_ADDRESS: "VITE_MEDPLUM_SERVER_ADDRESS",
@@ -211,6 +238,8 @@ const MULTI_FACTOR_AUTHENTICATION_RESET_MESSAGE =
   "Turned off the multi-factor authentication on their account.";
 const PASSWORD_SET_MESSAGE = `Set their password to ${VARIABLE_NAME.PATIENT_PASSWORD}.`;
 const SIGN_IN_INSTRUCTION = `Sign in to the portal with any of these emails and ${VARIABLE_NAME.PATIENT_PASSWORD}.`;
+const DEMO_PATIENT_ACCESS_POLICY_MESSAGE = `Gave their account the demo patients' access policy, under which no family care request can be sent, since ${VARIABLE_NAME.DEMO_PATIENTS} lists them.`;
+const PORTAL_ACCESS_POLICY_MESSAGE = `Gave their account the portal's access policy back, since ${VARIABLE_NAME.DEMO_PATIENTS} does not list them.`;
 
 const DEPENDENT_APPROVAL_BASIS = "Parent of a minor";
 const DEPENDENT_APPROVAL_IDENTIFIER_SYSTEM =
@@ -219,6 +248,23 @@ const AGE_OF_MAJORITY_IN_YEARS = 18;
 
 const nameSettingsFile = (mode: string): string =>
   mode === DEVELOPMENT_MODE ? DEVELOPMENT_SETTINGS_FILE : `.env.${mode}.local`;
+
+const readDemoPatientEmails = ({
+  environment,
+  mode,
+}: ReadSettingsParameters): string[] => {
+  const value = environment[VARIABLE_NAME.DEMO_PATIENTS];
+  if (!value) {
+    return [];
+  }
+  const demoPatients = demoPatientListSchema.safeParse(value);
+  if (!demoPatients.success) {
+    throw new Error(
+      `Set ${VARIABLE_NAME.DEMO_PATIENTS} in ${nameSettingsFile(mode)} to a list of demo patients, or leave it blank. The README's "Getting started" section says what it holds.\n${z.prettifyError(demoPatients.error)}`,
+    );
+  }
+  return demoPatients.data.map(({ email }) => email.toLowerCase());
+};
 
 export const readSettings = ({
   environment,
@@ -236,6 +282,7 @@ export const readSettings = ({
   return {
     clientIdentifier: readRequiredVariable(VARIABLE_NAME.CLIENT_IDENTIFIER),
     clientSecret: readRequiredVariable(VARIABLE_NAME.CLIENT_SECRET),
+    demoPatientEmails: readDemoPatientEmails({ environment, mode }),
     patientPassword: readRequiredVariable(VARIABLE_NAME.PATIENT_PASSWORD),
     portalProjectIdentifier: readRequiredVariable(
       VARIABLE_NAME.PROJECT_IDENTIFIER,
@@ -287,14 +334,31 @@ const assertEveryEmailIsOwn = (examplePatients: ExamplePatient[]): void => {
   }
 };
 
+const assertEveryDemoPatientIsExamplePatient = (
+  examplePatients: ExamplePatient[],
+  demoPatientEmails: string[],
+): void => {
+  const exampleEmails = examplePatients.map(({ email }) => email.toLowerCase());
+  const otherEmail = demoPatientEmails.find(
+    (email) => !exampleEmails.includes(email),
+  );
+  if (otherEmail) {
+    throw new Error(
+      `Loading stopped before writing anything: ${VARIABLE_NAME.DEMO_PATIENTS} lists ${otherEmail}, which belongs to no example patient, so the loader cannot keep that account from sending family care requests. List only the example patients that the README's "Example data" section lists.`,
+    );
+  }
+};
+
 const readExamplePatients = (
   exampleBundles: ExampleBundle[],
   day: Temporal.PlainDate,
+  demoPatientEmails: string[],
 ): ExamplePatient[] => {
   const examplePatients = exampleBundles.map((exampleBundle) =>
     readExamplePatient(exampleBundle, day),
   );
   assertEveryEmailIsOwn(examplePatients);
+  assertEveryDemoPatientIsExamplePatient(examplePatients, demoPatientEmails);
   return examplePatients;
 };
 
@@ -422,6 +486,11 @@ const findPortalAccessPolicies = async (
     project,
     PORTAL_ACCESS_POLICY_FILE,
   ),
+  demoPatientAccessPolicy: await findAccessPolicy(
+    medplumClient,
+    project,
+    DEMO_PATIENT_ACCESS_POLICY_FILE,
+  ),
   familyAccessPolicy: await findAccessPolicy(
     medplumClient,
     project,
@@ -507,6 +576,7 @@ const assertMembershipHasOnlyPortalAccessPolicies = (
   membership: ProjectMembership,
   {
     accessPolicy,
+    demoPatientAccessPolicy,
     examplePatient,
     familyAccessPolicy,
     limitedFamilyAccessPolicy,
@@ -526,6 +596,7 @@ const assertMembershipHasOnlyPortalAccessPolicies = (
   }
   const portalAccessPolicies = [
     accessPolicy,
+    demoPatientAccessPolicy,
     familyAccessPolicy,
     limitedFamilyAccessPolicy,
   ].map((portalAccessPolicy) => getReferenceString(portalAccessPolicy));
@@ -537,7 +608,7 @@ const assertMembershipHasOnlyPortalAccessPolicies = (
     )
   ) {
     throw new Error(
-      `${patientName}'s records loaded, but their account has an access policy other than the portal's "${accessPolicy.name}", "${familyAccessPolicy.name}" and "${limitedFamilyAccessPolicy.name}", which may let them read or change records the portal's policies keep from them, so their sign-in was left as it is. Give their project membership only the portal's policies, as the README's "Patient access" section describes, then load again.`,
+      `${patientName}'s records loaded, but their account has an access policy other than the portal's "${accessPolicy.name}", "${demoPatientAccessPolicy.name}", "${familyAccessPolicy.name}" and "${limitedFamilyAccessPolicy.name}", which may let them read or change records the portal's policies keep from them, so their sign-in was left as it is. Give their project membership only the portal's policies, as the README's "Patient access" section describes, then load again.`,
     );
   }
 };
@@ -668,13 +739,66 @@ const restoreSignIn = async (
     : [PASSWORD_SET_MESSAGE];
 };
 
-const invitePatient = async ({
-  accessPolicy,
-  examplePatient,
-  medplumClient,
-  patient,
-  project,
-}: AccountParameters): Promise<WithId<ProjectMembership>> => {
+const isDemoPatient = ({ examplePatient, settings }: AccountParameters) =>
+  settings.demoPatientEmails.includes(examplePatient.email.toLowerCase());
+
+const chooseOwnAccessPolicy = (
+  parameters: AccountParameters,
+): OwnAccessPolicyChange =>
+  isDemoPatient(parameters)
+    ? {
+        ownAccessPolicy: parameters.demoPatientAccessPolicy,
+        replacedAccessPolicy: parameters.accessPolicy,
+      }
+    : {
+        ownAccessPolicy: parameters.accessPolicy,
+        replacedAccessPolicy: parameters.demoPatientAccessPolicy,
+      };
+
+const replaceAccessPolicyReference = (
+  reference: Reference<AccessPolicy>,
+  { ownAccessPolicy, replacedAccessPolicy }: OwnAccessPolicyChange,
+): Reference<AccessPolicy> =>
+  reference.reference === getReferenceString(replacedAccessPolicy)
+    ? createReference(ownAccessPolicy)
+    : reference;
+
+const updateOwnAccessPolicy = async (
+  membership: WithId<ProjectMembership>,
+  parameters: AccountParameters,
+): Promise<string[]> => {
+  const change = chooseOwnAccessPolicy(parameters);
+  if (
+    !listMembershipAccessPolicies(membership).includes(
+      getReferenceString(change.replacedAccessPolicy),
+    )
+  ) {
+    return [];
+  }
+  await parameters.medplumClient.updateResource(
+    {
+      ...membership,
+      accessPolicy:
+        membership.accessPolicy &&
+        replaceAccessPolicyReference(membership.accessPolicy, change),
+      access: membership.access?.map((entry) => ({
+        ...entry,
+        policy: replaceAccessPolicyReference(entry.policy, change),
+      })),
+    },
+    { headers: { [IF_MATCH_HEADER]: `W/"${membership.meta?.versionId}"` } },
+  );
+  return [
+    isDemoPatient(parameters)
+      ? DEMO_PATIENT_ACCESS_POLICY_MESSAGE
+      : PORTAL_ACCESS_POLICY_MESSAGE,
+  ];
+};
+
+const invitePatient = async (
+  parameters: AccountParameters,
+): Promise<WithId<ProjectMembership>> => {
+  const { examplePatient, medplumClient, patient, project } = parameters;
   const invitation = await medplumClient.invite(project.id, {
     resourceType: RESOURCE_TYPE.PATIENT,
     ...examplePatient.name,
@@ -682,7 +806,9 @@ const invitePatient = async ({
     sendEmail: false,
     membership: {
       profile: createReference(patient),
-      accessPolicy: createReference(accessPolicy),
+      accessPolicy: createReference(
+        chooseOwnAccessPolicy(parameters).ownAccessPolicy,
+      ),
     },
   });
   if (
@@ -707,6 +833,10 @@ const createOrRestoreAccount = async (
   );
   const membership = existingMembership ?? (await invitePatient(parameters));
   assertMembershipHasOnlyPortalAccessPolicies(membership, parameters);
+  const accessPolicyMessages = await updateOwnAccessPolicy(
+    membership,
+    parameters,
+  );
   const signInMessages = await restoreSignIn({ ...parameters, membership });
   const { email, name } = parameters.examplePatient;
   const accountMessage = existingMembership
@@ -714,8 +844,80 @@ const createOrRestoreAccount = async (
     : `Invited ${formatPatientName(name)}, ${email}.`;
   return {
     membership,
-    message: [accountMessage, ...signInMessages].join(" "),
+    message: [accountMessage, ...accessPolicyMessages, ...signInMessages].join(
+      " ",
+    ),
   };
+};
+
+const listFamilyCareRequests = async ({
+  medplumClient,
+  patient,
+}: FamilyCareRequestDeletionParameters): Promise<WithId<Consent>[]> => {
+  const searchRequest: SearchRequest<Consent> = {
+    resourceType: RESOURCE_TYPE.CONSENT,
+    filters: [
+      {
+        code: SEARCH_PARAMETER.ACTOR,
+        operator: Operator.EQUALS,
+        value: getReferenceString(patient),
+      },
+      {
+        code: SEARCH_PARAMETER.STATUS,
+        operator: Operator.EQUALS,
+        value: CONSENT_STATUS.PROPOSED,
+      },
+      {
+        code: SEARCH_PARAMETER.SCOPE,
+        operator: Operator.EQUALS,
+        value: PRIVACY_CONSENT_SEARCH_TOKEN,
+      },
+    ],
+    sortRules: [{ code: SEARCH_PARAMETER.ID }],
+  };
+  const requests: WithId<Consent>[] = [];
+  for await (const page of medplumClient.searchResourcePages(
+    searchRequest.resourceType,
+    formatSearchQuery(searchRequest),
+  )) {
+    requests.push(...page);
+  }
+  return requests.filter(
+    ({ meta }) => meta?.author?.reference === getReferenceString(patient),
+  );
+};
+
+const assertEveryRequestWasDeleted = (
+  response: Bundle,
+  patientName: string,
+): void => {
+  const failures = listEntryFailures(response);
+  if (failures.length > 0) {
+    throw new Error(
+      `Medplum did not delete every family care request sent from ${patientName}'s account, and answered: ${failures.join("; ")}. Load again to delete the rest.`,
+    );
+  }
+};
+
+const deleteFamilyCareRequests = async (
+  parameters: FamilyCareRequestDeletionParameters,
+): Promise<string> => {
+  const requests = await listFamilyCareRequests(parameters);
+  const patientName = formatPatientName(parameters.examplePatient.name);
+  if (requests.length > 0) {
+    const response = await parameters.medplumClient.executeBatch({
+      resourceType: RESOURCE_TYPE.BUNDLE,
+      type: BUNDLE_TYPE.BATCH,
+      entry: requests.map((request) => ({
+        request: {
+          method: BUNDLE_REQUEST_METHOD.DELETE,
+          url: getReferenceString(request),
+        },
+      })),
+    });
+    assertEveryRequestWasDeleted(response, patientName);
+  }
+  return `Family care requests deleted from ${patientName}'s account, which ${VARIABLE_NAME.DEMO_PATIENTS} lists: ${requests.length}.`;
 };
 
 const loadExamplePatient = async (
@@ -734,14 +936,25 @@ const loadExamplePatient = async (
     `Loaded ${response.entry?.length ?? 0} example resources for ${formatPatientName(examplePatient.name)} into project ${portalProject.project.name}.`,
   );
   const patient = findPatient(response);
-  const { membership, message } = await createOrRestoreAccount({
+  const accountParameters: AccountParameters = {
     ...portalProject,
     examplePatient,
     medplumClient,
     patient,
     settings,
-  });
+  };
+  const { membership, message } =
+    await createOrRestoreAccount(accountParameters);
   report(message);
+  if (isDemoPatient(accountParameters)) {
+    report(
+      await deleteFamilyCareRequests({
+        examplePatient,
+        medplumClient,
+        patient,
+      }),
+    );
+  }
   return { membership, patient };
 };
 
@@ -972,7 +1185,11 @@ export const loadExampleData = async (
     shouldUpdateAccessPolicies,
     wait,
   } = parameters;
-  const examplePatients = readExamplePatients(exampleBundles, day);
+  const examplePatients = readExamplePatients(
+    exampleBundles,
+    day,
+    settings.demoPatientEmails,
+  );
   const exampleDependents = dependentBundles.map((dependentBundle) =>
     readExampleDependent(dependentBundle, day, examplePatients),
   );

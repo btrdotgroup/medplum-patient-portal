@@ -1,10 +1,12 @@
 import {
+  accessPolicySupportsInteraction,
   escapeSearchValue,
   formatSearchQuery,
   getReferenceString,
   MedplumClient,
   OperationOutcomeError,
   Operator,
+  type AccessPolicyInteraction,
   type Filter,
   type IncludeTarget,
   type MedplumRequestOptions,
@@ -73,6 +75,8 @@ interface PageWithIncludedResources<PageResource> {
   page: SearchPage<PageResource>;
 }
 
+const PROFILE_REFRESHED_EVENT = "profileRefreshed";
+
 const DATED_RECORDS_START: SearchPosition = { hasDate: true, offset: 0 };
 const UNDATED_RECORDS_START: SearchPosition = { hasDate: false, offset: 0 };
 
@@ -92,6 +96,36 @@ export default class MedplumService {
     return new MedplumClient({
       baseUrl: configuration.medplumServerAddress,
     });
+  }
+
+  protected allowsInteractions(
+    interactions: [ResourceType, AccessPolicyInteraction][],
+  ): boolean {
+    const accessPolicy = this.medplumClient.getAccessPolicy();
+    return (
+      !accessPolicy ||
+      interactions.every(([resourceType, interaction]) =>
+        accessPolicySupportsInteraction(
+          accessPolicy,
+          interaction,
+          resourceType,
+        ),
+      )
+    );
+  }
+
+  protected subscribeToAccessPolicy(
+    onProfileRefreshed: () => void,
+  ): () => void {
+    this.medplumClient.addEventListener(
+      PROFILE_REFRESHED_EVENT,
+      onProfileRefreshed,
+    );
+    return () =>
+      this.medplumClient.removeEventListener(
+        PROFILE_REFRESHED_EVENT,
+        onProfileRefreshed,
+      );
   }
 
   protected async countResources(

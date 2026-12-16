@@ -10,6 +10,7 @@ import type {
 
 type FamilyCareContextType = {
   consentListState: AsynchronousResultState<WithId<Consent>[]>;
+  isRequestAllowed: boolean;
   listConsents: () => Promise<Nullable<WithId<Consent>[]>>;
   sendRequest: (request: FamilyCareRequest) => Promise<void>;
 };

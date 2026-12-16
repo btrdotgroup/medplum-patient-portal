@@ -1,6 +1,5 @@
 import {
   AccessPolicyInteraction,
-  accessPolicySupportsInteraction,
   createReference,
   getReferenceString,
   isResource,
@@ -12,7 +11,6 @@ import {
   type WithId,
 } from "@medplum/core";
 import type {
-  AccessPolicy,
   Appointment,
   Bundle,
   Location,
@@ -46,8 +44,6 @@ const OPEN_TIME_COUNT = 1000;
 
 const BOOKING_TIME_LIMIT_IN_MILLISECONDS = 30 * 1000;
 
-const PROFILE_REFRESHED_EVENT = "profileRefreshed";
-
 const NOT_INACTIVE_FILTER: Filter = {
   code: SEARCH_PARAMETER.ACTIVE,
   operator: Operator.NOT,
@@ -80,26 +76,15 @@ export default class BookingService extends MedplumService {
     },
   ];
 
-  isBookingAllowed = (): boolean => {
-    const accessPolicy = this.medplumClient.getAccessPolicy();
-    return !accessPolicy || BookingService.allowsBooking(accessPolicy);
-  };
+  isBookingAllowed = (): boolean =>
+    this.allowsInteractions(BOOKING_INTERACTIONS);
 
   subscribeToBookingAccess = (
     onBookingAccessChange: (isBookingAllowed: boolean) => void,
-  ): (() => void) => {
-    const readBookingAccess = () =>
-      onBookingAccessChange(this.isBookingAllowed());
-    this.medplumClient.addEventListener(
-      PROFILE_REFRESHED_EVENT,
-      readBookingAccess,
+  ): (() => void) =>
+    this.subscribeToAccessPolicy(() =>
+      onBookingAccessChange(this.isBookingAllowed()),
     );
-    return () =>
-      this.medplumClient.removeEventListener(
-        PROFILE_REFRESHED_EVENT,
-        readBookingAccess,
-      );
-  };
 
   listBookingDirectory = async (): Promise<
     ServiceResponse<BookingDirectory>
@@ -201,12 +186,6 @@ export default class BookingService extends MedplumService {
         maxRetries: 0,
         signal: AbortSignal.timeout(BOOKING_TIME_LIMIT_IN_MILLISECONDS),
       },
-    );
-  }
-
-  private static allowsBooking(accessPolicy: AccessPolicy): boolean {
-    return BOOKING_INTERACTIONS.every(([resourceType, interaction]) =>
-      accessPolicySupportsInteraction(accessPolicy, interaction, resourceType),
     );
   }
 

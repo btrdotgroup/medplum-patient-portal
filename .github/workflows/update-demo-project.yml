@@ -8,6 +8,7 @@ on:
       - data/**
       - scripts/**
       - "!scripts/**/*.test.ts"
+      - src/apps/frontend/configuration/demo-patients.ts
       - src/apps/frontend/constants/fhir.ts
       - .github/workflows/update-demo-project.yml
   workflow_dispatch:
@@ -47,6 +48,7 @@ jobs:
           EXAMPLE_PATIENT_PASSWORD: ${{ vars.EXAMPLE_PATIENT_PASSWORD }}
           VITE_MEDPLUM_SERVER_ADDRESS: ${{ vars.VITE_MEDPLUM_SERVER_ADDRESS }}
           VITE_MEDPLUM_PROJECT_IDENTIFIER: ${{ vars.VITE_MEDPLUM_PROJECT_IDENTIFIER }}
+          VITE_DEMO_PATIENTS: ${{ vars.VITE_DEMO_PATIENTS }}
         run: |
           for name in MEDPLUM_CLIENT_IDENTIFIER MEDPLUM_CLIENT_SECRET; do
             if [ -z "${!name}" ]; then
@@ -54,7 +56,7 @@ jobs:
               exit 1
             fi
           done
-          for name in EXAMPLE_PATIENT_PASSWORD VITE_MEDPLUM_SERVER_ADDRESS VITE_MEDPLUM_PROJECT_IDENTIFIER; do
+          for name in EXAMPLE_PATIENT_PASSWORD VITE_MEDPLUM_SERVER_ADDRESS VITE_MEDPLUM_PROJECT_IDENTIFIER VITE_DEMO_PATIENTS; do
             if [ -z "${!name}" ]; then
               echo "::error::Neither the demo environment nor the repository sets the variable $name."
               exit 1
