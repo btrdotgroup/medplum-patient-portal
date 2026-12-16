@@ -41,7 +41,11 @@ import {
 } from "../test-medplum";
 import { TestProviders } from "../test-providers";
 import { FIRST_PAGE_WAIT } from "../test-timeouts";
-import { silenceExpectedRenderError } from "../test-render-error";
+import {
+  createPatientWithUnreadableName,
+  silenceExpectedRenderError,
+  UNREADABLE_NAME_FAILURE,
+} from "../test-render-error";
 import { ApplicationRoutes } from "./index";
 import { routeObjects } from "./route-objects";
 
@@ -184,8 +188,6 @@ const recordWhetherNextClickIsLeftToTheBrowser = () => {
 
 const UNREADABLE_PRESCRIPTION_FAILURE = "toSorted is not a function";
 
-const UNREADABLE_NAME_FAILURE = "Synthetic failure";
-
 const createPrescriptionThatCannotBeDrawn = (medplum: MockClient) =>
   createMedicationRequest(medplum, "Synthetic amoxicillin", "2026-11-01", {
     dosageInstruction: {
@@ -201,19 +203,6 @@ const correctPrescription = (
     ...prescription,
     dosageInstruction: [{ text: "Take one tablet by mouth every 8 hours" }],
   });
-
-const createPatientWithUnreadableName = () => {
-  const reading = { isNameReadable: false };
-  const patient = Object.defineProperty({ ...HomerSimpson }, "name", {
-    get: () => {
-      if (!reading.isNameReadable) {
-        throw new Error(UNREADABLE_NAME_FAILURE);
-      }
-      return HomerSimpson.name;
-    },
-  });
-  return { patient, reading };
-};
 
 const STORAGE_FAILURE = "Synthetic storage failure";
 

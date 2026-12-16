@@ -47,6 +47,9 @@ const readLastActivity = (): number => {
   return storedActivity > 0 ? storedActivity : writeLastActivity();
 };
 
+const hasSignOutTimePassed = (): boolean =>
+  Date.now() - readLastActivity() >= SIGN_OUT_DELAY_MILLISECONDS;
+
 const noteSignOutAfterInactivity = (idleMilliseconds: number) => {
   if (idleMilliseconds >= SIGN_OUT_DELAY_MILLISECONDS) {
     sessionStorage.setItem(constant.INACTIVITY_SIGN_OUT_STORAGE_KEY, "true");
@@ -210,17 +213,40 @@ const useInactivityTimer = ({
   ]);
 };
 
+const useSignOutIfTimeRanOut = (
+  setIsSignOutWarningOpen: (isOpen: boolean) => void,
+  signOutAfterInactivity: () => Promise<void>,
+) => {
+  const { isUserAuthenticated } = useAuthenticationContext();
+
+  return useCallback((): boolean => {
+    if (!isUserAuthenticated || !hasSignOutTimePassed()) {
+      return false;
+    }
+    setIsSignOutWarningOpen(false);
+    void signOutAfterInactivity();
+    return true;
+  }, [isUserAuthenticated, setIsSignOutWarningOpen, signOutAfterInactivity]);
+};
+
 export const InactivityProvider: FC<PropsWithChildren> = ({ children }) => {
   const [isSignOutWarningOpen, setIsSignOutWarningOpen] = useState(false);
   const lastActivityReference = useRef(0);
+  const signOutAfterInactivity = useSignOutAfterInactivity();
+  const signOutIfTimeRanOut = useSignOutIfTimeRanOut(
+    setIsSignOutWarningOpen,
+    signOutAfterInactivity,
+  );
   const recordActivity = useCallback(() => {
+    if (signOutIfTimeRanOut()) {
+      return;
+    }
     const millisecondsSinceRecorded =
       Date.now() - lastActivityReference.current;
     if (millisecondsSinceRecorded >= ACTIVITY_RECORDING_INTERVAL_MILLISECONDS) {
       lastActivityReference.current = writeLastActivity();
     }
-  }, []);
-  const signOutAfterInactivity = useSignOutAfterInactivity();
+  }, [signOutIfTimeRanOut]);
 
   useActivityRecording(isSignOutWarningOpen, recordActivity);
   useInactivityTimer({
@@ -230,9 +256,12 @@ export const InactivityProvider: FC<PropsWithChildren> = ({ children }) => {
   });
 
   const staySignedIn = useCallback(() => {
+    if (signOutIfTimeRanOut()) {
+      return;
+    }
     lastActivityReference.current = writeLastActivity();
     setIsSignOutWarningOpen(false);
-  }, []);
+  }, [signOutIfTimeRanOut]);
 
   const value = useMemo(
     () => ({ isSignOutWarningOpen, staySignedIn }),

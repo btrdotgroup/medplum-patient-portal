@@ -1,5 +1,6 @@
 import { Outlet } from "react-router";
 
+import { SignOutWarning } from "../components";
 import { configuration } from "../configuration";
 import routes from "../constants/routes";
 import {
@@ -50,122 +51,130 @@ export const routeObjects = [
     element: (
       <InactivityProvider>
         <Outlet />
+        <SignOutWarning />
       </InactivityProvider>
     ),
     errorElement: <ApplicationError />,
     children: [
       {
-        element: <PublicRoute />,
-        children: [
-          { path: routes.SIGN_IN, element: <SignIn /> },
-          ...(configuration.isSignUpEnabled
-            ? [{ path: routes.SIGN_UP, element: <SignUp /> }]
-            : []),
-        ],
-      },
-      {
-        element: <ProtectedRoute />,
+        errorElement: <ApplicationError />,
         children: [
           {
-            element: (
-              <PatientProvider>
-                <FamilyCareProvider>
-                  <BookingAccessProvider>
-                    <ApplicationLayout>
-                      <CarePlanProvider>
-                        <AppointmentProvider>
-                          <RecordSourceProvider>
-                            <RecordChoiceOutlet />
-                          </RecordSourceProvider>
-                        </AppointmentProvider>
-                      </CarePlanProvider>
-                    </ApplicationLayout>
-                  </BookingAccessProvider>
-                </FamilyCareProvider>
-              </PatientProvider>
-            ),
+            element: <PublicRoute />,
+            children: [
+              { path: routes.SIGN_IN, element: <SignIn /> },
+              ...(configuration.isSignUpEnabled
+                ? [{ path: routes.SIGN_UP, element: <SignUp /> }]
+                : []),
+            ],
+          },
+          {
+            element: <ProtectedRoute />,
             children: [
               {
-                errorElement: <PageError />,
+                element: (
+                  <PatientProvider>
+                    <FamilyCareProvider>
+                      <BookingAccessProvider>
+                        <ApplicationLayout>
+                          <CarePlanProvider>
+                            <AppointmentProvider>
+                              <RecordSourceProvider>
+                                <RecordChoiceOutlet />
+                              </RecordSourceProvider>
+                            </AppointmentProvider>
+                          </CarePlanProvider>
+                        </ApplicationLayout>
+                      </BookingAccessProvider>
+                    </FamilyCareProvider>
+                  </PatientProvider>
+                ),
                 children: [
-                  { path: routes.HOME, element: <Home /> },
                   {
-                    path: routes.HEALTH_PROFILE,
-                    element: (
-                      <MedicationRequestProvider key={routes.HEALTH_PROFILE}>
-                        <AllergyIntoleranceProvider>
-                          <HealthProfile />
-                        </AllergyIntoleranceProvider>
-                      </MedicationRequestProvider>
-                    ),
+                    errorElement: <PageError />,
+                    children: [
+                      { path: routes.HOME, element: <Home /> },
+                      {
+                        path: routes.HEALTH_PROFILE,
+                        element: (
+                          <MedicationRequestProvider
+                            key={routes.HEALTH_PROFILE}
+                          >
+                            <AllergyIntoleranceProvider>
+                              <HealthProfile />
+                            </AllergyIntoleranceProvider>
+                          </MedicationRequestProvider>
+                        ),
+                      },
+                      {
+                        path: routes.MEDICATIONS,
+                        element: (
+                          <MedicationRequestProvider key={routes.MEDICATIONS}>
+                            <Medications />
+                          </MedicationRequestProvider>
+                        ),
+                      },
+                      {
+                        path: routes.TEST_RESULTS,
+                        element: (
+                          <DiagnosticReportProvider>
+                            <TestResults />
+                          </DiagnosticReportProvider>
+                        ),
+                      },
+                      {
+                        path: routes.HEALTH_RECORDS,
+                        element: (
+                          <ConditionProvider>
+                            <AllergyIntoleranceProvider>
+                              <ProcedureProvider>
+                                <ImmunizationProvider>
+                                  <ObservationProvider>
+                                    <HealthRecords />
+                                  </ObservationProvider>
+                                </ImmunizationProvider>
+                              </ProcedureProvider>
+                            </AllergyIntoleranceProvider>
+                          </ConditionProvider>
+                        ),
+                      },
+                      {
+                        path: routes.APPOINTMENTS,
+                        element: (
+                          <AppointmentListProvider>
+                            <Appointments />
+                          </AppointmentListProvider>
+                        ),
+                      },
+                      {
+                        path: routes.BOOK_APPOINTMENT,
+                        element: (
+                          <BookingProvider>
+                            <BookAppointment />
+                          </BookingProvider>
+                        ),
+                      },
+                      {
+                        path: routes.CARE_PLANS,
+                        element: (
+                          <CarePlanListProvider>
+                            <GoalProvider>
+                              <ServiceRequestProvider>
+                                <CareTeamProvider>
+                                  <CarePlans />
+                                </CareTeamProvider>
+                              </ServiceRequestProvider>
+                            </GoalProvider>
+                          </CarePlanListProvider>
+                        ),
+                      },
+                      {
+                        path: routes.PEOPLE_AND_ACCESS,
+                        element: <PeopleAndAccess />,
+                      },
+                      { path: "*", element: <NotFound /> },
+                    ],
                   },
-                  {
-                    path: routes.MEDICATIONS,
-                    element: (
-                      <MedicationRequestProvider key={routes.MEDICATIONS}>
-                        <Medications />
-                      </MedicationRequestProvider>
-                    ),
-                  },
-                  {
-                    path: routes.TEST_RESULTS,
-                    element: (
-                      <DiagnosticReportProvider>
-                        <TestResults />
-                      </DiagnosticReportProvider>
-                    ),
-                  },
-                  {
-                    path: routes.HEALTH_RECORDS,
-                    element: (
-                      <ConditionProvider>
-                        <AllergyIntoleranceProvider>
-                          <ProcedureProvider>
-                            <ImmunizationProvider>
-                              <ObservationProvider>
-                                <HealthRecords />
-                              </ObservationProvider>
-                            </ImmunizationProvider>
-                          </ProcedureProvider>
-                        </AllergyIntoleranceProvider>
-                      </ConditionProvider>
-                    ),
-                  },
-                  {
-                    path: routes.APPOINTMENTS,
-                    element: (
-                      <AppointmentListProvider>
-                        <Appointments />
-                      </AppointmentListProvider>
-                    ),
-                  },
-                  {
-                    path: routes.BOOK_APPOINTMENT,
-                    element: (
-                      <BookingProvider>
-                        <BookAppointment />
-                      </BookingProvider>
-                    ),
-                  },
-                  {
-                    path: routes.CARE_PLANS,
-                    element: (
-                      <CarePlanListProvider>
-                        <GoalProvider>
-                          <ServiceRequestProvider>
-                            <CareTeamProvider>
-                              <CarePlans />
-                            </CareTeamProvider>
-                          </ServiceRequestProvider>
-                        </GoalProvider>
-                      </CarePlanListProvider>
-                    ),
-                  },
-                  {
-                    path: routes.PEOPLE_AND_ACCESS,
-                    element: <PeopleAndAccess />,
-                  },
-                  { path: "*", element: <NotFound /> },
                 ],
               },
             ],

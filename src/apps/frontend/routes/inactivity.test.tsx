@@ -20,6 +20,11 @@ import "../pages/landing/landing.page";
 import { AuthenticationProvider } from "../providers";
 import { MINUTE_IN_MILLISECONDS } from "../test-medplum";
 import { TestProviders } from "../test-providers";
+import {
+  createPatientWithUnreadableName,
+  silenceExpectedRenderError,
+  UNREADABLE_NAME_FAILURE,
+} from "../test-render-error";
 import { FIRST_PAGE_WAIT } from "../test-timeouts";
 import { ApplicationRoutes } from "./index";
 import { routeObjects } from "./route-objects";
@@ -456,6 +461,83 @@ describe("Sign-out after a period without activity", () => {
     vi.setSystemTime(Date.now() + SIGN_OUT_DELAY);
     document.dispatchEvent(new Event("visibilitychange"));
 
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(signOutRequest).toHaveBeenCalledOnce();
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+  });
+
+  it("signs out, and does not count as activity, a key press made after the time ran out but before the tab checked", async () => {
+    const { router, signOutRequest } = await renderSignedIn(routes.MEDICATIONS);
+
+    vi.setSystemTime(Date.now() + SIGN_OUT_DELAY);
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(signOutRequest).toHaveBeenCalledOnce();
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+  });
+
+  it("counts a key press on the sign-in page as activity, though the last activity stored is more than 15 minutes old", async () => {
+    localStorage.setItem(
+      constant.LAST_ACTIVITY_STORAGE_KEY,
+      String(Date.now() - SIGN_OUT_DELAY),
+    );
+    const medplum = new MockClient({ profile: HomerSimpson });
+    medplum.mock.setProfile(undefined);
+    const signOutRequest = answerSignOutRequest(medplum);
+    renderPortal(medplum, routes.SIGN_IN);
+    await screen.findByTestId("email");
+
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+
+    expect(
+      Number(localStorage.getItem(constant.LAST_ACTIVITY_STORAGE_KEY)),
+    ).toBeGreaterThan(Date.now() - SIGN_OUT_DELAY);
+    await passTime(constant.INACTIVITY_NOTICE_DELAY_MILLISECONDS);
+    expect(signOutRequest).not.toHaveBeenCalled();
+    expect(
+      screen.queryByTestId("inactivity-sign-out-notice"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("signs out, and does not keep the patient signed in, when Stay signed in is pressed after the time ran out", async () => {
+    const { answer, finishSignOutRequest } = holdSignOutRequest();
+    const { medplum, signOutRequest } = createSignedInClient(answer);
+    const { router } = renderPortal(medplum, routes.MEDICATIONS);
+    await screen.findByTestId("sign-out");
+    await passTime(WARNING_DELAY);
+    const staySignedIn = await screen.findByTestId("stay-signed-in");
+
+    vi.setSystemTime(Date.now() + WARNING_LENGTH);
+    fireEvent.click(staySignedIn);
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("stay-signed-in")).not.toBeInTheDocument(),
+    );
+    expect(signOutRequest).toHaveBeenCalledOnce();
+    await finishSignOutRequest();
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+  });
+
+  it("warns and signs out a patient left on the screen shown when the app around the page fails", async () => {
+    silenceExpectedRenderError(UNREADABLE_NAME_FAILURE);
+    const { patient } = createPatientWithUnreadableName();
+    const medplum = new MockClient({ profile: patient });
+    const signOutRequest = answerSignOutRequest(medplum);
+    const { router } = renderPortal(medplum, routes.HOME);
+    await screen.findByTestId("application-error");
+
+    await passTime(WARNING_DELAY);
+    expect(await screen.findByTestId("sign-out-warning")).toBeInTheDocument();
+
+    await passTime(WARNING_LENGTH);
     expect(
       await screen.findByTestId("inactivity-sign-out-notice"),
     ).toHaveTextContent(NOTICE_TEXT);
