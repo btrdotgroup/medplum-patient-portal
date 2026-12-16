@@ -17,6 +17,7 @@ import { ApplicationRoutes } from "../../routes";
 import { routeObjects } from "../../routes/route-objects";
 import { TestProviders } from "../../test-providers";
 import { KEY_CODE } from "../../test-key-code";
+import { showDatesInTimeZone } from "../../test-time-zone";
 import { FIRST_PAGE_WAIT } from "../../test-timeouts";
 import type { DemoPatient } from "../../types";
 import { COPIED_STATUS_MILLISECONDS } from "./landing-content";
@@ -454,6 +455,96 @@ describe("Landing", () => {
     expect(screen.getByTestId("tour-panel")).not.toHaveTextContent("Booked");
   });
 
+  it.each([
+    ["America/Chicago", "2027-01-10T10:30:00Z", "Jan 24", "Jan 10, 2027"],
+    ["America/New_York", "2027-01-10T10:30:00Z", "Jan 24", "Jan 10, 2027"],
+    ["Asia/Kolkata", "2027-01-10T10:30:00Z", "Jan 24", "Jan 10, 2027"],
+    ["Pacific/Kiritimati", "2027-01-10T10:30:00Z", "Jan 25", "Jan 11, 2027"],
+    ["Pacific/Pago_Pago", "2027-01-10T10:30:00Z", "Jan 23", "Jan 9, 2027"],
+    ["America/Chicago", "2028-01-10T10:30:00Z", "Jan 24", "Jan 10, 2028"],
+  ])(
+    "draws Home for a visitor in %s at %s with the day they are on as Last received",
+    async (timeZone, now, nextVisitDay, lastReceived) => {
+      showDatesInTimeZone(timeZone);
+      vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+      vi.setSystemTime(new Date(now));
+      await renderLanding();
+
+      expect(screen.getByTestId("tour-home-next-visit")).toHaveTextContent(
+        `${nextVisitDay} · 10:30 AM`,
+      );
+      expect(screen.getByTestId("tour-home-last-received")).toHaveTextContent(
+        `Last received${lastReceived}`,
+      );
+    },
+  );
+
+  it("moves every date in the tour by the days since Eleanor's example data, and keeps the day the visitor opened it on past midnight", async () => {
+    showDatesInTimeZone("America/Chicago");
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    vi.setSystemTime(new Date(2027, 0, 10, 23, 59, 55));
+    allowMotion();
+    await renderLanding();
+    const readTourPanel = () => screen.getByTestId("tour-panel");
+
+    expect(screen.getByTestId("tour-home-last-received")).toHaveTextContent(
+      "Last receivedJan 10, 2027",
+    );
+
+    finishTourStep();
+    finishTourStep();
+    expect(new Date().getDate()).toBe(11);
+    expect(
+      screen.getByTestId("tour-appointments-next-visit"),
+    ).toHaveTextContent(/^January 24, 2027 · 10:30 AM \S/);
+    expect(readTourPanel()).toHaveTextContent("Eczema visitJan 1, 2027");
+    expect(readTourPanel()).toHaveTextContent("Dental checkupJun 20, 2025");
+
+    finishTourStep();
+    expect(readTourPanel()).toHaveTextContent(
+      "Dr. Mira Chen · prescribed Jan 1, 2027",
+    );
+    expect(readTourPanel()).toHaveTextContent(
+      "Dr. Ruth Alvarez · prescribed Nov 26, 2026",
+    );
+    expect(readTourPanel()).toHaveTextContent(
+      "Dr. Mira Chen · prescribed Aug 15, 2025",
+    );
+
+    finishTourStep();
+    expect(readTourPanel()).toHaveTextContent(
+      "Reference range 30–100 ng/mLDec 30, 2026",
+    );
+    expect(readTourPanel()).toHaveTextContent(
+      "Reference range 4–5.6 %Nov 26, 2026",
+    );
+
+    finishTourStep();
+    expect(
+      screen.getAllByTestId("tour-row").map((row) => row.textContent),
+    ).toEqual([
+      "EczemaCondition · Jan 1, 2027Oak Dermatology",
+      "Blood pressure 118/76 mmHgMeasurement · Jan 1, 2027Oak Dermatology",
+      "Seasonal allergic rhinitisCondition · Nov 26, 2026Pine Family Clinic",
+      "Grass pollenAllergy · Nov 26, 2026Pine Family Clinic",
+      "Body weight 68 kgMeasurement · Nov 26, 2026Pine Family Clinic",
+      "Influenza vaccineImmunization · Dec 18, 2025Pine Family Clinic",
+      "Skin biopsyProcedure · May 24, 2024Oak Dermatology",
+      "Penicillin · unconfirmedAllergy · May 24, 2024Oak Dermatology",
+    ]);
+
+    finishTourStep();
+    expect(readTourPanel()).toHaveTextContent(
+      "Since Jan 1, 2027 · Oak Dermatology",
+    );
+    expect(readTourPanel()).toHaveTextContent("Jun 20, 2025 · Maple Dental");
+
+    finishTourStep();
+    expect(readTourPanel()).toHaveTextContent(
+      "Basis: parent of a minor · ends Jun 29, 2037",
+    );
+  });
+
   it("draws Health profile with what the page shows: current treatment, medications and allergies", async () => {
     const user = userEvent.setup();
     await renderLanding();
@@ -602,6 +693,38 @@ describe("Landing", () => {
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
   });
 
+  it("opens the first page at its top, at the portal's address, after signing in from the demo patients' section and signing out on Home", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    vi.spyOn(medplum, "startLogin").mockResolvedValue({
+      login: "synthetic-login",
+      code: "synthetic-code",
+    });
+    vi.spyOn(medplum, "processCode").mockImplementation(async () => {
+      medplum.mock.setProfile(HomerSimpson);
+      return HomerSimpson;
+    });
+    vi.spyOn(medplum, "signOut").mockImplementation(async () => {
+      medplum.mock.setProfile(undefined);
+    });
+    const router = renderPortal(medplum, "/#demo");
+    await user.click(await findDemoSignIn());
+    expect(await screen.findByTestId("home-greeting")).toBeInTheDocument();
+    expect(router.state.location.hash).toBe("");
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    const scrollTo = vi.spyOn(window, "scrollTo").mockClear();
+
+    await user.click(screen.getByTestId("sign-out"));
+
+    expect(
+      await screen.findByTestId("landing", {}, FIRST_PAGE_WAIT),
+    ).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(routes.HOME);
+    expect(router.state.location.hash).toBe("");
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
   it("says why a demo sign-in failed and stays on the first page", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: null });
@@ -726,7 +849,10 @@ describe("Landing", () => {
     "brings a visitor who opens the address of the %s section to that section",
     async (sectionIdentifier) => {
       const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
-      renderPortal(new MockClient({ profile: null }), `/#${sectionIdentifier}`);
+      const router = renderPortal(
+        new MockClient({ profile: null }),
+        `/#${sectionIdentifier}`,
+      );
       await screen.findByTestId("landing", {}, FIRST_PAGE_WAIT);
 
       await waitFor(() =>
@@ -734,6 +860,7 @@ describe("Landing", () => {
           document.getElementById(sectionIdentifier),
         ),
       );
+      expect(router.state.location.hash).toBe(`#${sectionIdentifier}`);
     },
   );
 

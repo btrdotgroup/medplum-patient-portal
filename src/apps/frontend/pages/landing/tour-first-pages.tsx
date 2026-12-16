@@ -1,12 +1,7 @@
 import { Block } from "baseui/block";
 import { Button } from "baseui/button";
 import { StyledDivider } from "baseui/divider";
-import {
-  useState,
-  type FC,
-  type PropsWithChildren,
-  type ReactNode,
-} from "react";
+import type { FC, PropsWithChildren, ReactNode } from "react";
 
 import { RouterLink } from "../../components";
 import routes from "../../constants/routes";
@@ -24,16 +19,17 @@ import {
   RowList,
   StatusTag,
   Strong,
+  type TourDrawingProperties,
   VisitTime,
 } from "./drawing-parts";
+import {
+  EXAMPLE_DATA_DAY,
+  EXAMPLE_SOURCES,
+  findExampleVisitStart,
+  formatExampleDay,
+} from "./landing-content";
 import LandingIcon from "./landing-icon";
-import { EXAMPLE_SOURCES, findExampleVisitStart } from "./landing-content";
 import SourceBadge from "./source-badge";
-
-const useExampleVisitStart = () => {
-  const [visitStart] = useState(() => findExampleVisitStart(new Date()));
-  return visitStart;
-};
 
 const Count: FC<PropsWithChildren<{ isSmall?: boolean }>> = ({
   children,
@@ -91,8 +87,8 @@ const VisitDetail: FC<{
   </Block>
 );
 
-export const HomeDrawing: FC = () => {
-  const visitStart = useExampleVisitStart();
+export const HomeDrawing: FC<TourDrawingProperties> = ({ today }) => {
+  const visitStart = findExampleVisitStart(today);
   return (
     <Drawing
       columns={[
@@ -121,9 +117,9 @@ export const HomeDrawing: FC = () => {
         <Count>1</Count>
         <MutedText>Eczema care</MutedText>
       </DrawingCard>
-      <DrawingCard>
+      <DrawingCard testIdentifier="tour-home-last-received">
         <Kicker>Last received</Kicker>
-        <Count isSmall>Oct 29, 2026</Count>
+        <Count isSmall>{formatExampleDay(EXAMPLE_DATA_DAY, today)}</Count>
       </DrawingCard>
       <DrawingCard gridColumn={["1 / -1", "2 / 4"]}>
         <Kicker>4 sources</Kicker>
@@ -137,7 +133,7 @@ export const HomeDrawing: FC = () => {
   );
 };
 
-export const HEALTH_PROFILE_DRAWING = (
+export const HealthProfileDrawing: FC = () => (
   <Drawing testIdentifier="tour-health-profile">
     <DrawingCard>
       <Block
@@ -181,8 +177,8 @@ export const HEALTH_PROFILE_DRAWING = (
   </Drawing>
 );
 
-export const AppointmentsDrawing: FC = () => {
-  const visitStart = useExampleVisitStart();
+export const AppointmentsDrawing: FC<TourDrawingProperties> = ({ today }) => {
+  const visitStart = findExampleVisitStart(today);
   return (
     <Drawing
       columns={["minmax(0, 1fr)", "minmax(0, 1.5fr) minmax(0, 1fr)"]}
@@ -218,12 +214,12 @@ export const AppointmentsDrawing: FC = () => {
           rows={[
             {
               title: "Eczema visit",
-              note: "Oct 20, 2026",
+              note: formatExampleDay("2026-10-20", today),
               end: <SourceBadge source="Oak Dermatology" />,
             },
             {
               title: "Dental checkup",
-              note: "Apr 8, 2025",
+              note: formatExampleDay("2025-04-08", today),
               end: <SourceBadge source="Maple Dental" />,
             },
           ]}

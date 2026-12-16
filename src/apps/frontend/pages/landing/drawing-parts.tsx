@@ -16,6 +16,10 @@ const { colors } = landingTheme;
 
 type Responsive = string | string[];
 
+export interface TourDrawingProperties {
+  today: Date;
+}
+
 interface DrawingProperties extends BlockProps {
   columns?: Responsive;
   testIdentifier?: string;
@@ -175,6 +179,7 @@ export const RowList: FC<RowListProperties> = ({ rows }) => (
         key={index}
         shape={LIST_SHAPE.ROUND}
         endEnhancer={end ? () => end : undefined}
+        overrides={{ Root: { props: { "data-testid": "tour-row" } } }}
       >
         <ListItemLabel description={note}>{title}</ListItemLabel>
       </ListItem>

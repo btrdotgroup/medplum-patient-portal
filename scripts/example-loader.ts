@@ -41,6 +41,7 @@ import {
   SEARCH_PARAMETER,
   USER_MULTI_FACTOR_AUTHENTICATION_METHOD,
 } from "../src/apps/frontend/constants/fhir.ts";
+import constant from "../src/apps/frontend/constants/index.ts";
 import {
   assertEveryEntrySucceeded,
   type ExampleBundle,
@@ -244,7 +245,6 @@ const PORTAL_ACCESS_POLICY_MESSAGE = `Gave their account the portal's access pol
 const DEPENDENT_APPROVAL_BASIS = "Parent of a minor";
 const DEPENDENT_APPROVAL_IDENTIFIER_SYSTEM =
   "https://github.com/jalantechnologies/medplum-patient-portal/blob/main/data/example/dependents";
-const AGE_OF_MAJORITY_IN_YEARS = 18;
 
 const nameSettingsFile = (mode: string): string =>
   mode === DEVELOPMENT_MODE ? DEVELOPMENT_SETTINGS_FILE : `.env.${mode}.local`;
@@ -1019,7 +1019,7 @@ const grantDependent = async ({
 const findEighteenthBirthday = (birthDate: string | undefined) =>
   birthDate
     ? Temporal.PlainDate.from(birthDate)
-        .add({ years: AGE_OF_MAJORITY_IN_YEARS })
+        .add({ years: constant.AGE_OF_MAJORITY_IN_YEARS })
         .toString()
     : undefined;
 
