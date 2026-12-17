@@ -16,10 +16,29 @@ import type {
   ResourceType,
 } from "@medplum/fhirtypes";
 import { HomerSimpson, MockClient } from "@medplum/mock";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter, RouterProvider } from "react-router";
-import { describe, expect, it, vi, type MockInstance } from "vitest";
+import {
+  createMemoryRouter,
+  Outlet,
+  RouterProvider,
+  type RouteObject,
+} from "react-router";
+import {
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+  type MockInstance,
+} from "vitest";
 
 import constant from "../../constants";
 import {
@@ -40,9 +59,12 @@ import {
 import routes from "../../constants/routes";
 import {
   AllergyIntoleranceProvider,
+  AppointmentProvider,
+  BookingAccessProvider,
   CarePlanProvider,
   MedicationRequestProvider,
   PatientProvider,
+  RecordSourceProvider,
 } from "../../providers";
 import { KEY_CODE } from "../../test-key-code";
 import {
@@ -55,7 +77,9 @@ import {
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
 import { showDatesInChicago } from "../../test-time-zone";
+import Home from "../home/home.page";
 import HealthProfile from "./health-profile.page";
+import { STATUS_CHANGE_DELAY_MILLISECONDS } from "./settled-status.hook";
 
 const homer = createReference(HomerSimpson);
 
@@ -76,24 +100,22 @@ const createConfirmedAllergyIntolerance = (
     ),
   });
 
-const renderHealthProfile = (medplum: MockClient) => {
-  const router = createMemoryRouter(
-    [
-      {
-        path: routes.HEALTH_PROFILE,
-        element: (
-          <CarePlanProvider>
-            <MedicationRequestProvider>
-              <AllergyIntoleranceProvider>
-                <HealthProfile />
-              </AllergyIntoleranceProvider>
-            </MedicationRequestProvider>
-          </CarePlanProvider>
-        ),
-      },
-    ],
-    { initialEntries: [routes.HEALTH_PROFILE] },
-  );
+const healthProfileWithItsProviders = (
+  <MedicationRequestProvider>
+    <AllergyIntoleranceProvider>
+      <HealthProfile />
+    </AllergyIntoleranceProvider>
+  </MedicationRequestProvider>
+);
+
+const renderRoutes = (
+  medplum: MockClient,
+  routeObjects: RouteObject[],
+  firstPath: string,
+) => {
+  const router = createMemoryRouter(routeObjects, {
+    initialEntries: [firstPath],
+  });
   render(
     <TestProviders medplum={medplum}>
       <PatientProvider>
@@ -101,7 +123,50 @@ const renderHealthProfile = (medplum: MockClient) => {
       </PatientProvider>
     </TestProviders>,
   );
+  return router;
 };
+
+const renderHealthProfile = (medplum: MockClient) =>
+  renderRoutes(
+    medplum,
+    [
+      {
+        path: routes.HEALTH_PROFILE,
+        element: (
+          <CarePlanProvider>{healthProfileWithItsProviders}</CarePlanProvider>
+        ),
+      },
+    ],
+    routes.HEALTH_PROFILE,
+  );
+
+const renderHomeBesideHealthProfile = (medplum: MockClient) =>
+  renderRoutes(
+    medplum,
+    [
+      {
+        element: (
+          <BookingAccessProvider>
+            <CarePlanProvider>
+              <AppointmentProvider>
+                <RecordSourceProvider>
+                  <Outlet />
+                </RecordSourceProvider>
+              </AppointmentProvider>
+            </CarePlanProvider>
+          </BookingAccessProvider>
+        ),
+        children: [
+          { path: routes.HOME, element: <Home /> },
+          {
+            path: routes.HEALTH_PROFILE,
+            element: healthProfileWithItsProviders,
+          },
+        ],
+      },
+    ],
+    routes.HOME,
+  );
 
 const createAnotherPatient = (medplum: MockClient): Promise<Patient> =>
   medplum.createResource<Patient>({
@@ -244,6 +309,68 @@ const isActiveAllergySearch =
 const isRecordedAllergyCount = ({ count, resourceType }: SearchRequest) =>
   resourceType === RESOURCE_TYPE.ALLERGY_INTOLERANCE && count === 0;
 
+const LIVE_REGION_SELECTOR =
+  "[aria-live], [role=alert], [role=log], [role=status]";
+
+const expectOutsideEveryLiveRegion = (element: HTMLElement) => {
+  expect(element.closest(LIVE_REGION_SELECTOR)).toBeNull();
+  expect(element.querySelector(LIVE_REGION_SELECTOR)).toBeNull();
+};
+
+const SECTION_RESOURCE_TYPES: ResourceType[] = [
+  RESOURCE_TYPE.CARE_PLAN,
+  RESOURCE_TYPE.MEDICATION_REQUEST,
+  RESOURCE_TYPE.ALLERGY_INTOLERANCE,
+];
+
+const holdSearches = (medplum: MockClient) => {
+  const heldSearches = new Map<string, (() => Promise<void>)[]>();
+  const holdNextSearches = (...resourceTypes: ResourceType[]) =>
+    resourceTypes.forEach((resourceType) => heldSearches.set(resourceType, []));
+  const failingResourceTypes = new Set<string>();
+
+  interceptSearches(medplum, (search, resourceType) => {
+    const answer = () =>
+      failingResourceTypes.has(resourceType)
+        ? Promise.reject(networkFailure())
+        : search();
+    const held = heldSearches.get(resourceType);
+    return held
+      ? new Promise((resolve, reject) =>
+          held.push(async () => {
+            try {
+              resolve(await answer());
+            } catch (error) {
+              reject(error);
+            }
+          }),
+        )
+      : answer();
+  });
+
+  const answerSearches = (resourceType: ResourceType) =>
+    act(async () => {
+      const held = heldSearches.get(resourceType) ?? [];
+      heldSearches.delete(resourceType);
+      await Promise.allSettled(held.map((answer) => answer()));
+    });
+  return { answerSearches, failingResourceTypes, holdNextSearches };
+};
+
+const recordStatuses = (status: HTMLElement) => {
+  const statuses = [status.textContent];
+  const observer = new MutationObserver(() =>
+    statuses.push(status.textContent),
+  );
+  observer.observe(status, {
+    characterData: true,
+    childList: true,
+    subtree: true,
+  });
+  onTestFinished(() => observer.disconnect());
+  return statuses;
+};
+
 const ROW_TEST_IDENTIFIERS = [
   "health-profile-active-care-plans",
   "health-profile-active-prescriptions",
@@ -278,11 +405,11 @@ describe("Health profile", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows loading in each row until the record answers, in a list that announces the answers", async () => {
+  it("shows loading in each row until the record answers, in a list outside every live region", async () => {
     renderHealthProfile(new MockClient({ profile: HomerSimpson }));
 
     const atAGlance = screen.getByTestId("at-a-glance");
-    expect(atAGlance).toHaveAttribute("aria-live", "polite");
+    expectOutsideEveryLiveRegion(atAGlance);
     for (const testIdentifier of ROW_TEST_IDENTIFIERS) {
       expect(within(atAGlance).getByTestId(`${testIdentifier}-row`)).toHaveRole(
         "listitem",
@@ -294,6 +421,7 @@ describe("Health profile", () => {
     expect(
       await screen.findByTestId("health-profile-active-allergies"),
     ).toBeInTheDocument();
+    expectOutsideEveryLiveRegion(screen.getByTestId("at-a-glance"));
   });
 
   it("says what an empty record holds", async () => {
@@ -1091,6 +1219,271 @@ describe("Health profile", () => {
     expect(
       await screen.findByTestId("health-profile-active-allergies"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Health profile, the status of At a glance", () => {
+  const LOADING_STATUS = "The At a glance section is loading.";
+  const LOADED_STATUS = "The At a glance section has loaded.";
+  const FAILED_STATUS = "The At a glance section could not load.";
+  const CURRENT_TREATMENT_FAILED_STATUS =
+    "The At a glance section could not load Current treatment.";
+  const MEDICATIONS_FAILED_STATUS =
+    "The At a glance section could not load Medications.";
+  const ALLERGIES_FAILED_STATUS =
+    "The At a glance section could not load Allergies.";
+  const SINGLE_FAILURES: [ResourceType, string][] = [
+    [RESOURCE_TYPE.CARE_PLAN, CURRENT_TREATMENT_FAILED_STATUS],
+    [RESOURCE_TYPE.MEDICATION_REQUEST, MEDICATIONS_FAILED_STATUS],
+    [RESOURCE_TYPE.ALLERGY_INTOLERANCE, ALLERGIES_FAILED_STATUS],
+  ];
+
+  const waitUntilStatusMayChange = () =>
+    act(
+      () =>
+        new Promise<void>((resolve) =>
+          setTimeout(resolve, STATUS_CHANGE_DELAY_MILLISECONDS),
+        ),
+    );
+
+  const tryAgain = async () =>
+    fireEvent.click(
+      within(await screen.findByTestId("health-profile-retry")).getByRole(
+        "button",
+      ),
+    );
+
+  it("holds the loading status from the first, then says once that the section has loaded, when its last answer arrives, and names no plan, prescription or allergy", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createCarePlan(medplum, CARE_PLAN_STATUS.ACTIVE);
+    await createMedicationRequest(
+      medplum,
+      "Cetirizine 10 mg tablet",
+      "2026-10-20",
+    );
+    await createAllergyIntolerance(
+      medplum,
+      { text: "Penicillin" },
+      "2026-10-20",
+    );
+    const { answerSearches, holdNextSearches } = holdSearches(medplum);
+    holdNextSearches(...SECTION_RESOURCE_TYPES);
+
+    renderHealthProfile(medplum);
+    const status = screen.getByTestId("at-a-glance-status");
+    const statuses = recordStatuses(status);
+
+    expect(status).toHaveAttribute("role", "status");
+    expect(status).toHaveClass("visually-hidden");
+    await waitUntilStatusMayChange();
+    for (const [index, resourceType] of SECTION_RESOURCE_TYPES.entries()) {
+      expect(status.textContent).toBe(LOADING_STATUS);
+      await answerSearches(resourceType);
+      expect(
+        await screen.findByTestId(ROW_TEST_IDENTIFIERS[index]),
+      ).toBeInTheDocument();
+    }
+
+    expect(screen.getByTestId("at-a-glance-status")).toBe(status);
+    expect(
+      screen.getByTestId("health-profile-active-allergies"),
+    ).toHaveTextContent(/^Penicillin · Verification unconfirmed$/);
+    expect(statuses).toEqual([LOADING_STATUS, LOADED_STATUS]);
+  });
+
+  it("keeps the loading status for half a second when the answers arrive at once, so a screen reader knows the status before it changes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const passTime = (milliseconds: number) =>
+      act(() => vi.advanceTimersByTimeAsync(milliseconds));
+
+    renderHealthProfile(new MockClient({ profile: HomerSimpson }));
+    const status = screen.getByTestId("at-a-glance-status");
+    const statuses = recordStatuses(status);
+    await passTime(STATUS_CHANGE_DELAY_MILLISECONDS - 1);
+
+    for (const testIdentifier of ROW_TEST_IDENTIFIERS) {
+      expect(screen.getByTestId(testIdentifier)).toBeInTheDocument();
+    }
+    expect(statuses).toEqual([LOADING_STATUS]);
+    await passTime(1);
+
+    expect(statuses).toEqual([LOADING_STATUS, LOADED_STATUS]);
+  });
+
+  it.each(SINGLE_FAILURES)(
+    "leaves the failure to the error message until every answer is in, then says once which part could not load, when only %s cannot be read",
+    async (failingResourceType, failedStatus) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { answerSearches, failingResourceTypes, holdNextSearches } =
+        holdSearches(medplum);
+      holdNextSearches(...SECTION_RESOURCE_TYPES);
+      failingResourceTypes.add(failingResourceType);
+
+      renderHealthProfile(medplum);
+      const status = screen.getByTestId("at-a-glance-status");
+      const statuses = recordStatuses(status);
+      await waitUntilStatusMayChange();
+      await answerSearches(failingResourceType);
+
+      const error = await screen.findByTestId("health-profile-error");
+      expect(error).toHaveAttribute("role", "alert");
+      expect(error).not.toContainElement(status);
+      expect(status).toBeEmptyDOMElement();
+      for (const resourceType of SECTION_RESOURCE_TYPES) {
+        await answerSearches(resourceType);
+      }
+
+      await waitFor(() => expect(status.textContent).toBe(failedStatus));
+      expect(statuses).toEqual([LOADING_STATUS, "", failedStatus]);
+      expect(error).toBeInTheDocument();
+      expectOutsideEveryLiveRegion(screen.getByTestId("at-a-glance"));
+    },
+  );
+
+  it("names both parts when two of the three answers fail", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    failSearchesMatching(
+      medplum,
+      ({ resourceType }) => resourceType !== RESOURCE_TYPE.CARE_PLAN,
+    );
+
+    renderHealthProfile(medplum);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("at-a-glance-status").textContent).toBe(
+        "The At a glance section could not load Medications and Allergies.",
+      ),
+    );
+  });
+
+  it("says that the section could not load, that each retry is loading, and what came of it", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { answerSearches, failingResourceTypes, holdNextSearches } =
+      holdSearches(medplum);
+    SECTION_RESOURCE_TYPES.forEach((resourceType) =>
+      failingResourceTypes.add(resourceType),
+    );
+
+    renderHealthProfile(medplum);
+    const status = screen.getByTestId("at-a-glance-status");
+    await waitFor(() => expect(status.textContent).toBe(FAILED_STATUS));
+    const statuses = recordStatuses(status);
+    holdNextSearches(...SECTION_RESOURCE_TYPES);
+    await tryAgain();
+    expect(status.textContent).toBe(LOADING_STATUS);
+    for (const resourceType of SECTION_RESOURCE_TYPES) {
+      await answerSearches(resourceType);
+    }
+    await waitFor(() => expect(status.textContent).toBe(FAILED_STATUS));
+    failingResourceTypes.clear();
+    holdNextSearches(RESOURCE_TYPE.ALLERGY_INTOLERANCE);
+    await tryAgain();
+
+    expect(
+      await screen.findByTestId("health-profile-active-prescriptions"),
+    ).toBeInTheDocument();
+    expect(status.textContent).toBe(LOADING_STATUS);
+    await answerSearches(RESOURCE_TYPE.ALLERGY_INTOLERANCE);
+    await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+    expect(statuses).toEqual([
+      FAILED_STATUS,
+      LOADING_STATUS,
+      "",
+      FAILED_STATUS,
+      LOADING_STATUS,
+      LOADED_STATUS,
+    ]);
+  });
+
+  it.each(SINGLE_FAILURES)(
+    "says that the section is loading, then that it has loaded, when a retry of %s alone succeeds",
+    async (failingResourceType, failedStatus) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { failingResourceTypes } = holdSearches(medplum);
+      failingResourceTypes.add(failingResourceType);
+
+      renderHealthProfile(medplum);
+      const status = screen.getByTestId("at-a-glance-status");
+      await waitFor(() => expect(status.textContent).toBe(failedStatus));
+      const statuses = recordStatuses(status);
+      failingResourceTypes.clear();
+      await tryAgain();
+
+      await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+      expect(statuses).toEqual([failedStatus, LOADING_STATUS, LOADED_STATUS]);
+    },
+  );
+
+  it("says that the section is loading when the patient tries again while another answer is still on its way", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { answerSearches, failingResourceTypes, holdNextSearches } =
+      holdSearches(medplum);
+    holdNextSearches(...SECTION_RESOURCE_TYPES);
+    failingResourceTypes.add(RESOURCE_TYPE.MEDICATION_REQUEST);
+
+    renderHealthProfile(medplum);
+    const status = screen.getByTestId("at-a-glance-status");
+    const statuses = recordStatuses(status);
+    await waitUntilStatusMayChange();
+    await answerSearches(RESOURCE_TYPE.MEDICATION_REQUEST);
+    await waitFor(() => expect(status).toBeEmptyDOMElement());
+    failingResourceTypes.clear();
+    holdNextSearches(RESOURCE_TYPE.MEDICATION_REQUEST);
+    await tryAgain();
+
+    expect(status.textContent).toBe(LOADING_STATUS);
+    for (const resourceType of SECTION_RESOURCE_TYPES) {
+      await answerSearches(resourceType);
+    }
+    await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+    expect(statuses).toEqual([
+      LOADING_STATUS,
+      "",
+      LOADING_STATUS,
+      LOADED_STATUS,
+    ]);
+  });
+
+  it("waits for the new answer when the portal still holds the care plan count from Home, on arrival and on a retry", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { answerSearches, failingResourceTypes, holdNextSearches } =
+      holdSearches(medplum);
+    const router = renderHomeBesideHealthProfile(medplum);
+    await screen.findByTestId("active-care-plans");
+    holdNextSearches(RESOURCE_TYPE.CARE_PLAN);
+    failingResourceTypes.add(RESOURCE_TYPE.CARE_PLAN);
+
+    await act(() => router.navigate(routes.HEALTH_PROFILE));
+    const status = screen.getByTestId("at-a-glance-status");
+    const statuses = recordStatuses(status);
+    await waitUntilStatusMayChange();
+    for (const testIdentifier of ROW_TEST_IDENTIFIERS) {
+      expect(await screen.findByTestId(testIdentifier)).toBeInTheDocument();
+    }
+    expect(status.textContent).toBe(LOADING_STATUS);
+    await answerSearches(RESOURCE_TYPE.CARE_PLAN);
+    await waitFor(() =>
+      expect(status.textContent).toBe(CURRENT_TREATMENT_FAILED_STATUS),
+    );
+    holdNextSearches(RESOURCE_TYPE.CARE_PLAN);
+    failingResourceTypes.clear();
+    await tryAgain();
+
+    expect(
+      await screen.findByTestId("health-profile-active-care-plans"),
+    ).toBeInTheDocument();
+    expect(status.textContent).toBe(LOADING_STATUS);
+    await answerSearches(RESOURCE_TYPE.CARE_PLAN);
+    await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+    expect(statuses).toEqual([
+      LOADING_STATUS,
+      CURRENT_TREATMENT_FAILED_STATUS,
+      LOADING_STATUS,
+      LOADED_STATUS,
+    ]);
   });
 });
 

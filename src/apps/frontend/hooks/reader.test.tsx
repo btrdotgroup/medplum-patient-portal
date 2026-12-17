@@ -15,6 +15,7 @@ import {
   createAppointment,
   createCarePlan,
   interceptSearches,
+  networkFailure,
 } from "../test-medplum";
 import { TestProviders } from "../test-providers";
 import { AsynchronousOperationError, type Nullable } from "../types";
@@ -23,6 +24,7 @@ interface Reading {
   answer: unknown;
   error: Nullable<AsynchronousOperationError>;
   isLoading: boolean;
+  isRequesting?: boolean;
   load: (patientReference: string) => Promise<unknown>;
   value: object;
 }
@@ -31,6 +33,7 @@ interface PageRender {
   answer: unknown;
   hasFailed: boolean;
   isLoading: boolean;
+  isRequesting?: boolean;
   page: string;
   value: object;
 }
@@ -52,6 +55,7 @@ const useCarePlanReading = (): Reading => {
     answer: carePlan.activeCarePlanCount,
     error: carePlan.activeCarePlanCountError,
     isLoading: carePlan.isActiveCarePlanCountLoading,
+    isRequesting: carePlan.isActiveCarePlanCountRequesting,
     load: carePlan.countActiveCarePlans,
     value: carePlan,
   };
@@ -74,18 +78,20 @@ const tomorrow = () => {
   return date;
 };
 
-const readContexts: ReadContext[] = [
-  {
-    contextName: "useCarePlanContext",
-    createAnswer: async (medplum) => {
-      await createCarePlan(medplum, CARE_PLAN_STATUS.ACTIVE);
-      return 1;
-    },
-    emptyAnswer: 0,
-    Provider: CarePlanProvider,
-    resourceType: RESOURCE_TYPE.CARE_PLAN,
-    useReading: useCarePlanReading,
+const carePlanReadContext: ReadContext = {
+  contextName: "useCarePlanContext",
+  createAnswer: async (medplum) => {
+    await createCarePlan(medplum, CARE_PLAN_STATUS.ACTIVE);
+    return 1;
   },
+  emptyAnswer: 0,
+  Provider: CarePlanProvider,
+  resourceType: RESOURCE_TYPE.CARE_PLAN,
+  useReading: useCarePlanReading,
+};
+
+const readContexts: ReadContext[] = [
+  carePlanReadContext,
   {
     contextName: "useAppointmentContext",
     createAnswer: async (medplum) => {
@@ -110,8 +116,16 @@ const renderPages = (
 ) => {
   const renders: PageRender[] = [];
   const ReadingPage: FC<{ page: string }> = ({ page }) => {
-    const { answer, error, isLoading, load, value } = useReading();
-    renders.push({ answer, hasFailed: error !== null, isLoading, page, value });
+    const { answer, error, isLoading, isRequesting, load, value } =
+      useReading();
+    renders.push({
+      answer,
+      hasFailed: error !== null,
+      isLoading,
+      isRequesting,
+      page,
+      value,
+    });
     useEffect(() => {
       void Promise.allSettled([load(patientReference)]);
     }, [load]);
@@ -305,4 +319,60 @@ describe.each(readContexts)("$contextName", (readContext) => {
     const [settledRender, nextRender] = rendersOf("first").slice(-2);
     expect(nextRender?.value).toBe(settledRender?.value);
   });
+});
+
+describe("useCarePlanContext while a held answer is asked for again", () => {
+  it.each([
+    ["answers", false],
+    ["fails", true],
+  ])(
+    "tells a page that arrives that the request is on its way, beside the held answer, until it %s",
+    async (_, hasFailed) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const answer = await carePlanReadContext.createAnswer(medplum);
+      let finishRequest: Promise<void> = Promise.resolve();
+      let letRequestFinish = () => {};
+      let isUnreachable = false;
+      interceptSearches(medplum, async (search) => {
+        await finishRequest;
+        if (isUnreachable) {
+          throw networkFailure();
+        }
+        return search();
+      });
+      const { lastRenderOf, openPages } = renderPages(
+        medplum,
+        carePlanReadContext,
+        ["first"],
+      );
+      await waitFor(() =>
+        expect(lastRenderOf("first")).toMatchObject({
+          answer,
+          isRequesting: false,
+        }),
+      );
+      finishRequest = new Promise((resolve) => {
+        letRequestFinish = resolve;
+      });
+      isUnreachable = hasFailed;
+
+      await openPages("second");
+
+      expect(lastRenderOf("second")).toMatchObject({
+        answer,
+        hasFailed: false,
+        isLoading: false,
+        isRequesting: true,
+      });
+      letRequestFinish();
+      await waitFor(() =>
+        expect(lastRenderOf("second")).toMatchObject({
+          answer,
+          hasFailed,
+          isLoading: false,
+          isRequesting: false,
+        }),
+      );
+    },
+  );
 });

@@ -1,6 +1,7 @@
 import { getCodeBySystem } from "@medplum/core";
 import type { AllergyIntolerance } from "@medplum/fhirtypes";
 
+import constant from "../../constants";
 import {
   ALLERGY_INTOLERANCE_VERIFICATION_STATUS,
   CODE_SYSTEM,
@@ -11,6 +12,24 @@ import {
   joinDetails,
   nameAllergyIntolerance,
 } from "../../utilities";
+
+export const AT_A_GLANCE_TITLE = "At a glance";
+
+export const GLANCE_ROW_TITLE = {
+  ALLERGIES: "Allergies",
+  CURRENT_TREATMENT: "Current treatment",
+  MEDICATIONS: "Medications",
+} as const;
+
+interface GlanceRowState {
+  hasFailed: boolean;
+  isAwaitingAnswer: boolean;
+  title: string;
+}
+
+const AT_A_GLANCE_SECTION = `The ${AT_A_GLANCE_TITLE} section`;
+
+const rowTitleList = new Intl.ListFormat(constant.LOCALE);
 
 const NAME_SEPARATOR = ", ";
 const UNCONFIRMED_VERIFICATION = "Verification unconfirmed";
@@ -53,4 +72,19 @@ export const describeActiveAllergies = (
   const remainingCount =
     activeAllergyPreview.total - activeAllergyPreview.resources.length;
   return remainingCount > 0 ? `${names} and ${remainingCount} more` : names;
+};
+
+export const describeAtAGlanceStatus = (rows: GlanceRowState[]): string => {
+  const failedTitles = rows
+    .filter(({ hasFailed }) => hasFailed)
+    .map(({ title }) => title);
+  if (rows.some(({ isAwaitingAnswer }) => isAwaitingAnswer)) {
+    return failedTitles.length > 0 ? "" : `${AT_A_GLANCE_SECTION} is loading.`;
+  }
+  if (failedTitles.length === 0) {
+    return `${AT_A_GLANCE_SECTION} has loaded.`;
+  }
+  return failedTitles.length === rows.length
+    ? `${AT_A_GLANCE_SECTION} could not load.`
+    : `${AT_A_GLANCE_SECTION} could not load ${rowTitleList.format(failedTitles)}.`;
 };

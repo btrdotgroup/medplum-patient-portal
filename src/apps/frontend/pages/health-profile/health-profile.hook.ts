@@ -11,14 +11,19 @@ import { describeActiveCarePlans } from "../../utilities";
 import {
   describeActiveAllergies,
   describeActivePrescriptions,
+  describeAtAGlanceStatus,
+  GLANCE_ROW_TITLE,
 } from "./health-profile-text";
+import useSettledStatus from "./settled-status.hook";
 
 type RowLoad = (patientReference: string) => Promise<unknown>;
 
 interface HealthProfileRow {
   error: Nullable<AsynchronousOperationError>;
   isLoading: boolean;
+  isRequesting?: boolean;
   load: RowLoad;
+  title: string;
   value: string;
 }
 
@@ -30,17 +35,26 @@ const toFact = (row: HealthProfileRow): Fact => ({
   value: row.value,
 });
 
+const toGlanceRowState = (row: HealthProfileRow) => ({
+  hasFailed: hasRowFailed(row),
+  isAwaitingAnswer: row.isLoading || Boolean(row.isRequesting),
+  title: row.title,
+});
+
 const useActiveCarePlanRow = (): HealthProfileRow => {
   const {
     activeCarePlanCount,
     activeCarePlanCountError,
     countActiveCarePlans,
     isActiveCarePlanCountLoading,
+    isActiveCarePlanCountRequesting,
   } = useCarePlanContext();
   return {
     error: activeCarePlanCountError,
     isLoading: isActiveCarePlanCountLoading,
+    isRequesting: isActiveCarePlanCountRequesting,
     load: countActiveCarePlans,
+    title: GLANCE_ROW_TITLE.CURRENT_TREATMENT,
     value: describeActiveCarePlans(activeCarePlanCount),
   };
 };
@@ -56,6 +70,7 @@ const useActivePrescriptionRow = (): HealthProfileRow => {
     error: activePrescriptionCountError,
     isLoading: isActivePrescriptionCountLoading,
     load: countActivePrescriptions,
+    title: GLANCE_ROW_TITLE.MEDICATIONS,
     value: describeActivePrescriptions(activePrescriptionCount),
   };
 };
@@ -71,6 +86,7 @@ const useActiveAllergyRow = (): HealthProfileRow => {
     error: activeAllergyIntolerancePreviewError,
     isLoading: isActiveAllergyIntolerancePreviewLoading,
     load: previewActiveAllergyIntolerances,
+    title: GLANCE_ROW_TITLE.ALLERGIES,
     value: describeActiveAllergies(activeAllergyIntolerancePreview),
   };
 };
@@ -101,16 +117,17 @@ const useHealthProfile = () => {
     loadRows,
   ]);
 
-  const failedRows = [
-    activeCarePlans,
-    activePrescriptions,
-    activeAllergies,
-  ].filter(hasRowFailed);
+  const rows = [activeCarePlans, activePrescriptions, activeAllergies];
+  const failedRows = rows.filter(hasRowFailed);
+  const atAGlanceStatus = useSettledStatus(
+    describeAtAGlanceStatus(rows.map(toGlanceRowState)),
+  );
 
   return {
     activeAllergies: toFact(activeAllergies),
     activeCarePlans: toFact(activeCarePlans),
     activePrescriptions: toFact(activePrescriptions),
+    atAGlanceStatus,
     healthProfileErrorMessage: failedRows[0]?.error?.message,
     retryFailedRows: () => loadRows(failedRows.map(({ load }) => load)),
   };
