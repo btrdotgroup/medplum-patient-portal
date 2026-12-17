@@ -1,3 +1,8 @@
+import { formatDate } from "@medplum/core";
+
+import constant from "../../constants";
+import { DATE_FORMAT } from "../../constants/date-format";
+
 export const REPOSITORY_ADDRESS =
   "https://github.com/jalantechnologies/medplum-patient-portal";
 
@@ -57,3 +62,37 @@ export const findExampleVisitStart = (today: Date) => {
   start.setHours(EXAMPLE_VISIT_HOUR, EXAMPLE_VISIT_MINUTE, 0, 0);
   return start;
 };
+
+export const EXAMPLE_DATA_DAY = "2026-10-29";
+const EXAMPLE_CHILD_BIRTH_DAY = "2019-04-17";
+
+const measureTimeSinceExampleData = (today: Date) =>
+  Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) -
+  Date.parse(EXAMPLE_DATA_DAY);
+
+const moveExampleDay = (exampleDay: string, today: Date) =>
+  new Date(Date.parse(exampleDay) + measureTimeSinceExampleData(today));
+
+const addYearsOnCalendar = (day: Date, years: number) => {
+  const later = new Date(day);
+  later.setUTCFullYear(day.getUTCFullYear() + years);
+  const hasRunIntoNextMonth = later.getUTCDate() !== day.getUTCDate();
+  if (hasRunIntoNextMonth) {
+    later.setUTCDate(0);
+  }
+  return later;
+};
+
+const formatCalendarDay = (day: Date) =>
+  formatDate(day.toISOString(), constant.LOCALE, DATE_FORMAT.SHORT_DAY);
+
+export const formatExampleDay = (exampleDay: string, today: Date) =>
+  formatCalendarDay(moveExampleDay(exampleDay, today));
+
+export const formatExampleAccessEnd = (today: Date) =>
+  formatCalendarDay(
+    addYearsOnCalendar(
+      moveExampleDay(EXAMPLE_CHILD_BIRTH_DAY, today),
+      constant.AGE_OF_MAJORITY_IN_YEARS,
+    ),
+  );

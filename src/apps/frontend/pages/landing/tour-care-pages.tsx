@@ -10,13 +10,15 @@ import {
   DrawingCard,
   StatusTag,
   Strong,
+  type TourDrawingProperties,
 } from "./drawing-parts";
+import { formatExampleAccessEnd, formatExampleDay } from "./landing-content";
 import SourceBadge from "./source-badge";
 
 interface CarePlan {
   title: string;
   status: string;
-  when: string;
+  exampleDay: string;
   source: string;
   details: { name: string; value: string }[];
 }
@@ -25,7 +27,7 @@ const CARE_PLANS: CarePlan[] = [
   {
     title: "Eczema care",
     status: "Active",
-    when: "Since Oct 20, 2026",
+    exampleDay: "2026-10-20",
     source: "Oak Dermatology",
     details: [
       { name: "Goal", value: "Fewer eczema flare-ups" },
@@ -36,7 +38,7 @@ const CARE_PLANS: CarePlan[] = [
   {
     title: "Dental checkup",
     status: "Completed",
-    when: "Apr 8, 2025",
+    exampleDay: "2025-04-08",
     source: "Maple Dental",
     details: [
       { name: "Goal", value: "Floss once a day · met" },
@@ -45,13 +47,14 @@ const CARE_PLANS: CarePlan[] = [
   },
 ];
 
-export const CARE_PLANS_DRAWING = (
+export const CarePlansDrawing: FC<TourDrawingProperties> = ({ today }) => (
   <Drawing
     columns={["minmax(0, 1fr)", "minmax(0, 1.4fr) minmax(0, 1fr)"]}
     alignItems="start"
   >
     {CARE_PLANS.map((plan) => {
       const isPast = plan.status === "Completed";
+      const day = formatExampleDay(plan.exampleDay, today);
       return (
         <DrawingCard key={plan.title}>
           <CardHeader>
@@ -63,7 +66,8 @@ export const CARE_PLANS_DRAWING = (
             <StatusTag text={plan.status} isHighlighted={!isPast} />
           </CardHeader>
           <Byline>
-            {plan.when} · <SourceBadge source={plan.source} />
+            {isPast ? day : `Since ${day}`} ·{" "}
+            <SourceBadge source={plan.source} />
           </Byline>
           <Block as="dl" display="grid" margin="0" marginTop="landingSpace6">
             {plan.details.map((detail) => (
@@ -143,7 +147,9 @@ const Heading: FC<{ children: ReactNode }> = ({ children }) => (
   </Block>
 );
 
-export const PEOPLE_AND_ACCESS_DRAWING = (
+export const PeopleAndAccessDrawing: FC<TourDrawingProperties> = ({
+  today,
+}) => (
   <Drawing>
     <PersonRow
       name="Eleanor Walsh"
@@ -154,7 +160,7 @@ export const PEOPLE_AND_ACCESS_DRAWING = (
     <PersonRow
       name="Theo Walsh"
       displayName="Theo Walsh · Your child"
-      note="Basis: parent of a minor · ends May 28, 2037"
+      note={`Basis: parent of a minor · ends ${formatExampleAccessEnd(today)}`}
     />
     <div>
       <StatusTag text="Manage family care" isHighlighted />

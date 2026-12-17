@@ -1,5 +1,5 @@
-import { Suspense, useLayoutEffect, useRef } from "react";
-import { Navigate, Outlet, useLocation } from "react-router";
+import { Suspense, useEffect, useLayoutEffect, useRef } from "react";
+import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 
 import routes from "../../constants/routes";
 import { useAuthenticationContext } from "../../contexts";
@@ -16,10 +16,24 @@ const useScrollToTopOnSignInChange = (isUserAuthenticated: boolean) => {
   }, [isUserAuthenticated]);
 };
 
+const useRemoveSectionFromHomeAddress = (isUserAuthenticated: boolean) => {
+  const { hash, pathname, search, state } = useLocation();
+  const navigate = useNavigate();
+  const isSectionInHomeAddress =
+    isUserAuthenticated && pathname === routes.HOME && hash !== "";
+
+  useEffect(() => {
+    if (isSectionInHomeAddress) {
+      void navigate({ search }, { replace: true, state });
+    }
+  }, [isSectionInHomeAddress, navigate, search, state]);
+};
+
 export const ProtectedRoute = () => {
   const { isUserAuthenticated } = useAuthenticationContext();
   const { pathname } = useLocation();
   useScrollToTopOnSignInChange(isUserAuthenticated);
+  useRemoveSectionFromHomeAddress(isUserAuthenticated);
   if (isUserAuthenticated) {
     return <Outlet />;
   }

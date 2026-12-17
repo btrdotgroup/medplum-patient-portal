@@ -735,6 +735,83 @@ describe("ApplicationRoutes", () => {
     expect(router.state.location.pathname).toBe(routes.SIGN_IN);
   });
 
+  it("keeps the phone's menu open, with Sign out busy, until Medplum answers", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const signOut = vi
+      .spyOn(medplum, "signOut")
+      .mockReturnValue(new Promise(() => undefined));
+    renderRoutes(medplum);
+    const drawer = await openNavigationDrawer(user);
+    const signOutButton = within(drawer).getByTestId("sign-out");
+
+    await user.click(signOutButton);
+
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+    expect(signOutButton).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByTestId("navigation-drawer")).toBeInTheDocument();
+    expect(screen.getByTestId("open-navigation")).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+  });
+
+  it.each([
+    [
+      "search",
+      `${routes.HEALTH_RECORDS}?search=eczema`,
+      ALL_HEALTH_RECORDS_TAB.key,
+    ],
+    ["tab", `${routes.CARE_PLANS}?tab=goals`, "goals"],
+  ])(
+    "keeps the patient's %s in the address, and asks for no records, while the sign-out runs",
+    async (_choice, path, tabKey) => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const signOut = vi
+        .spyOn(medplum, "signOut")
+        .mockReturnValue(new Promise(() => undefined));
+      const router = renderRoutes(medplum, path);
+      const signOutButton = await screen.findByTestId("sign-out");
+      const panel = await screen.findByTestId(`${tabKey}-panel`);
+      await waitFor(() =>
+        expect(
+          within(panel).queryByTestId(`${tabKey}-loading`),
+        ).not.toBeInTheDocument(),
+      );
+      const { key } = router.state.location;
+      const search = vi.spyOn(medplum, "search");
+      const executeBatch = vi.spyOn(medplum, "executeBatch");
+
+      await user.click(signOutButton);
+
+      await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+      const { location } = router.state;
+      expect(`${location.pathname}${location.search}`).toBe(path);
+      expect(location.key).toBe(key);
+      expect(search).not.toHaveBeenCalled();
+      expect(executeBatch).not.toHaveBeenCalled();
+    },
+  );
+
+  it("takes a section off Home's address for a signed-in patient, and keeps the rest of it", async () => {
+    const router = renderRoutes(new MockClient({ profile: HomerSimpson }), {
+      pathname: routes.HOME,
+      search: "?source=oak",
+      hash: "#demo",
+      state: { recordIdentifier: HomerSimpson.id },
+    });
+
+    expect(await screen.findByTestId("home-greeting")).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.hash).toBe(""));
+    expect(router.state.location.pathname).toBe(routes.HOME);
+    expect(router.state.location.search).toBe("?source=oak");
+    expect(router.state.location.state).toEqual({
+      recordIdentifier: HomerSimpson.id,
+    });
+    expect(router.state.historyAction).toBe("REPLACE");
+  });
+
   it("does not show the previous patient's record to the next patient who signs in on the same device", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });

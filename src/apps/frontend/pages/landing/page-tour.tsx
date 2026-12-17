@@ -2,25 +2,23 @@ import { Block } from "baseui/block";
 import { Button, KIND, SIZE } from "baseui/button";
 import { Card } from "baseui/card";
 import { ORIENTATION, Tab, Tabs } from "baseui/tabs-motion";
-import type { FC, ReactNode } from "react";
+import { useState, type FC } from "react";
 
+import type { TourDrawingProperties } from "./drawing-parts";
 import LandingIcon, { type LandingIconName } from "./landing-icon";
 import { landingTheme } from "./landing-theme";
 import usePageTour from "./page-tour.hook";
 import useTabListEnds from "./tab-list-ends.hook";
-import {
-  CARE_PLANS_DRAWING,
-  PEOPLE_AND_ACCESS_DRAWING,
-} from "./tour-care-pages";
+import { CarePlansDrawing, PeopleAndAccessDrawing } from "./tour-care-pages";
 import {
   AppointmentsDrawing,
-  HEALTH_PROFILE_DRAWING,
+  HealthProfileDrawing,
   HomeDrawing,
 } from "./tour-first-pages";
 import {
-  HEALTH_RECORDS_DRAWING,
-  MEDICATIONS_DRAWING,
-  TEST_RESULTS_DRAWING,
+  HealthRecordsDrawing,
+  MedicationsDrawing,
+  TestResultsDrawing,
 } from "./tour-later-pages";
 import useWideLayout from "./wide-layout.hook";
 
@@ -30,7 +28,7 @@ interface TourPage {
   name: string;
   icon: LandingIconName;
   line: string;
-  drawing: ReactNode;
+  drawing: FC<TourDrawingProperties>;
 }
 
 const TOUR_PAGES: TourPage[] = [
@@ -38,49 +36,49 @@ const TOUR_PAGES: TourPage[] = [
     name: "Home",
     icon: "spark",
     line: "Your next visit, your ongoing plans, where your records come from, and when they last arrived.",
-    drawing: <HomeDrawing />,
+    drawing: HomeDrawing,
   },
   {
     name: "Health profile",
     icon: "user",
     line: "A summary of your health, and any other names your clinics recorded you under.",
-    drawing: HEALTH_PROFILE_DRAWING,
+    drawing: HealthProfileDrawing,
   },
   {
     name: "Appointments",
     icon: "calendar",
     line: "Upcoming and past visits, with each clinic's address and how to prepare.",
-    drawing: <AppointmentsDrawing />,
+    drawing: AppointmentsDrawing,
   },
   {
     name: "Medications",
     icon: "pill",
     line: "Your prescriptions, each with the clinic and the clinician that sent it.",
-    drawing: MEDICATIONS_DRAWING,
+    drawing: MedicationsDrawing,
   },
   {
     name: "Test results",
     icon: "flask",
     line: "Each result beside its source's reference range, with its flag.",
-    drawing: TEST_RESULTS_DRAWING,
+    drawing: TestResultsDrawing,
   },
   {
     name: "Health records",
     icon: "folder",
     line: "Conditions, allergies, procedures, immunizations and measurements, newest first or by kind.",
-    drawing: HEALTH_RECORDS_DRAWING,
+    drawing: HealthRecordsDrawing,
   },
   {
     name: "Care plans",
     icon: "clipboard",
     line: "Current and past plans, your goals, referrals and orders, and your care teams.",
-    drawing: CARE_PLANS_DRAWING,
+    drawing: CarePlansDrawing,
   },
   {
     name: "People & access",
     icon: "users",
     line: "The account owner, the patient and the people helping with care, each kept separate with their own access.",
-    drawing: PEOPLE_AND_ACCESS_DRAWING,
+    drawing: PeopleAndAccessDrawing,
   },
 ];
 
@@ -98,7 +96,7 @@ const WindowDots: FC = () => (
   </svg>
 );
 
-const TourStage: FC<{ page: TourPage }> = ({ page }) => (
+const TourStage: FC<{ page: TourPage; today: Date }> = ({ page, today }) => (
   <Block minWidth="0" tabIndex={0} data-testid="tour-stage">
     <Card>
       <Block
@@ -128,7 +126,7 @@ const TourStage: FC<{ page: TourPage }> = ({ page }) => (
         paddingBottom="landingSpace24"
         marginTop="landingSpace12"
       >
-        {page.drawing}
+        <page.drawing today={today} />
       </Block>
     </Card>
     <Block
@@ -167,6 +165,7 @@ const TourTabTitle: FC<{
 
 const PageTour: FC = () => {
   const isWideLayout = useWideLayout("medium");
+  const [today] = useState(() => new Date());
   const {
     activeIndex,
     choosePage,
@@ -243,7 +242,7 @@ const PageTour: FC = () => {
                 },
               }}
             >
-              <TourStage page={page} />
+              <TourStage page={page} today={today} />
             </Tab>
           ))}
         </Tabs>
