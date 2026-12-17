@@ -7,6 +7,7 @@ import { isLoadingResult } from "./asynchronous-result.hook";
 const useReader = <Result>({
   error,
   hasAnswer,
+  isRequesting,
   requestNumber,
   result,
 }: AsynchronousResultState<Result>) => {
@@ -16,6 +17,7 @@ const useReader = <Result>({
     error: shownError,
     hasAnswer,
     isLoading: isLoadingResult({ error: shownError, hasAnswer }),
+    isRequesting,
     result,
   };
 };

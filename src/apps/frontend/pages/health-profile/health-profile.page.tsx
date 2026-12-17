@@ -15,6 +15,7 @@ const HealthProfile: FC = () => {
     activeAllergies,
     activeCarePlans,
     activePrescriptions,
+    atAGlanceStatus,
     healthProfileErrorMessage,
     retryFailedRows,
   } = useHealthProfile();
@@ -62,6 +63,7 @@ const HealthProfile: FC = () => {
           activeAllergies={activeAllergies}
           activeCarePlans={activeCarePlans}
           activePrescriptions={activePrescriptions}
+          status={atAGlanceStatus}
         />
       </Block>
       <HealthHistory />
