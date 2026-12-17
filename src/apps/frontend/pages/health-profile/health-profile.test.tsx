@@ -337,7 +337,13 @@ const holdSearches = (medplum: MockClient) => {
     const held = heldSearches.get(resourceType);
     return held
       ? new Promise((resolve, reject) =>
-          held.push(() => answer().then(resolve, reject)),
+          held.push(async () => {
+            try {
+              resolve(await answer());
+            } catch (error) {
+              reject(error);
+            }
+          }),
         )
       : answer();
   });
