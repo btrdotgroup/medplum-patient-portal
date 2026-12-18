@@ -23,12 +23,15 @@ const useNavigationDrawer = () => {
     return () => largeScreen.removeEventListener("change", closeOnLargeScreen);
   }, [theme.breakpoints.large]);
 
-  // Choosing a section gives a new location key, which closes the drawer; a click the browser handles itself, such as Cmd-click for a new tab, leaves it open.
-  const isNavigationOpen = openedAtLocationKey === location.key;
+  const hasLeftOpenedLocation =
+    openedAtLocationKey !== null && openedAtLocationKey !== location.key;
+  if (hasLeftOpenedLocation) {
+    setOpenedAtLocationKey(null);
+  }
 
   return {
     closeNavigation: () => setOpenedAtLocationKey(null),
-    isNavigationOpen,
+    isNavigationOpen: openedAtLocationKey !== null,
     openNavigation: () => setOpenedAtLocationKey(location.key),
   };
 };
