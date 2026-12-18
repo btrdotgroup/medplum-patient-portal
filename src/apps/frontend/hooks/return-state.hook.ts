@@ -2,13 +2,12 @@ import { useMemo } from "react";
 import { useLocation } from "react-router";
 
 import { useAuthenticationContext } from "../contexts";
-import { keepReturnLocation, readLastRecordIdentifier } from "../utilities";
+import { keepReturnLocation } from "../utilities";
 
 const useReturnState = () => {
   const location = useLocation();
-  const { hasPatientSignedOut, lastPatientIdentifier } =
+  const { hasPatientSignedOut, lastPatientIdentifier, lastRecordIdentifier } =
     useAuthenticationContext();
-  const lastRecordIdentifier = readLastRecordIdentifier();
 
   return useMemo(
     () =>

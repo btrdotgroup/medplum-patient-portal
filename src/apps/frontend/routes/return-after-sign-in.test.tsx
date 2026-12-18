@@ -890,7 +890,7 @@ describe("The page a patient lands on after a family member's record was on scre
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     sessionStorage.setItem(
       constant.LAST_RECORD_STORAGE_KEY,
-      "synthetic-earlier-record",
+      `${HomerSimpson.id}`,
     );
     const setItem = Storage.prototype.setItem;
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (

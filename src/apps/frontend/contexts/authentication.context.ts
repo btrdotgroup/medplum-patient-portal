@@ -11,6 +11,8 @@ type AuthenticationContextType = {
   isSignUpLoading: boolean;
   isUserAuthenticated: boolean;
   lastPatientIdentifier: string | undefined;
+  lastRecordIdentifier: string | undefined;
+  rememberLastRecordIdentifier: (recordIdentifier: string) => void;
   signIn: (
     email: string,
     password: string,

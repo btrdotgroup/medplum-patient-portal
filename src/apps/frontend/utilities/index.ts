@@ -1,5 +1,5 @@
 import { nameAccountOwner } from "./account-owner";
-import { writeStorageItem } from "./browser-storage";
+import { replaceStorageItem } from "./browser-storage";
 import { formatCalendarDate, hasEnded } from "./calendar-date";
 import { describeActiveCarePlans, summarizeCarePlan } from "./care-plan-text";
 import { findContainedResource } from "./contained-resource";
@@ -37,12 +37,7 @@ import {
   nameTimeUnit,
 } from "./quantity-text";
 import { isSameRecordFilter } from "./record-filter";
-import {
-  addRecordIdentifier,
-  readLastRecordIdentifier,
-  readRecordIdentifier,
-  writeLastRecordIdentifier,
-} from "./record-state";
+import { addRecordIdentifier, readRecordIdentifier } from "./record-state";
 import { nameRecordReference, nameReference } from "./reference-name";
 import {
   keepReturnLocation,
@@ -92,13 +87,11 @@ export {
   nameTimeUnit,
   omitRepeatedDetail,
   readHealthRecordsTabKey,
-  readLastRecordIdentifier,
   readOpenTimeWindow,
   readRecordIdentifier,
   readReturnLocation,
   removeReturnLocation,
+  replaceStorageItem,
   summarizeCarePlan,
   summarizeNote,
-  writeLastRecordIdentifier,
-  writeStorageItem,
 };

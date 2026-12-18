@@ -41,7 +41,7 @@ import {
   type SearchPosition,
   type SearchPreview,
 } from "../../types";
-import { writeStorageItem } from "../../utilities";
+import { replaceStorageItem } from "../../utilities";
 
 interface NewestFirstSearch {
   dateParameter: string;
@@ -110,7 +110,7 @@ export default class MedplumService {
       const prefixedKey = `${constant.MEDPLUM_STORAGE_PREFIX}${key}`;
       localStorage.removeItem(key);
       if (value !== null && localStorage.getItem(prefixedKey) === null) {
-        writeStorageItem(localStorage, prefixedKey, value);
+        replaceStorageItem(localStorage, prefixedKey, value);
       }
     }
   }

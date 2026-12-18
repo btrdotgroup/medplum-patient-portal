@@ -1,5 +1,6 @@
 import { useMedplumContext } from "@medplum/react-hooks";
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -14,7 +15,7 @@ import { AuthenticationContext } from "../contexts";
 import { useAsynchronous } from "../hooks";
 import { AuthenticationService } from "../services";
 import { AsynchronousOperationError, type Nullable } from "../types";
-import { writeStorageItem } from "../utilities";
+import { replaceStorageItem } from "../utilities";
 
 const PAGE_OPENED_AFRESH: NavigationTimingType = "navigate";
 
@@ -71,7 +72,7 @@ const useLastPatientIdentifier = (patientIdentifier: string | undefined) => {
 
   useEffect(() => {
     if (lastPatientIdentifier) {
-      writeStorageItem(
+      replaceStorageItem(
         sessionStorage,
         constant.LAST_PATIENT_STORAGE_KEY,
         lastPatientIdentifier,
@@ -82,6 +83,24 @@ const useLastPatientIdentifier = (patientIdentifier: string | undefined) => {
   }, [lastPatientIdentifier]);
 
   return lastPatientIdentifier;
+};
+
+const useLastRecordIdentifier = () => {
+  const [lastRecordIdentifier, setLastRecordIdentifier] = useState(
+    () => sessionStorage.getItem(constant.LAST_RECORD_STORAGE_KEY) ?? undefined,
+  );
+  const rememberLastRecordIdentifier = useCallback(
+    (recordIdentifier: string) => {
+      replaceStorageItem(
+        sessionStorage,
+        constant.LAST_RECORD_STORAGE_KEY,
+        recordIdentifier,
+      );
+      setLastRecordIdentifier(recordIdentifier);
+    },
+    [],
+  );
+  return { lastRecordIdentifier, rememberLastRecordIdentifier };
 };
 
 const usePatientSignOut = (
@@ -118,6 +137,8 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
   const lastPatientIdentifier = useLastPatientIdentifier(
     isUserAuthenticated ? profile.id : undefined,
   );
+  const { lastRecordIdentifier, rememberLastRecordIdentifier } =
+    useLastRecordIdentifier();
   const { hasPatientSignedOut, isSignOutLoading, signOut } = usePatientSignOut(
     authenticationService,
     lastPatientIdentifier,
@@ -139,6 +160,8 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
       isSignUpLoading,
       isUserAuthenticated,
       lastPatientIdentifier,
+      lastRecordIdentifier,
+      rememberLastRecordIdentifier,
       signIn,
       signOut,
       signOutWithTimeLimit,
@@ -152,6 +175,8 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
       isSignUpLoading,
       isUserAuthenticated,
       lastPatientIdentifier,
+      lastRecordIdentifier,
+      rememberLastRecordIdentifier,
       signIn,
       signOut,
       signOutWithTimeLimit,

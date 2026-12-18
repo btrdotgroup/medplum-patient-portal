@@ -40,7 +40,7 @@ Date: 2026-12-17
 - A patient who goes from the sign-in page to the first page, or to create an account, leaves the page they had opened.
 - When the browser has no room to keep one of these notes, the portal goes on without it.
   - "Sign out" still ends the session. A note already there stays. With none, the next sign-in follows the rules for a page kept with no "Sign out" noted.
-  - The tab keeps the record on screen in memory instead, so a family member's record still leads to Home while the page stays open. A reload notes the record again as the page loads.
+  - The tab keeps the record on screen in memory instead, so a family member's record still leads to Home while the page stays open. A reload while signed in notes the record again as the page loads.
   - A record identifier that cannot be written replaces the older one with nothing, so an older identifier never counts.
   - A session from an earlier version that cannot be moved under the prefix ends, and the patient signs in again.
 

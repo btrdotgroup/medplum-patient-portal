@@ -14,11 +14,10 @@ import {
 } from "react";
 
 import { RESOURCE_TYPE } from "../constants/fhir";
-import { PatientContext } from "../contexts";
+import { PatientContext, useAuthenticationContext } from "../contexts";
 import { useAsynchronousResultState } from "../hooks";
 import { PatientService } from "../services";
 import type { AsynchronousResultState } from "../types";
-import { writeLastRecordIdentifier } from "../utilities";
 
 const readAccountPatient = (
   profile: ProfileResource | undefined,
@@ -39,6 +38,7 @@ const isDropped = (
 
 export const PatientProvider: FC<PropsWithChildren> = ({ children }) => {
   const { medplum, profile } = useMedplumContext();
+  const { rememberLastRecordIdentifier } = useAuthenticationContext();
   const accountPatient = readAccountPatient(profile);
   const patientService = useMemo(() => new PatientService(medplum), [medplum]);
   const { load: listPatients, state: patientListState } =
@@ -51,8 +51,8 @@ export const PatientProvider: FC<PropsWithChildren> = ({ children }) => {
   const selectedPatient =
     (isChosenPatientDropped ? undefined : chosenPatient) ?? accountPatient;
   useLayoutEffect(
-    () => writeLastRecordIdentifier(selectedPatient.id),
-    [selectedPatient.id],
+    () => rememberLastRecordIdentifier(selectedPatient.id),
+    [rememberLastRecordIdentifier, selectedPatient.id],
   );
 
   const value = useMemo(
