@@ -1,4 +1,8 @@
-import type { MedplumRequestOptions, WithId } from "@medplum/core";
+import {
+  createReference,
+  type MedplumRequestOptions,
+  type WithId,
+} from "@medplum/core";
 import type { Patient } from "@medplum/fhirtypes";
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import {
@@ -15,16 +19,25 @@ import { createMemoryRouter, type InitialEntry } from "react-router";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import constant from "../constants";
-import routes from "../constants/routes";
+import routes, { ROUTE_SEARCH_PARAMETER } from "../constants/routes";
 import "../pages/landing/landing.page";
 import { AuthenticationProvider } from "../providers";
-import { MINUTE_IN_MILLISECONDS } from "../test-medplum";
+import { AuthenticationService } from "../services";
+import { MINUTE_IN_MILLISECONDS, newPatient } from "../test-medplum";
 import { TestProviders } from "../test-providers";
+import { getSearchBox } from "../test-record-filter";
 import {
   createPatientWithUnreadableName,
   silenceExpectedRenderError,
   UNREADABLE_NAME_FAILURE,
 } from "../test-render-error";
+import {
+  clearMedplumStorage,
+  createPortalClient,
+  GOALS_PATH,
+  readAddress,
+  signIn,
+} from "../test-sign-in";
 import { FIRST_PAGE_WAIT } from "../test-timeouts";
 import { ApplicationRoutes } from "./index";
 import { routeObjects } from "./route-objects";
@@ -54,15 +67,16 @@ const answerSignOutRequest = (
     String(url) === medplum.getLogoutUrl()
       ? signOutRequest(options)
       : post(url, body, contentType, options)) as typeof medplum.post);
+  const clear = medplum.clear.bind(medplum);
   vi.spyOn(medplum, "clear").mockImplementation(() => {
-    localStorage.clear();
+    clear();
     medplum.mock.setProfile(undefined);
   });
   return signOutRequest;
 };
 
 const createSignedInClient = (answer?: SignOutAnswer) => {
-  const medplum = new MockClient({ profile: HomerSimpson });
+  const medplum = createPortalClient({ profile: HomerSimpson });
   const signOutRequest = answerSignOutRequest(medplum, answer);
   return { medplum, signOutRequest };
 };
@@ -114,23 +128,16 @@ const recordActivityInAnotherTab = (time = Date.now()) => {
   );
 };
 
-const signInAgain = async (
-  user: ReturnType<typeof userEvent.setup>,
-  medplum: MockClient,
-) => {
-  vi.spyOn(medplum, "processCode").mockImplementation(async () => {
-    medplum.mock.setProfile(HomerSimpson);
-    return HomerSimpson;
-  });
-  await user.type(screen.getByTestId("email"), "patient@example.com");
-  await user.type(screen.getByTestId("password"), "password");
-  await user.click(screen.getByTestId("sign-in"));
-  await screen.findByTestId("sign-out");
-};
+const ACTIVE_LOGIN_STORAGE_KEY = `${constant.MEDPLUM_STORAGE_PREFIX}${constant.MEDPLUM_ACTIVE_LOGIN_STORAGE_KEY}`;
 
 const clearSessionInAnotherTab = () => {
-  localStorage.clear();
-  window.dispatchEvent(new StorageEvent("storage", { key: null }));
+  clearMedplumStorage();
+  window.dispatchEvent(
+    new StorageEvent("storage", {
+      key: ACTIVE_LOGIN_STORAGE_KEY,
+      newValue: null,
+    }),
+  );
 };
 
 describe("Sign-out after a period without activity", () => {
@@ -360,12 +367,37 @@ describe("Sign-out after a period without activity", () => {
     vi.setSystemTime(Date.now() + WARNING_LENGTH);
     clearSessionInAnotherTab();
     unmount();
-    const { router } = renderPortal(new MockClient({ profile: null }));
+    const { router } = renderPortal(createPortalClient({ profile: null }));
 
     expect(
       await screen.findByTestId("inactivity-sign-out-notice"),
     ).toHaveTextContent(NOTICE_TEXT);
     expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+  });
+
+  it("does not take a session that another tab renews for the end of this one", async () => {
+    const { unmount } = await renderSignedIn(routes.HOME);
+
+    await passTime(WARNING_DELAY);
+    vi.setSystemTime(Date.now() + WARNING_LENGTH);
+    window.dispatchEvent(
+      new StorageEvent("storage", {
+        key: ACTIVE_LOGIN_STORAGE_KEY,
+        newValue: JSON.stringify({
+          accessToken: "synthetic-refreshed-token",
+          profile: createReference(HomerSimpson),
+        }),
+      }),
+    );
+    unmount();
+    clearMedplumStorage();
+    renderPortal(createPortalClient({ profile: null }), routes.MEDICATIONS);
+
+    expect(await screen.findByTestId("email")).toBeInTheDocument();
+    await passTime(constant.INACTIVITY_NOTICE_DELAY_MILLISECONDS);
+    expect(
+      screen.queryByTestId("inactivity-sign-out-notice"),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the notice after the reload when this tab also lost its session before the reload", async () => {
@@ -377,7 +409,7 @@ describe("Sign-out after a period without activity", () => {
     act(() => medplum.mock.setProfile(undefined));
     unmount();
     const { router } = renderPortal(
-      new MockClient({ profile: null }),
+      createPortalClient({ profile: null }),
       routes.MEDICATIONS,
     );
 
@@ -394,7 +426,7 @@ describe("Sign-out after a period without activity", () => {
     clearSessionInAnotherTab();
     unmount();
     const { router } = renderPortal(
-      new MockClient({ profile: null }),
+      createPortalClient({ profile: null }),
       routes.MEDICATIONS,
     );
 
@@ -414,7 +446,7 @@ describe("Sign-out after a period without activity", () => {
     vi.setSystemTime(Date.now() + WARNING_LENGTH + 1000);
     clearSessionInAnotherTab();
     unmount();
-    renderPortal(new MockClient({ profile: null }), routes.MEDICATIONS);
+    renderPortal(createPortalClient({ profile: null }), routes.MEDICATIONS);
 
     expect(await screen.findByTestId("email")).toBeInTheDocument();
     await passTime(constant.INACTIVITY_NOTICE_DELAY_MILLISECONDS);
@@ -486,7 +518,7 @@ describe("Sign-out after a period without activity", () => {
       constant.LAST_ACTIVITY_STORAGE_KEY,
       String(Date.now() - SIGN_OUT_DELAY),
     );
-    const medplum = new MockClient({ profile: HomerSimpson });
+    const medplum = createPortalClient({ profile: HomerSimpson });
     medplum.mock.setProfile(undefined);
     const signOutRequest = answerSignOutRequest(medplum);
     renderPortal(medplum, routes.SIGN_IN);
@@ -529,7 +561,7 @@ describe("Sign-out after a period without activity", () => {
   it("warns and signs out a patient left on the screen shown when the app around the page fails", async () => {
     silenceExpectedRenderError(UNREADABLE_NAME_FAILURE);
     const { patient } = createPatientWithUnreadableName();
-    const medplum = new MockClient({ profile: patient });
+    const medplum = createPortalClient({ profile: patient });
     const signOutRequest = answerSignOutRequest(medplum);
     const { router } = renderPortal(medplum, routes.HOME);
     await screen.findByTestId("application-error");
@@ -690,7 +722,7 @@ describe("Sign-out after a period without activity", () => {
     );
     await passTime(SIGN_OUT_DELAY);
     await screen.findByTestId("inactivity-sign-out-notice");
-    await signInAgain(user, medplum);
+    await signIn(user, medplum);
     await act(() => router.navigate(routes.MEDICATIONS));
     await screen.findByTestId("sign-out");
 
@@ -708,7 +740,7 @@ describe("Sign-out after a period without activity", () => {
     const { medplum, router } = await renderSignedIn(routes.MEDICATIONS);
     await passTime(SIGN_OUT_DELAY);
     await screen.findByTestId("inactivity-sign-out-notice");
-    await signInAgain(user, medplum);
+    await signIn(user, medplum);
     await act(() => router.navigate(routes.MEDICATIONS));
     await screen.findByTestId("sign-out");
 
@@ -734,11 +766,141 @@ describe("Sign-out after a period without activity", () => {
       String(Date.now() - SIGN_OUT_DELAY),
     );
 
-    await signInAgain(user, medplum);
+    await signIn(user, medplum);
     await passTime(WARNING_DELAY - 1000);
 
     expect(signOutRequest).toHaveBeenCalledOnce();
     expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
     expect(screen.getByTestId("sign-out")).toBeInTheDocument();
+  });
+
+  it("returns a patient who signs in again to the page they were signed out on", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { medplum, router } = await renderSignedIn(GOALS_PATH);
+    await passTime(SIGN_OUT_DELAY);
+    await screen.findByTestId("inactivity-sign-out-notice");
+
+    await signIn(user, medplum);
+
+    expect(await screen.findByTestId("care-plans")).toBeInTheDocument();
+    expect(readAddress(router)).toBe(GOALS_PATH);
+  });
+
+  it("returns a patient to the page an open tab shows when another tab signed out once the time ran out", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { unmount } = await renderSignedIn(GOALS_PATH);
+    await passTime(WARNING_DELAY);
+    vi.setSystemTime(Date.now() + WARNING_LENGTH);
+    clearSessionInAnotherTab();
+    unmount();
+    const medplum = createPortalClient({ profile: null });
+    const { router } = renderPortal(medplum, GOALS_PATH);
+    await screen.findByTestId("inactivity-sign-out-notice");
+
+    await signIn(user, medplum);
+
+    expect(await screen.findByTestId("care-plans")).toBeInTheDocument();
+    expect(readAddress(router)).toBe(GOALS_PATH);
+  });
+
+  it("returns a patient to their page, and shows the notice, when the tab reached the sign-in page before it reloaded", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const {
+      medplum: firstMedplum,
+      router: firstRouter,
+      unmount,
+    } = await renderSignedIn(GOALS_PATH);
+    await passTime(WARNING_DELAY);
+    vi.setSystemTime(Date.now() + WARNING_LENGTH);
+    clearSessionInAnotherTab();
+    act(() => firstMedplum.mock.setProfile(undefined));
+    await screen.findByTestId("email");
+    const { pathname, state } = firstRouter.state.location;
+    expect(pathname).toBe(routes.SIGN_IN);
+    unmount();
+    const medplum = createPortalClient({ profile: null });
+    const { router } = renderPortal(medplum, { pathname, state });
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+
+    await signIn(user, medplum);
+
+    expect(await screen.findByTestId("care-plans")).toBeInTheDocument();
+    expect(readAddress(router)).toBe(GOALS_PATH);
+  });
+
+  it("returns a patient signed out on the screen shown when the app around the page fails to the page it replaced", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    silenceExpectedRenderError(UNREADABLE_NAME_FAILURE);
+    const { patient } = createPatientWithUnreadableName();
+    const medplum = createPortalClient({ profile: patient });
+    answerSignOutRequest(medplum);
+    const { router } = renderPortal(medplum, GOALS_PATH);
+    await screen.findByTestId("application-error");
+    await passTime(SIGN_OUT_DELAY);
+    await screen.findByTestId("inactivity-sign-out-notice");
+
+    await signIn(user, medplum);
+
+    expect(await screen.findByTestId("care-plans")).toBeInTheDocument();
+    expect(readAddress(router)).toBe(GOALS_PATH);
+  });
+
+  it("leaves out what the previous patient had searched for when another patient signs in after the notice", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { medplum, router } = await renderSignedIn(
+      `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.SEARCH}=eczema`,
+    );
+    expect(await screen.findByTestId("health-records")).toBeInTheDocument();
+    expect(getSearchBox()).toHaveValue("eczema");
+    await passTime(SIGN_OUT_DELAY);
+    await screen.findByTestId("inactivity-sign-out-notice");
+
+    await signIn(user, medplum, newPatient);
+
+    expect(await screen.findByTestId("health-records")).toBeInTheDocument();
+    expect(getSearchBox()).toHaveValue("");
+    expect(readAddress(router)).toBe(routes.HEALTH_RECORDS);
+  });
+
+  it("opens Home for a patient who chose Sign out, though Medplum never answered and the time ran out", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const answers = [() => new Promise(() => undefined), async () => ({})];
+    const { medplum, signOutRequest } = createSignedInClient(() =>
+      (answers.shift() ?? (async () => ({})))(),
+    );
+    const { router } = renderPortal(medplum, GOALS_PATH);
+    await user.click(await screen.findByTestId("sign-out"));
+    await waitFor(() => expect(signOutRequest).toHaveBeenCalledOnce());
+    await passTime(SIGN_OUT_DELAY);
+    await screen.findByTestId("inactivity-sign-out-notice");
+
+    await signIn(user, medplum);
+
+    expect(await screen.findByTestId("home-greeting")).toBeInTheDocument();
+    expect(readAddress(router)).toBe(routes.HOME);
+  });
+
+  it("opens Home in another tab the browser had dropped too when the time ran out before Medplum answered the patient's Sign out", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { unmount } = await renderSignedIn(GOALS_PATH);
+    const anotherTab = createPortalClient({ profile: HomerSimpson });
+    vi.spyOn(anotherTab, "signOut").mockReturnValue(
+      new Promise(() => undefined),
+    );
+    answerSignOutRequest(anotherTab);
+    const anotherTabService = new AuthenticationService(anotherTab);
+    void anotherTabService.signOut();
+    await anotherTabService.signOutWithTimeLimit();
+    unmount();
+    const medplum = createPortalClient({ profile: null });
+    const { router } = renderPortal(medplum, GOALS_PATH);
+    await screen.findByTestId("email");
+
+    await signIn(user, medplum);
+
+    expect(await screen.findByTestId("home-greeting")).toBeInTheDocument();
+    expect(readAddress(router)).toBe(routes.HOME);
   });
 });

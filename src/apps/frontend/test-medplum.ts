@@ -46,6 +46,8 @@ import {
   ALLERGY_INTOLERANCE_CLINICAL_STATUS,
   ALLERGY_INTOLERANCE_VERIFICATION_STATUS,
   APPOINTMENT_PARTICIPANT_STATUS,
+  BUNDLE_LINK_RELATION,
+  BUNDLE_TYPE,
   CARE_PLAN_INTENT,
   CODE_SYSTEM,
   DIAGNOSTIC_REPORT_STATUS,
@@ -297,6 +299,55 @@ export const interceptSearches = (
         query,
         options,
       )) as typeof medplum.search);
+};
+
+export const answerPatientPage = (
+  medplum: MockClient,
+  query: Parameters<MockClient["search"]>[1],
+  patients: WithId<Patient>[],
+  pageSize: number,
+): Bundle => {
+  const searchRequest = readSearchRequest(
+    medplum,
+    RESOURCE_TYPE.PATIENT,
+    query,
+  );
+  const offset = searchRequest.offset ?? 0;
+  const nextOffset = offset + pageSize;
+  const nextPage = medplum.fhirSearchUrl(
+    RESOURCE_TYPE.PATIENT,
+    formatSearchQuery({ ...searchRequest, offset: nextOffset }),
+  );
+  return {
+    resourceType: RESOURCE_TYPE.BUNDLE,
+    type: BUNDLE_TYPE.SEARCHSET,
+    entry: patients.slice(offset, nextOffset).map((resource) => ({ resource })),
+    link:
+      nextOffset < patients.length
+        ? [{ relation: BUNDLE_LINK_RELATION.NEXT, url: nextPage.toString() }]
+        : [],
+  };
+};
+
+export const answerPatientSearches = (
+  medplum: MockClient,
+  patients: WithId<Patient>[],
+  {
+    failingSearchCount = 0,
+    pageSize = patients.length,
+  }: { failingSearchCount?: number; pageSize?: number } = {},
+) => {
+  let patientSearchCount = 0;
+  return interceptSearches(medplum, async (search, resourceType, query) => {
+    if (resourceType !== RESOURCE_TYPE.PATIENT) {
+      return search();
+    }
+    patientSearchCount += 1;
+    if (patientSearchCount <= failingSearchCount) {
+      throw networkFailure();
+    }
+    return answerPatientPage(medplum, query, patients, pageSize);
+  });
 };
 
 const EVERY_CANDIDATE_COUNT = 1000;

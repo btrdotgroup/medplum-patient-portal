@@ -1,4 +1,5 @@
 import { nameAccountOwner } from "./account-owner";
+import { replaceStorageItem } from "./browser-storage";
 import { formatCalendarDate, hasEnded } from "./calendar-date";
 import { describeActiveCarePlans, summarizeCarePlan } from "./care-plan-text";
 import { findContainedResource } from "./contained-resource";
@@ -36,11 +37,18 @@ import {
   nameTimeUnit,
 } from "./quantity-text";
 import { isSameRecordFilter } from "./record-filter";
+import { addRecordIdentifier, readRecordIdentifier } from "./record-state";
 import { nameRecordReference, nameReference } from "./reference-name";
+import {
+  keepReturnLocation,
+  readReturnLocation,
+  removeReturnLocation,
+} from "./return-location";
 import { hasRouteState } from "./route-state";
 import { formatVisitStart } from "./visit-start";
 
 export {
+  addRecordIdentifier,
   buildHealthRecordsTabPath,
   buildHealthRecordsTabSearch,
   chooseNameInUse,
@@ -70,6 +78,7 @@ export {
   isSameRecordFilter,
   isTimeUnit,
   joinDetails,
+  keepReturnLocation,
   nameAccountOwner,
   nameAllergyIntolerance,
   nameCodeableConcept,
@@ -79,6 +88,10 @@ export {
   omitRepeatedDetail,
   readHealthRecordsTabKey,
   readOpenTimeWindow,
+  readRecordIdentifier,
+  readReturnLocation,
+  removeReturnLocation,
+  replaceStorageItem,
   summarizeCarePlan,
   summarizeNote,
 };

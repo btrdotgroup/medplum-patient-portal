@@ -3,6 +3,7 @@ import { useLocation, useSearchParams } from "react-router";
 
 import { ROUTE_SEARCH_PARAMETER } from "../constants/routes";
 import { usePatientContext } from "../contexts";
+import { addRecordIdentifier, readRecordIdentifier } from "../utilities";
 
 const RECORD_CHOICE_SEARCH_PARAMETERS = [
   ROUTE_SEARCH_PARAMETER.PLAN,
@@ -10,14 +11,6 @@ const RECORD_CHOICE_SEARCH_PARAMETERS = [
   ROUTE_SEARCH_PARAMETER.SOURCE,
   ROUTE_SEARCH_PARAMETER.VISIT,
 ];
-
-const readRecordIdentifier = (state: unknown): string | undefined =>
-  typeof state === "object" &&
-  state !== null &&
-  "recordIdentifier" in state &&
-  typeof state.recordIdentifier === "string"
-    ? state.recordIdentifier
-    : undefined;
 
 const removeRecordChoices = (searchParameters: URLSearchParams) => {
   const remainingParameters = new URLSearchParams(searchParameters);
@@ -38,7 +31,7 @@ const useRecordAddress = () => {
     searchParameters.has(name),
   );
   const entryState = useMemo(
-    () => ({ recordIdentifier: selectedRecordIdentifier }),
+    () => addRecordIdentifier(null, selectedRecordIdentifier),
     [selectedRecordIdentifier],
   );
 
@@ -48,7 +41,10 @@ const useRecordAddress = () => {
       hasRecordChoices &&
       addressRecordIdentifier !== undefined &&
       addressRecordIdentifier !== selectedRecordIdentifier,
+    isRecordIdentifierMissing:
+      hasRecordChoices && addressRecordIdentifier === undefined,
     removeRecordChoices,
+    selectedRecordIdentifier,
   };
 };
 

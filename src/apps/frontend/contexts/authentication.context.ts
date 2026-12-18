@@ -4,11 +4,15 @@ import { createContext, useContext } from "react";
 import type { Nullable, SignUpParameters } from "../types";
 
 type AuthenticationContextType = {
+  hasPatientSignedOut: boolean;
   isSessionRestoring: boolean;
   isSignInLoading: boolean;
   isSignOutLoading: boolean;
   isSignUpLoading: boolean;
   isUserAuthenticated: boolean;
+  lastPatientIdentifier: string | undefined;
+  lastRecordIdentifier: string | undefined;
+  rememberLastRecordIdentifier: (recordIdentifier: string) => void;
   signIn: (
     email: string,
     password: string,

@@ -1,4 +1,9 @@
-import { Fragment, type FC, type PropsWithChildren } from "react";
+import {
+  Fragment,
+  useLayoutEffect,
+  type FC,
+  type PropsWithChildren,
+} from "react";
 
 import { ApplicationShell } from "../../components";
 import routes from "../../constants/routes";
@@ -21,7 +26,13 @@ const navigationItems = [
 const ApplicationLayout: FC<PropsWithChildren> = ({ children }) => {
   const { accountPatient, selectedPatient } = usePatientContext();
   const { fullName } = nameAccountOwner(accountPatient);
-  const { isSignOutLoading, signOut } = useAuthenticationContext();
+  const { isSignOutLoading, rememberLastRecordIdentifier, signOut } =
+    useAuthenticationContext();
+
+  useLayoutEffect(
+    () => rememberLastRecordIdentifier(selectedPatient.id),
+    [rememberLastRecordIdentifier, selectedPatient.id],
+  );
 
   return (
     <ApplicationShell
