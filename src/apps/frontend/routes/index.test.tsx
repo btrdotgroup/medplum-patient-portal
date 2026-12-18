@@ -173,14 +173,13 @@ const openNavigationDrawer = async (
   return screen.findByTestId("navigation-drawer");
 };
 
-const expectNavigationDrawerClosed = async () => {
-  expect(screen.getByTestId("open-navigation")).toHaveAttribute(
-    "aria-expanded",
-    "false",
-  );
-  await waitFor(() =>
-    expect(screen.queryByTestId("navigation-drawer")).not.toBeInTheDocument(),
-  );
+const expectNavigationClosedAndFocusReturned = async () => {
+  const openNavigation = screen.getByTestId("open-navigation");
+  expect(openNavigation).toHaveAttribute("aria-expanded", "false");
+  await waitFor(() => {
+    expect(screen.queryByTestId("navigation-drawer")).not.toBeInTheDocument();
+    expect(openNavigation).toHaveFocus();
+  });
 };
 
 const recordWhetherNextClickIsLeftToTheBrowser = () => {
@@ -1603,21 +1602,19 @@ describe("ApplicationRoutes", () => {
     const drawer = await openNavigationDrawer(user);
     await user.click(getNavigationLink(drawer, routes.MEDICATIONS));
     expect(await screen.findByTestId("medications")).toBeInTheDocument();
-    await expectNavigationDrawerClosed();
+    await expectNavigationClosedAndFocusReturned();
 
     await act(() => router.navigate(-1));
 
     expect(await screen.findByTestId("home-greeting")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(routes.HOME);
-    await expectNavigationDrawerClosed();
-    expect(screen.getByTestId("open-navigation")).toHaveFocus();
+    await expectNavigationClosedAndFocusReturned();
 
     await act(() => router.navigate(1));
 
     expect(await screen.findByTestId("medications")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(routes.MEDICATIONS);
-    await expectNavigationDrawerClosed();
-    expect(screen.getByTestId("open-navigation")).toHaveFocus();
+    await expectNavigationClosedAndFocusReturned();
   });
 
   it("keeps the navigation closed on Forward after Back closed it", async () => {
@@ -1636,15 +1633,13 @@ describe("ApplicationRoutes", () => {
 
     expect(await screen.findByTestId("home-greeting")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(routes.HOME);
-    await expectNavigationDrawerClosed();
-    expect(screen.getByTestId("open-navigation")).toHaveFocus();
+    await expectNavigationClosedAndFocusReturned();
 
     await act(() => router.navigate(1));
 
     expect(await screen.findByTestId("medications")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(routes.MEDICATIONS);
-    await expectNavigationDrawerClosed();
-    expect(screen.getByTestId("open-navigation")).toHaveFocus();
+    await expectNavigationClosedAndFocusReturned();
   });
 
   it("closes the navigation when the patient chooses the page already open", async () => {
@@ -1687,6 +1682,20 @@ describe("ApplicationRoutes", () => {
     expect(click.isLeftToTheBrowser).toBe(true);
     expect(router.state.location.pathname).toBe("/somewhere-else");
     expect(screen.getByTestId("navigation-drawer")).toBeInTheDocument();
+  });
+
+  it("closes the navigation with Escape and leaves the patient on the same page", async () => {
+    const user = userEvent.setup();
+    const router = renderRoutes(
+      new MockClient({ profile: HomerSimpson }),
+      routes.MEDICATIONS,
+    );
+    await openNavigationDrawer(user);
+
+    await user.keyboard("{Escape}");
+
+    await expectNavigationClosedAndFocusReturned();
+    expect(router.state.location.pathname).toBe(routes.MEDICATIONS);
   });
 
   it("marks the section on screen as the current page", async () => {
