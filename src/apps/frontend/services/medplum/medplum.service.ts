@@ -93,9 +93,25 @@ export default class MedplumService {
   }
 
   static createMedplumClient(): MedplumClient {
+    MedplumService.moveStoredSessionUnderPrefix();
     return new MedplumClient({
       baseUrl: configuration.medplumServerAddress,
+      storagePrefix: constant.MEDPLUM_STORAGE_PREFIX,
     });
+  }
+
+  private static moveStoredSessionUnderPrefix() {
+    for (const key of [
+      constant.MEDPLUM_ACTIVE_LOGIN_STORAGE_KEY,
+      ...constant.MEDPLUM_OTHER_STORAGE_KEYS,
+    ]) {
+      const value = localStorage.getItem(key);
+      const prefixedKey = `${constant.MEDPLUM_STORAGE_PREFIX}${key}`;
+      if (value !== null && localStorage.getItem(prefixedKey) === null) {
+        localStorage.setItem(prefixedKey, value);
+      }
+      localStorage.removeItem(key);
+    }
   }
 
   protected allowsInteractions(

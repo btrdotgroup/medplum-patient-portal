@@ -5,13 +5,20 @@ import {
 } from "@medplum/core";
 import type { Patient } from "@medplum/fhirtypes";
 import { useMedplumContext } from "@medplum/react-hooks";
-import { useMemo, useState, type FC, type PropsWithChildren } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type FC,
+  type PropsWithChildren,
+} from "react";
 
 import { RESOURCE_TYPE } from "../constants/fhir";
 import { PatientContext } from "../contexts";
 import { useAsynchronousResultState } from "../hooks";
 import { PatientService } from "../services";
 import type { AsynchronousResultState } from "../types";
+import { writeLastRecordIdentifier } from "../utilities";
 
 const readAccountPatient = (
   profile: ProfileResource | undefined,
@@ -43,6 +50,10 @@ export const PatientProvider: FC<PropsWithChildren> = ({ children }) => {
   }
   const selectedPatient =
     (isChosenPatientDropped ? undefined : chosenPatient) ?? accountPatient;
+  useLayoutEffect(
+    () => writeLastRecordIdentifier(selectedPatient.id),
+    [selectedPatient.id],
+  );
 
   const value = useMemo(
     () => ({

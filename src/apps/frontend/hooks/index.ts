@@ -13,6 +13,7 @@ import useRecordListTab from "./record-list-tab.hook";
 import useRecordOwner from "./record-owner.hook";
 import useRecordSearch from "./record-search.hook";
 import useRecordSourceNames from "./record-source-names.hook";
+import useReturnState from "./return-state.hook";
 
 export {
   useAsynchronous,
@@ -30,4 +31,5 @@ export {
   useRecordOwner,
   useRecordSearch,
   useRecordSourceNames,
+  useReturnState,
 };

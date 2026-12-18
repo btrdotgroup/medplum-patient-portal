@@ -16,6 +16,7 @@ import routes, {
   INACTIVITY_SIGN_OUT_STATE,
 } from "../constants/routes";
 import { InactivityContext, useAuthenticationContext } from "../contexts";
+import { useReturnState } from "../hooks";
 import { hasRouteState } from "../utilities";
 
 const MINUTE_IN_MILLISECONDS = 60 * 1000;
@@ -27,6 +28,7 @@ const WARNING_DELAY_MILLISECONDS =
 const ACTIVITY_RECORDING_INTERVAL_MILLISECONDS = 5 * 1000;
 const ACTIVITY_EVENTS = ["keydown", "pointerdown", "wheel"] as const;
 const ACTIVITY_LISTENER_OPTIONS = { capture: true, passive: true };
+const ACTIVE_LOGIN_STORAGE_KEY = `${constant.MEDPLUM_STORAGE_PREFIX}${constant.MEDPLUM_ACTIVE_LOGIN_STORAGE_KEY}`;
 
 interface InactivityTimerParameters {
   lastActivityReference: MutableRefObject<number>;
@@ -93,6 +95,7 @@ const takeSignOutNote = (): boolean => {
 const useSignOutAfterInactivity = () => {
   const navigate = useNavigate();
   const { pathname, state } = useLocation();
+  const returnState = useReturnState();
   const { isUserAuthenticated, signOutWithTimeLimit } =
     useAuthenticationContext();
   const isSigningOutReference = useRef(false);
@@ -116,9 +119,13 @@ const useSignOutAfterInactivity = () => {
     }
     void navigate(routes.SIGN_IN, {
       replace: true,
-      state: { ...HEADING_FOCUS_STATE, ...INACTIVITY_SIGN_OUT_STATE },
+      state: {
+        ...returnState,
+        ...HEADING_FOCUS_STATE,
+        ...INACTIVITY_SIGN_OUT_STATE,
+      },
     });
-  }, [isUserAuthenticated, navigate, pathname, state]);
+  }, [isUserAuthenticated, navigate, pathname, returnState, state]);
 
   return useCallback(async () => {
     if (isSigningOutReference.current) {
@@ -189,10 +196,10 @@ const useInactivityTimer = ({
         checkInactivity();
       }
     };
-    const followOtherTabs = ({ key }: StorageEvent) => {
+    const followOtherTabs = ({ key, newValue }: StorageEvent) => {
       if (key === constant.LAST_ACTIVITY_STORAGE_KEY) {
         checkInactivity();
-      } else if (key === null) {
+      } else if (key === ACTIVE_LOGIN_STORAGE_KEY && newValue === null) {
         noteSignOutAfterInactivity(readIdleMilliseconds());
       }
     };

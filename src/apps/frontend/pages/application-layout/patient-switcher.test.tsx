@@ -1,6 +1,5 @@
 import {
   createReference,
-  formatSearchQuery,
   getReferenceString,
   type WithId,
 } from "@medplum/core";
@@ -29,8 +28,6 @@ import constant from "../../constants";
 import {
   APPOINTMENT_PARTICIPANT_STATUS,
   APPOINTMENT_STATUS,
-  BUNDLE_LINK_RELATION,
-  BUNDLE_TYPE,
   CARE_PLAN_STATUS,
   CARE_TEAM_STATUS,
   HUMAN_NAME_USE,
@@ -49,6 +46,8 @@ import { ApplicationRoutes } from "../../routes";
 import { routeObjects } from "../../routes/route-objects";
 import { KEY_CODE } from "../../test-key-code";
 import {
+  answerPatientPage,
+  answerPatientSearches,
   assertValidResource,
   createAllergyIntolerance,
   createAppointment,
@@ -129,55 +128,6 @@ const renderRoutes = (
     </TestProviders>,
   );
   return router;
-};
-
-const answerPatientPage = (
-  medplum: MockClient,
-  query: Parameters<MockClient["search"]>[1],
-  patients: WithId<Patient>[],
-  pageSize: number,
-): Bundle => {
-  const searchRequest = readSearchRequest(
-    medplum,
-    RESOURCE_TYPE.PATIENT,
-    query,
-  );
-  const offset = searchRequest.offset ?? 0;
-  const nextOffset = offset + pageSize;
-  const nextPage = medplum.fhirSearchUrl(
-    RESOURCE_TYPE.PATIENT,
-    formatSearchQuery({ ...searchRequest, offset: nextOffset }),
-  );
-  return {
-    resourceType: RESOURCE_TYPE.BUNDLE,
-    type: BUNDLE_TYPE.SEARCHSET,
-    entry: patients.slice(offset, nextOffset).map((resource) => ({ resource })),
-    link:
-      nextOffset < patients.length
-        ? [{ relation: BUNDLE_LINK_RELATION.NEXT, url: nextPage.toString() }]
-        : [],
-  };
-};
-
-const answerPatientSearches = (
-  medplum: MockClient,
-  patients: WithId<Patient>[],
-  {
-    failingSearchCount = 0,
-    pageSize = patients.length,
-  }: { failingSearchCount?: number; pageSize?: number } = {},
-) => {
-  let patientSearchCount = 0;
-  return interceptSearches(medplum, async (search, resourceType, query) => {
-    if (resourceType !== RESOURCE_TYPE.PATIENT) {
-      return search();
-    }
-    patientSearchCount += 1;
-    if (patientSearchCount <= failingSearchCount) {
-      throw networkFailure();
-    }
-    return answerPatientPage(medplum, query, patients, pageSize);
-  });
 };
 
 const countPatientSearches = (search: ReturnType<typeof interceptSearches>) =>

@@ -36,11 +36,23 @@ import {
   nameTimeUnit,
 } from "./quantity-text";
 import { isSameRecordFilter } from "./record-filter";
+import {
+  addRecordIdentifier,
+  readLastRecordIdentifier,
+  readRecordIdentifier,
+  writeLastRecordIdentifier,
+} from "./record-state";
 import { nameRecordReference, nameReference } from "./reference-name";
+import {
+  keepReturnLocation,
+  readReturnLocation,
+  removeReturnLocation,
+} from "./return-location";
 import { hasRouteState } from "./route-state";
 import { formatVisitStart } from "./visit-start";
 
 export {
+  addRecordIdentifier,
   buildHealthRecordsTabPath,
   buildHealthRecordsTabSearch,
   chooseNameInUse,
@@ -70,6 +82,7 @@ export {
   isSameRecordFilter,
   isTimeUnit,
   joinDetails,
+  keepReturnLocation,
   nameAccountOwner,
   nameAllergyIntolerance,
   nameCodeableConcept,
@@ -78,7 +91,12 @@ export {
   nameTimeUnit,
   omitRepeatedDetail,
   readHealthRecordsTabKey,
+  readLastRecordIdentifier,
   readOpenTimeWindow,
+  readRecordIdentifier,
+  readReturnLocation,
+  removeReturnLocation,
   summarizeCarePlan,
   summarizeNote,
+  writeLastRecordIdentifier,
 };

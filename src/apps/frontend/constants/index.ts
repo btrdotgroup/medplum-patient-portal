@@ -16,8 +16,14 @@ const constant = {
     "Your account is created, but you are not signed in yet.",
   LAST_ACTIVITY_STORAGE_KEY: "last-activity",
   LAST_NAME_VALIDATION_ERROR: "Please specify your last name",
+  LAST_PATIENT_STORAGE_KEY: "last-patient",
+  LAST_RECORD_STORAGE_KEY: "last-record",
   LOGIN_HAS_MEMBERSHIP_REASON: "Login already has a membership",
+  MEDPLUM_ACTIVE_LOGIN_STORAGE_KEY: "activeLogin",
+  MEDPLUM_OTHER_STORAGE_KEYS: ["codeVerifier", "logins", "pkceState"],
+  MEDPLUM_STORAGE_PREFIX: "medplum:",
   PASSWORD_VALIDATION_ERROR: "Please enter your password",
+  PATIENT_SIGN_OUT_STORAGE_KEY: "patient-sign-out",
   UNSUPPORTED_SIGN_IN_STEP_ERROR:
     "This account needs a sign-in step that the portal does not support yet.",
 };

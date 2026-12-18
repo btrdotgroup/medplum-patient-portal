@@ -48,7 +48,7 @@ The patient APIs that the law requires let a patient read records. Booking and m
 - **User interface:** [Base Web](https://baseweb.design/) components and theme, used directly, at the prototype's sizes ([0002](decisions/0002-base-web-for-the-ui.md)).
 - **Stack:** TypeScript in strict mode, React 18.3 ([0003](decisions/0003-react-18.md)), React Router, Vite ([0005](decisions/0005-vite-as-the-build-tool.md)), and Medplum's SDK.
 - **Structure:** the frontend layers of Better's web template, in `src/apps/frontend`: routes, pages, components, contexts, providers, hooks, services, configuration, constants, types and utilities ([0004](decisions/0004-better-frontend-conventions.md), [0009](decisions/0009-folder-structure.md)). Data flows from a service to a provider, then through a context to a page, as [AGENTS.md](../AGENTS.md) describes, and shared data behaves across pages as [0011](decisions/0011-shared-data-across-pages.md) sets out.
-- **Sign-in:** Medplum's email and password sign-in, embedded in the app ([0007](decisions/0007-authentication.md)).
+- **Sign-in:** Medplum's email and password sign-in, embedded in the app ([0007](decisions/0007-authentication.md)). It returns to the page that asked for it, or opens Home ([0034](decisions/0034-page-after-sign-in.md)).
 
 ## Configuration
 

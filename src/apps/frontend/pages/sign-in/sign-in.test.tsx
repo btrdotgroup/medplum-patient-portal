@@ -11,6 +11,7 @@ import { AuthenticationProvider } from "../../providers";
 import { ApplicationRoutes } from "../../routes";
 import { routeObjects } from "../../routes/route-objects";
 import { TestProviders } from "../../test-providers";
+import { answerSignIn, GOALS_PATH, readAddress } from "../../test-sign-in";
 import type { DemoPatient } from "../../types";
 import findSourceShade from "../landing/source-shade";
 
@@ -44,10 +45,11 @@ const mockedConfiguration = vi.hoisted(() => ({
 
 vi.mock("../../configuration", () => ({ configuration: mockedConfiguration }));
 
-const renderSignIn = async (medplum = new MockClient({ profile: null })) => {
-  const router = createMemoryRouter(routeObjects, {
-    initialEntries: [routes.SIGN_IN],
-  });
+const renderSignIn = async (
+  medplum = new MockClient({ profile: null }),
+  path: string = routes.SIGN_IN,
+) => {
+  const router = createMemoryRouter(routeObjects, { initialEntries: [path] });
   render(
     <TestProviders medplum={medplum}>
       <AuthenticationProvider>
@@ -221,6 +223,19 @@ describe("Sign in", () => {
     );
     expect(await screen.findByTestId("home-greeting")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(routes.HOME);
+  });
+
+  it("opens the page the visitor had opened, not Home, once they choose a demo patient", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    answerSignIn(medplum);
+    const router = await renderSignIn(medplum, GOALS_PATH);
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+
+    await user.click(readDemoPatientRows()[1]);
+
+    expect(await screen.findByTestId("care-plans")).toBeInTheDocument();
+    expect(readAddress(router)).toBe(GOALS_PATH);
   });
 
   it("marks only the chosen demo patient busy, holds every row, and keeps focus on the chosen one", async () => {

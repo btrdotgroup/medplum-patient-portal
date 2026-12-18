@@ -1,11 +1,13 @@
 import { MockClient } from "@medplum/mock";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { createMemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import routes from "../constants/routes";
 import { AuthenticationProvider } from "../providers";
 import { TestProviders } from "../test-providers";
+import { signIn } from "../test-sign-in";
 import { ApplicationRoutes } from "./index";
 import { routeObjects } from "./route-objects";
 
@@ -18,10 +20,13 @@ vi.mock("../configuration", () => ({
   },
 }));
 
-const renderRoutes = (path: string) => {
+const renderRoutes = (
+  path: string,
+  medplum = new MockClient({ profile: null }),
+) => {
   const router = createMemoryRouter(routeObjects, { initialEntries: [path] });
   render(
-    <TestProviders medplum={new MockClient({ profile: null })}>
+    <TestProviders medplum={medplum}>
       <AuthenticationProvider>
         <ApplicationRoutes router={router} />
       </AuthenticationProvider>
@@ -44,5 +49,16 @@ describe("ApplicationRoutes with sign-up turned off", () => {
     expect(await screen.findByTestId("sign-in")).toBeInTheDocument();
     expect(screen.queryByTestId("first-name")).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+  });
+
+  it("opens Home for a visitor who opened the page to create an account and signed in", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    const router = renderRoutes(routes.SIGN_UP, medplum);
+
+    await signIn(user, medplum);
+
+    expect(await screen.findByTestId("home-greeting")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(routes.HOME);
   });
 });

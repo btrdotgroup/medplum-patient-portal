@@ -12,6 +12,8 @@ const routes = {
   TEST_RESULTS: "/test-results",
 };
 
+export const PAGES_WITHOUT_SIGN_IN = [routes.SIGN_IN, routes.SIGN_UP];
+
 export const HEADING_FOCUS_STATE = { isHeadingFocusDue: true } as const;
 
 export const INACTIVITY_SIGN_OUT_STATE = {

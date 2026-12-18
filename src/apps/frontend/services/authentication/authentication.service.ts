@@ -55,6 +55,7 @@ export default class AuthenticationService extends MedplumService {
   };
 
   signOut = async (): Promise<ServiceResponse<void>> => {
+    localStorage.setItem(constant.PATIENT_SIGN_OUT_STORAGE_KEY, "true");
     try {
       await this.medplumClient.signOut();
     } catch (error) {
@@ -79,6 +80,14 @@ export default class AuthenticationService extends MedplumService {
       this.medplumClient.clear();
     }
     return new ServiceResponse<void>();
+  };
+
+  isPatientSignOutRecorded = (): boolean =>
+    localStorage.getItem(constant.PATIENT_SIGN_OUT_STORAGE_KEY) !== null;
+
+  watchPatientSignOut = (onChange: () => void): (() => void) => {
+    window.addEventListener("storage", onChange);
+    return () => window.removeEventListener("storage", onChange);
   };
 
   private async createUser({
@@ -134,6 +143,7 @@ export default class AuthenticationService extends MedplumService {
     }
     try {
       const profile = await this.medplumClient.processCode(code);
+      localStorage.removeItem(constant.PATIENT_SIGN_OUT_STORAGE_KEY);
       return new ServiceResponse(profile);
     } catch (error) {
       this.medplumClient.clear();

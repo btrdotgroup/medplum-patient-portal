@@ -3,6 +3,7 @@ import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 
 import routes from "../../constants/routes";
 import { useAuthenticationContext } from "../../contexts";
+import { useReturnState } from "../../hooks";
 import { Landing, SessionLoading } from "../../pages";
 
 const useScrollToTopOnSignInChange = (isUserAuthenticated: boolean) => {
@@ -32,6 +33,7 @@ const useRemoveSectionFromHomeAddress = (isUserAuthenticated: boolean) => {
 export const ProtectedRoute = () => {
   const { isUserAuthenticated } = useAuthenticationContext();
   const { pathname } = useLocation();
+  const returnState = useReturnState();
   useScrollToTopOnSignInChange(isUserAuthenticated);
   useRemoveSectionFromHomeAddress(isUserAuthenticated);
   if (isUserAuthenticated) {
@@ -42,6 +44,6 @@ export const ProtectedRoute = () => {
       <Landing />
     </Suspense>
   ) : (
-    <Navigate to={routes.SIGN_IN} replace />
+    <Navigate to={routes.SIGN_IN} state={returnState} replace />
   );
 };

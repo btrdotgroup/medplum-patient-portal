@@ -3,6 +3,7 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type FC,
   type PropsWithChildren,
 } from "react";
@@ -14,13 +15,21 @@ import { useAsynchronous } from "../hooks";
 import { AuthenticationService } from "../services";
 import { AsynchronousOperationError, type Nullable } from "../types";
 
-export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
-  const { medplum, profile, loading } = useMedplumContext();
-  const authenticationService = useMemo(
-    () => new AuthenticationService(medplum),
-    [medplum],
-  );
-  const [isSessionRestoring, setIsSessionRestoring] = useState(loading);
+const PAGE_OPENED_AFRESH: NavigationTimingType = "navigate";
+
+const isPageOpenedAfresh = (): boolean => {
+  const [navigation] = performance.getEntriesByType("navigation") as (
+    PerformanceNavigationTiming | undefined
+  )[];
+  return navigation?.type === PAGE_OPENED_AFRESH;
+};
+
+const useSessionRestore = (
+  authenticationService: AuthenticationService,
+  isSessionLoading: boolean,
+) => {
+  const [isSessionRestoring, setIsSessionRestoring] =
+    useState(isSessionLoading);
   const [sessionRestoreError, setSessionRestoreError] =
     useState<Nullable<AsynchronousOperationError>>(null);
 
@@ -41,11 +50,76 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
     void finishSessionRestore();
   }, [authenticationService]);
 
+  if (sessionRestoreError) {
+    throw sessionRestoreError;
+  }
+  return isSessionRestoring;
+};
+
+const useLastPatientIdentifier = (patientIdentifier: string | undefined) => {
+  const [lastPatientIdentifier, setLastPatientIdentifier] = useState(() =>
+    isPageOpenedAfresh()
+      ? patientIdentifier
+      : (patientIdentifier ??
+        sessionStorage.getItem(constant.LAST_PATIENT_STORAGE_KEY) ??
+        undefined),
+  );
+  if (patientIdentifier && patientIdentifier !== lastPatientIdentifier) {
+    setLastPatientIdentifier(patientIdentifier);
+  }
+
+  useEffect(() => {
+    if (lastPatientIdentifier) {
+      sessionStorage.setItem(
+        constant.LAST_PATIENT_STORAGE_KEY,
+        lastPatientIdentifier,
+      );
+    } else {
+      sessionStorage.removeItem(constant.LAST_PATIENT_STORAGE_KEY);
+    }
+  }, [lastPatientIdentifier]);
+
+  return lastPatientIdentifier;
+};
+
+const usePatientSignOut = (
+  authenticationService: AuthenticationService,
+  lastPatientIdentifier: string | undefined,
+) => {
+  const isPatientSignOutRecorded = useSyncExternalStore(
+    authenticationService.watchPatientSignOut,
+    authenticationService.isPatientSignOutRecorded,
+  );
+  const { asynchronousCallback: signOut, isLoading: isSignOutLoading } =
+    useAsynchronous(authenticationService.signOut);
+
+  return {
+    hasPatientSignedOut:
+      isPatientSignOutRecorded && lastPatientIdentifier !== undefined,
+    isSignOutLoading,
+    signOut,
+  };
+};
+
+export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
+  const { medplum, profile, loading } = useMedplumContext();
+  const authenticationService = useMemo(
+    () => new AuthenticationService(medplum),
+    [medplum],
+  );
+  const isSessionRestoring = useSessionRestore(authenticationService, loading);
+
   const { asynchronousCallback: signIn, isLoading: isSignInLoading } =
     useAsynchronous(authenticationService.signIn);
 
-  const { asynchronousCallback: signOut, isLoading: isSignOutLoading } =
-    useAsynchronous(authenticationService.signOut);
+  const isUserAuthenticated = profile?.resourceType === RESOURCE_TYPE.PATIENT;
+  const lastPatientIdentifier = useLastPatientIdentifier(
+    isUserAuthenticated ? profile.id : undefined,
+  );
+  const { hasPatientSignedOut, isSignOutLoading, signOut } = usePatientSignOut(
+    authenticationService,
+    lastPatientIdentifier,
+  );
 
   const { asynchronousCallback: signOutWithTimeLimit } = useAsynchronous(
     authenticationService.signOutWithTimeLimit,
@@ -54,26 +128,28 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
   const { asynchronousCallback: signUp, isLoading: isSignUpLoading } =
     useAsynchronous(authenticationService.signUp);
 
-  const isUserAuthenticated = profile?.resourceType === RESOURCE_TYPE.PATIENT;
-
   const value = useMemo(
     () => ({
+      hasPatientSignedOut,
       isSessionRestoring,
       isSignInLoading,
       isSignOutLoading,
       isSignUpLoading,
       isUserAuthenticated,
+      lastPatientIdentifier,
       signIn,
       signOut,
       signOutWithTimeLimit,
       signUp,
     }),
     [
+      hasPatientSignedOut,
       isSessionRestoring,
       isSignInLoading,
       isSignOutLoading,
       isSignUpLoading,
       isUserAuthenticated,
+      lastPatientIdentifier,
       signIn,
       signOut,
       signOutWithTimeLimit,
@@ -81,9 +157,6 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
     ],
   );
 
-  if (sessionRestoreError) {
-    throw sessionRestoreError;
-  }
   return (
     <AuthenticationContext.Provider value={value}>
       {children}
