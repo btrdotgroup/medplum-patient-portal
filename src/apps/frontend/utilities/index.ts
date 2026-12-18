@@ -1,4 +1,5 @@
 import { nameAccountOwner } from "./account-owner";
+import { writeStorageItem } from "./browser-storage";
 import { formatCalendarDate, hasEnded } from "./calendar-date";
 import { describeActiveCarePlans, summarizeCarePlan } from "./care-plan-text";
 import { findContainedResource } from "./contained-resource";
@@ -99,4 +100,5 @@ export {
   summarizeCarePlan,
   summarizeNote,
   writeLastRecordIdentifier,
+  writeStorageItem,
 };

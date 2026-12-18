@@ -9,6 +9,7 @@ import {
   ServiceResponse,
   type SignUpParameters,
 } from "../../types";
+import { writeStorageItem } from "../../utilities";
 import MedplumService from "../medplum/medplum.service";
 
 const SIGN_OUT_TIME_LIMIT_IN_MILLISECONDS = 5 * 1000;
@@ -55,7 +56,13 @@ export default class AuthenticationService extends MedplumService {
   };
 
   signOut = async (): Promise<ServiceResponse<void>> => {
-    localStorage.setItem(constant.PATIENT_SIGN_OUT_STORAGE_KEY, "true");
+    if (!this.isPatientSignOutRecorded()) {
+      writeStorageItem(
+        localStorage,
+        constant.PATIENT_SIGN_OUT_STORAGE_KEY,
+        "true",
+      );
+    }
     try {
       await this.medplumClient.signOut();
     } catch (error) {

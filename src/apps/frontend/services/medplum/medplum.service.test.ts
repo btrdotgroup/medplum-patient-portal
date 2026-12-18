@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import constant from "../../constants";
 import MedplumService from "./medplum.service";
@@ -29,6 +29,40 @@ describe("MedplumService.createMedplumClient", () => {
 
     expect(localStorage.getItem(PREFIXED_ACTIVE_LOGIN)).toBe(STORED_LOGIN);
     expect(localStorage.getItem(ACTIVE_LOGIN)).toBeNull();
+  });
+
+  it("keeps the session when the browser has room for only one copy of it", () => {
+    localStorage.setItem(ACTIVE_LOGIN, STORED_LOGIN);
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (localStorage.getItem(ACTIVE_LOGIN) !== null) {
+        throw new DOMException("No room", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+
+    const medplum = MedplumService.createMedplumClient();
+
+    expect(localStorage.getItem(PREFIXED_ACTIVE_LOGIN)).toBe(STORED_LOGIN);
+    expect(medplum.getActiveLogin()).toEqual(JSON.parse(STORED_LOGIN));
+  });
+
+  it("starts with no session, and leaves no token under the old name, when the browser has no room for the moved session", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    localStorage.setItem(ACTIVE_LOGIN, STORED_LOGIN);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("No room", "QuotaExceededError");
+    });
+
+    const medplum = MedplumService.createMedplumClient();
+
+    expect(localStorage.getItem(ACTIVE_LOGIN)).toBeNull();
+    expect(localStorage.getItem(PREFIXED_ACTIVE_LOGIN)).toBeNull();
+    expect(medplum.getActiveLogin()).toBeUndefined();
   });
 
   it("leaves the portal's own notes when Medplum's client ends the session", () => {

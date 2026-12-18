@@ -14,6 +14,7 @@ import { AuthenticationContext } from "../contexts";
 import { useAsynchronous } from "../hooks";
 import { AuthenticationService } from "../services";
 import { AsynchronousOperationError, type Nullable } from "../types";
+import { writeStorageItem } from "../utilities";
 
 const PAGE_OPENED_AFRESH: NavigationTimingType = "navigate";
 
@@ -70,7 +71,8 @@ const useLastPatientIdentifier = (patientIdentifier: string | undefined) => {
 
   useEffect(() => {
     if (lastPatientIdentifier) {
-      sessionStorage.setItem(
+      writeStorageItem(
+        sessionStorage,
         constant.LAST_PATIENT_STORAGE_KEY,
         lastPatientIdentifier,
       );

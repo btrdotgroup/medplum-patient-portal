@@ -1,6 +1,7 @@
 import { isObject } from "@medplum/core";
 
 import constant from "../constants";
+import { writeStorageItem } from "./browser-storage";
 
 export const readRecordIdentifier = (state: unknown): string | undefined =>
   isObject(state) && typeof state.recordIdentifier === "string"
@@ -15,8 +16,17 @@ export const addRecordIdentifier = (
   recordIdentifier,
 });
 
-export const readLastRecordIdentifier = (): string | undefined =>
-  sessionStorage.getItem(constant.LAST_RECORD_STORAGE_KEY) ?? undefined;
+let unsavedLastRecordIdentifier: string | undefined;
 
-export const writeLastRecordIdentifier = (recordIdentifier: string) =>
-  sessionStorage.setItem(constant.LAST_RECORD_STORAGE_KEY, recordIdentifier);
+export const readLastRecordIdentifier = (): string | undefined =>
+  sessionStorage.getItem(constant.LAST_RECORD_STORAGE_KEY) ??
+  unsavedLastRecordIdentifier;
+
+export const writeLastRecordIdentifier = (recordIdentifier: string) => {
+  const isSaved = writeStorageItem(
+    sessionStorage,
+    constant.LAST_RECORD_STORAGE_KEY,
+    recordIdentifier,
+  );
+  unsavedLastRecordIdentifier = isSaved ? undefined : recordIdentifier;
+};

@@ -456,7 +456,7 @@ describe("The page a patient lands on after they chose to sign out", () => {
   );
 
   it.each<NavigationTimingType>(["reload", "back_forward"])(
-    "is Home in another open tab that the browser had dropped, and loads again as a %s, though a late answer from Medplum then ended the session again",
+    "is Home in another open tab that the browser had dropped, and loads again as a %s, though Medplum's client cleared the signed-out session again, as it does for a late unauthorized answer",
     async (navigationType) => {
       const user = userEvent.setup();
       const loadDroppedTab = dropTab(await renderSignedIn([GOALS_PATH]));
@@ -754,6 +754,7 @@ describe("The page a patient lands on after they chose to sign out", () => {
   it("is the page they were on when the session ended after a sign-in in another tab took the note away", async () => {
     const user = userEvent.setup();
     const { medplum, ...portal } = await renderSignedIn([GOALS_PATH]);
+    hearFromAnotherTab("true");
     hearFromAnotherTab(null);
     endSession(medplum);
 
@@ -863,6 +864,10 @@ const openRecord = async (user: User, patient: WithId<Patient>) => {
 };
 
 const RECORD_OWNER_TEST_IDENTIFIER = /-record-owner$/;
+const TAB_STORAGE_KEYS: string[] = [
+  constant.LAST_PATIENT_STORAGE_KEY,
+  constant.LAST_RECORD_STORAGE_KEY,
+];
 
 const renderFamilyMemberRecord = async (user: User, address: string) => {
   const medplum = createPortalClient({ profile: HomerSimpson });
@@ -880,6 +885,38 @@ const renderFamilyMemberRecord = async (user: User, address: string) => {
 describe("The page a patient lands on after a family member's record was on screen", () => {
   beforeEach(() => sessionStorage.clear());
 
+  it("is Home though the browser has no room to remember which record is on screen", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    sessionStorage.setItem(
+      constant.LAST_RECORD_STORAGE_KEY,
+      "synthetic-earlier-record",
+    );
+    const setItem = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (TAB_STORAGE_KEYS.includes(key)) {
+        throw new DOMException("No room", "QuotaExceededError");
+      }
+      setItem.call(this, key, value);
+    });
+
+    const { medplum, ...portal } = await renderFamilyMemberRecord(
+      user,
+      routes.MEDICATIONS,
+    );
+    expect(sessionStorage.getItem(constant.LAST_RECORD_STORAGE_KEY)).toBeNull();
+    endSession(medplum);
+
+    await signIn(user, medplum);
+
+    expect(await screen.findByTestId("home-greeting")).toBeInTheDocument();
+    expect(readAddress(portal.router)).toBe(routes.HOME);
+  });
+
   it("is Home when the session ends as the family member's record is chosen, before the page's address could note it", async () => {
     const user = userEvent.setup();
     const medplum = createPortalClient({ profile: HomerSimpson });
@@ -895,12 +932,6 @@ describe("The page a patient lands on after a family member's record was on scre
     });
     expect(portal.router.state.location.state).not.toEqual(
       expect.objectContaining({ recordIdentifier: THEO.id }),
-    );
-    console.log(
-      "DEBUG",
-      sessionStorage.getItem("last-record"),
-      sessionStorage.getItem("last-patient"),
-      JSON.stringify(portal.router.state.location),
     );
     await signIn(user, medplum);
 
