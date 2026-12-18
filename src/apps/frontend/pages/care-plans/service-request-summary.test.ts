@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   CONTAINED_REFERENCE_PREFIX,
   OBSERVATION_STATUS,
+  REFERENCE_HISTORY_SEGMENT,
   REFERENCE_SEGMENT_SEPARATOR,
   RESOURCE_TYPE,
   SERVICE_REQUEST_INTENT,
@@ -65,6 +66,7 @@ describe("summarizeServiceRequest", () => {
     ).toEqual({
       identifier: "patch-testing",
       instruction: "The allergy clinic will call you to book a visit.",
+      isDoNotPerform: false,
       notes: [{ author: "", date: "", text: "Urgent if the rash spreads." }],
       occurrence: "November 10, 2026 - November 24, 2026",
       performers: "Allergy clinic",
@@ -254,7 +256,7 @@ describe("summarizeServiceRequest", () => {
     ).toBe("Eczema, Itch score");
   });
 
-  it("lists every named performer, one the request keeps inside itself included, and skips one with no name", () => {
+  it("lists every named performer as an alternative, one the request keeps inside itself included, and skips one with no name", () => {
     expect(
       summarize({
         contained: [
@@ -270,8 +272,82 @@ describe("summarizeServiceRequest", () => {
           { display: "Dr. Ruth" },
         ],
       }).performers,
-    ).toBe("Allergy Synthetic Clinic, Dr. Ruth");
+    ).toBe("Allergy Synthetic Clinic or Dr. Ruth");
   });
+
+  it("names performers that share a name once, one the request keeps inside itself, one with a space after its name and one it links to included", () => {
+    expect(
+      summarize({
+        contained: [
+          {
+            resourceType: RESOURCE_TYPE.ORGANIZATION,
+            id: "allergy-clinic",
+            name: "Allergy clinic",
+          },
+        ],
+        performer: [
+          { reference: `${CONTAINED_REFERENCE_PREFIX}allergy-clinic` },
+          { display: "Skin clinic" },
+          { display: "Allergy clinic " },
+          {
+            reference: referenceTo(
+              RESOURCE_TYPE.ORGANIZATION,
+              "allergy-clinic-of-oak",
+            ),
+            display: "Allergy clinic",
+          },
+        ],
+      }).performers,
+    ).toBe("Allergy clinic or Skin clinic");
+  });
+
+  it("names a performer that the request links to twice once, by its first name, whichever version it links to", () => {
+    const allergyClinic = referenceTo(
+      RESOURCE_TYPE.ORGANIZATION,
+      "allergy-clinic",
+    );
+
+    expect(
+      summarize({
+        performer: [
+          { reference: allergyClinic },
+          { reference: allergyClinic, display: "Allergy clinic" },
+          { reference: allergyClinic, display: "Oak Allergy Clinic" },
+          {
+            reference: [allergyClinic, REFERENCE_HISTORY_SEGMENT, "1"].join(
+              REFERENCE_SEGMENT_SEPARATOR,
+            ),
+            display: "Allergy Clinic of Oak",
+          },
+          {
+            reference: referenceTo(RESOURCE_TYPE.ORGANIZATION, "skin-clinic"),
+            display: "Skin clinic",
+          },
+        ],
+      }).performers,
+    ).toBe("Allergy clinic or Skin clinic");
+  });
+
+  it.each([
+    "urn:uuid:5b0a3f3e-6a0c-4d8e-9d0b-2f7f1c1b7a10",
+    [
+      oakDermatology.address,
+      referenceTo(RESOURCE_TYPE.ORGANIZATION, "allergy-clinic"),
+    ].join(REFERENCE_SEGMENT_SEPARATOR),
+  ])(
+    "names a performer that the request links to twice by the address %s once, by its first name",
+    (reference) => {
+      expect(
+        summarize({
+          performer: [
+            { reference, display: "Allergy clinic" },
+            { reference, display: "Oak Allergy Clinic" },
+            { display: "Skin clinic" },
+          ],
+        }).performers,
+      ).toBe("Allergy clinic or Skin clinic");
+    },
+  );
 
   it("names no one when who asked is only a reference with no name", () => {
     expect(

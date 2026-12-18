@@ -1254,7 +1254,85 @@ describe("Care plans: goals, referrals and orders, and care team", () => {
     expect(
       within(cards[0]).getByTestId(`${REFERRALS_AND_ORDERS}-record-dates`),
     ).toHaveTextContent(
-      `RequestedOctober 20, 2026Performed byAllergy clinicSource${oakDermatology.name}ReceivedOctober 28, 2026`,
+      `RequestedOctober 20, 2026Requested fromAllergy clinicSource${oakDermatology.name}ReceivedOctober 28, 2026`,
+    );
+  });
+
+  it.each([
+    [SERVICE_REQUEST_STATUS.ACTIVE, "Open"],
+    [SERVICE_REQUEST_STATUS.ON_HOLD, "On hold"],
+    [SERVICE_REQUEST_STATUS.COMPLETED, "Completed"],
+    [SERVICE_REQUEST_STATUS.REVOKED, "Canceled"],
+    [SERVICE_REQUEST_STATUS.UNKNOWN, "Status unknown"],
+  ])(
+    "says who each referral or order with the status %s was requested from, several as alternatives, and leaves the line out when no one is named",
+    async (status, statusWords) => {
+      receiveRecordsAt(RECEIVED_AT);
+      showDatesInChicago();
+      const user = userEvent.setup();
+      const medplum = await createPatientClient();
+      const performersByRequestDate = {
+        "2026-10-04": ["Allergy clinic"],
+        "2026-10-03": ["Allergy clinic", "Skin clinic"],
+        "2026-10-02": ["Allergy clinic", "Skin clinic", "Harbor Laboratory"],
+        "2026-10-01": undefined,
+      };
+      for (const [authoredOn, performers] of Object.entries(
+        performersByRequestDate,
+      )) {
+        await createServiceRequest(medplum, {
+          status,
+          authoredOn,
+          performer: performers?.map((display) => ({ display })),
+        });
+      }
+      renderCarePlans(medplum);
+
+      const panel = await openTab(user, REFERRALS_AND_ORDERS);
+
+      const cards = await listPlanCards(panel, REFERRALS_AND_ORDERS);
+      expect(
+        cards.map((card) => readCard(card, REFERRALS_AND_ORDERS).status),
+      ).toEqual(cards.map(() => statusWords));
+      expect(
+        cards.map(
+          (card) =>
+            within(card).getByTestId(`${REFERRALS_AND_ORDERS}-record-dates`)
+              .textContent,
+        ),
+      ).toEqual([
+        "RequestedOctober 4, 2026Requested fromAllergy clinicReceivedOctober 28, 2026",
+        "RequestedOctober 3, 2026Requested fromAllergy clinic or Skin clinicReceivedOctober 28, 2026",
+        "RequestedOctober 2, 2026Requested fromAllergy clinic, Skin clinic, or Harbor LaboratoryReceivedOctober 28, 2026",
+        "RequestedOctober 1, 2026ReceivedOctober 28, 2026",
+      ]);
+    },
+  );
+
+  it("says everyone a request not to do something applies to, and not that it was requested from them", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    showDatesInChicago();
+    const user = userEvent.setup();
+    const medplum = await createPatientClient();
+    await createServiceRequest(medplum, {
+      code: { text: "MRI with contrast" },
+      doNotPerform: true,
+      authoredOn: "2026-10-20",
+      performer: [{ display: "Allergy clinic" }, { display: "Skin clinic" }],
+    });
+    renderCarePlans(medplum);
+
+    const panel = await openTab(user, REFERRALS_AND_ORDERS);
+
+    const [card] = await listPlanCards(panel, REFERRALS_AND_ORDERS);
+    expect(readCard(card, REFERRALS_AND_ORDERS).title).toBe(
+      "Do not: MRI with contrast",
+    );
+    expect(
+      within(card).getByTestId(`${REFERRALS_AND_ORDERS}-record-dates`)
+        .textContent,
+    ).toBe(
+      "RequestedOctober 20, 2026Applies toAllergy clinic and Skin clinicReceivedOctober 28, 2026",
     );
   });
 

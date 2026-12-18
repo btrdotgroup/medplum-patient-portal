@@ -1,6 +1,7 @@
 import type { WithId } from "@medplum/core";
 import type { ServiceRequest } from "@medplum/fhirtypes";
 
+import constant from "../../constants";
 import { SERVICE_REQUEST_STATUS } from "../../constants/fhir";
 import type { HealthRecordNote, RecordSourceNames } from "../../types";
 import {
@@ -13,10 +14,12 @@ import {
   nameReference,
   summarizeNote,
 } from "../../utilities";
+import { identifyReference } from "./reference-identifier";
 
 export interface ServiceRequestSummary {
   identifier: string;
   instruction: string;
+  isDoNotPerform: boolean;
   notes: HealthRecordNote[];
   occurrence: string;
   performers: string;
@@ -40,6 +43,12 @@ const SERVICE_REQUEST_STATUS_WORDS = {
 } satisfies Record<ServiceRequest["status"], string>;
 
 const LIST_SEPARATOR = ", ";
+
+const alternativeList = new Intl.ListFormat(constant.LOCALE, {
+  type: "disjunction",
+});
+
+const prohibitedPerformerList = new Intl.ListFormat(constant.LOCALE);
 
 const nameServiceRequest = ({
   category = [],
@@ -80,11 +89,23 @@ const listReasons = (serviceRequest: ServiceRequest): string =>
     .filter(Boolean)
     .join(LIST_SEPARATOR);
 
+const namePerformers = (serviceRequest: ServiceRequest): Set<string> => {
+  const namesByIdentifier = new Map<string, string>();
+  for (const performer of serviceRequest.performer ?? []) {
+    const name = nameReference(serviceRequest, performer).trim();
+    const identifier = identifyReference(performer, name);
+    if (name && !namesByIdentifier.has(identifier)) {
+      namesByIdentifier.set(identifier, name);
+    }
+  }
+  return new Set(namesByIdentifier.values());
+};
+
 const listPerformers = (serviceRequest: ServiceRequest): string =>
-  (serviceRequest.performer ?? [])
-    .map((reference) => nameReference(serviceRequest, reference))
-    .filter(Boolean)
-    .join(LIST_SEPARATOR);
+  (serviceRequest.doNotPerform
+    ? prohibitedPerformerList
+    : alternativeList
+  ).format(namePerformers(serviceRequest));
 
 export const summarizeServiceRequest = (
   serviceRequest: WithId<ServiceRequest>,
@@ -92,6 +113,7 @@ export const summarizeServiceRequest = (
 ): ServiceRequestSummary => ({
   identifier: serviceRequest.id,
   instruction: serviceRequest.patientInstruction ?? "",
+  isDoNotPerform: serviceRequest.doNotPerform ?? false,
   notes: serviceRequest.note?.map(summarizeNote) ?? [],
   occurrence: describeOccurrence(serviceRequest),
   performers: listPerformers(serviceRequest),
