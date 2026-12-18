@@ -15,6 +15,7 @@ import {
 import {
   assertValidResource,
   codeFrom,
+  mapleDental,
   oakDermatology,
 } from "../../test-medplum";
 import { showDatesInTimeZone } from "../../test-time-zone";
@@ -275,7 +276,7 @@ describe("summarizeServiceRequest", () => {
     ).toBe("Allergy Synthetic Clinic or Dr. Ruth");
   });
 
-  it("names performers that share a name once, one the request keeps inside itself, one with a space after its name and one it links to included", () => {
+  it("names different performers that share a name once, one the request keeps inside itself, one with a space after its name and one it links to included", () => {
     expect(
       summarize({
         contained: [
@@ -348,6 +349,53 @@ describe("summarizeServiceRequest", () => {
       ).toBe("Allergy clinic or Skin clinic");
     },
   );
+
+  it("names a performer the request keeps inside itself once when it links to it under two names", () => {
+    const reference = `${CONTAINED_REFERENCE_PREFIX}allergy-clinic`;
+
+    expect(
+      summarize({
+        contained: [
+          { resourceType: RESOURCE_TYPE.ORGANIZATION, id: "allergy-clinic" },
+        ],
+        performer: [
+          { reference, display: "Allergy clinic" },
+          { reference, display: "Oak Allergy Clinic" },
+          { display: "Skin clinic" },
+        ],
+      }).performers,
+    ).toBe("Allergy clinic or Skin clinic");
+  });
+
+  it("names a performer once when the request links to two versions of it by a web address, and keeps the same address on another server apart", () => {
+    const allergyClinic = referenceTo(
+      RESOURCE_TYPE.ORGANIZATION,
+      "allergy-clinic",
+    );
+    const linkToVersion = (address: string, version: string) =>
+      [address, allergyClinic, REFERENCE_HISTORY_SEGMENT, version].join(
+        REFERENCE_SEGMENT_SEPARATOR,
+      );
+
+    expect(
+      summarize({
+        performer: [
+          {
+            reference: linkToVersion(oakDermatology.address, "1"),
+            display: "Allergy clinic",
+          },
+          {
+            reference: linkToVersion(oakDermatology.address, "2"),
+            display: "Oak Allergy Clinic",
+          },
+          {
+            reference: linkToVersion(mapleDental.address, "1"),
+            display: "Maple Allergy Clinic",
+          },
+        ],
+      }).performers,
+    ).toBe("Allergy clinic or Maple Allergy Clinic");
+  });
 
   it("names no one when who asked is only a reference with no name", () => {
     expect(

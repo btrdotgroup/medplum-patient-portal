@@ -1,8 +1,12 @@
 import type { WithId } from "@medplum/core";
-import type { ServiceRequest } from "@medplum/fhirtypes";
+import type { Reference, ServiceRequest } from "@medplum/fhirtypes";
 
 import constant from "../../constants";
-import { SERVICE_REQUEST_STATUS } from "../../constants/fhir";
+import {
+  REFERENCE_HISTORY_SEGMENT,
+  REFERENCE_SEGMENT_SEPARATOR,
+  SERVICE_REQUEST_STATUS,
+} from "../../constants/fhir";
 import type { HealthRecordNote, RecordSourceNames } from "../../types";
 import {
   describeTiming,
@@ -14,7 +18,6 @@ import {
   nameReference,
   summarizeNote,
 } from "../../utilities";
-import { identifyReference } from "./reference-identifier";
 
 export interface ServiceRequestSummary {
   identifier: string;
@@ -43,6 +46,8 @@ const SERVICE_REQUEST_STATUS_WORDS = {
 } satisfies Record<ServiceRequest["status"], string>;
 
 const LIST_SEPARATOR = ", ";
+
+const REFERENCE_VERSION_SEPARATOR = `${REFERENCE_SEGMENT_SEPARATOR}${REFERENCE_HISTORY_SEGMENT}${REFERENCE_SEGMENT_SEPARATOR}`;
 
 const alternativeList = new Intl.ListFormat(constant.LOCALE, {
   type: "disjunction",
@@ -89,11 +94,14 @@ const listReasons = (serviceRequest: ServiceRequest): string =>
     .filter(Boolean)
     .join(LIST_SEPARATOR);
 
+const removeVersion = ({ reference }: Reference): string | undefined =>
+  reference?.split(REFERENCE_VERSION_SEPARATOR)[0];
+
 const namePerformers = (serviceRequest: ServiceRequest): Set<string> => {
   const namesByIdentifier = new Map<string, string>();
   for (const performer of serviceRequest.performer ?? []) {
     const name = nameReference(serviceRequest, performer).trim();
-    const identifier = identifyReference(performer, name);
+    const identifier = removeVersion(performer) ?? name;
     if (name && !namesByIdentifier.has(identifier)) {
       namesByIdentifier.set(identifier, name);
     }

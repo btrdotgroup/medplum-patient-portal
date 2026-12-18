@@ -6,7 +6,11 @@ import type {
   Reference,
 } from "@medplum/fhirtypes";
 
-import { RESOURCE_TYPE } from "../../constants/fhir";
+import {
+  CONTAINED_REFERENCE_PREFIX,
+  REFERENCE_SEGMENT_SEPARATOR,
+  RESOURCE_TYPE,
+} from "../../constants/fhir";
 import type { RecordSourceNames } from "../../types";
 import {
   findContainedResource,
@@ -15,7 +19,6 @@ import {
   nameCodeableConcept,
   nameReference,
 } from "../../utilities";
-import { identifyReference } from "./reference-identifier";
 
 export interface CareTeamMemberSummary {
   clinic: string;
@@ -61,6 +64,17 @@ const readMemberType = (
   tryParseReference(member)?.[0] ??
   member.type;
 
+const isContained = ({ reference }: Reference): boolean =>
+  reference?.startsWith(CONTAINED_REFERENCE_PREFIX) ?? false;
+
+const identifyMember = (member: Reference, name: string): string => {
+  const parsedReference = tryParseReference(member);
+  if (parsedReference) {
+    return parsedReference.join(REFERENCE_SEGMENT_SEPARATOR);
+  }
+  return member.reference && !isContained(member) ? member.reference : name;
+};
+
 const summarizeMember = (
   careTeam: WithId<CareTeam>,
   { member, role = [] }: CareTeamParticipant,
@@ -81,7 +95,7 @@ const summarizeMember = (
       clinic: recordSourceNames.findName(careTeam.meta?.source),
       identifier: [
         careTeam.meta?.source ?? "",
-        identifyReference(member, name),
+        identifyMember(member, name),
       ].join(IDENTIFIER_SEPARATOR),
       name,
       roles: role.map(nameCodeableConcept).filter(Boolean),
