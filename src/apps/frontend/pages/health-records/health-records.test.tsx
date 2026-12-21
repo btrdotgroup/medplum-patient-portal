@@ -3028,10 +3028,9 @@ describe("Health records, narrowed to a source or a search", () => {
     await within(conditions).findByTestId("conditions-list");
     await searchRecords(user, "ecz");
     await waitFor(() =>
-      expect(router.state.location.search).toBe(
-        `${conditionsSearch}&search=ecz`,
-      ),
+      expect(listRecordTitles(conditions, "conditions")).toEqual(["Eczema"]),
     );
+    expect(router.state.location.search).toBe(`${conditionsSearch}&search=ecz`);
     const waitLongerThanTyping = () =>
       act(
         () =>
