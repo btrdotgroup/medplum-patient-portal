@@ -16,7 +16,7 @@ Source: Medplum's [rules for applications](https://www.medplum.com/ai/medplum-ru
 
 ## Decision
 
-1. **A visit is upcoming until it ends.** Upcoming lists the visits that end now or later, and Past visits those that ended earlier, split by Medplum's `end` search parameter at the moment each tab asks. Upcoming stays soonest first and Past visits newest first, both by start. Everything else about the tabs stays as 0018 decides: visits entered in error and visits with no time show on neither tab, and a visit is placed by its time, not its status.
+1. **A visit is upcoming until it ends.** Upcoming lists the visits that end now or later, and Past visits those that ended earlier, split by Medplum's `end` search parameter at the moment each tab first asks. Past visits reads every further page, when the patient presses "Show more", with that same moment. Upcoming stays soonest first and Past visits newest first, both by start. Everything else about the tabs stays as 0018 decides: visits entered in error and visits with no time show on neither tab, and a visit is placed by its time, not its status.
 2. **Home's next visit is the booked visit that starts soonest among those that end now or later.** A visit in progress stays Home's next visit until it ends.
 3. **`minutesDuration` is not read.** FHIR lets it be shorter than the time from start to end, and a visit with a start always has an end.
 
@@ -24,6 +24,7 @@ Source: Medplum's [rules for applications](https://www.medplum.com/ai/medplum-ru
 
 - A patient who is late sees the visit first under Upcoming, with its clinic's address, its clinician and its preparation, until the visit's end, and on Home while the clinic has it as booked.
 - A visit moves from Upcoming to Past visits as it ends, the next time the tab asks. Each tab asks when it is first opened on the page and keeps its answer while the page stays open, as under 0018. So a visit that ends after Upcoming is opened and before Past visits is opened is listed under both until the page is opened again, and one that ends after Past visits is opened and before Upcoming is opened is listed under neither until then. Under 0018 the same happens to a visit that starts between the two.
+- A visit that ends while Past visits is open is listed there only once the page is opened again, also when the patient presses "Show more" in between. Each further page is read by position, after the visits already listed. Asked with a later moment, the newly ended visit would join the list among the visits already listed and push every later visit down one place: the visit itself would never be shown, or would be shown out of turn, depending on where it sorts. Under 0018 the same happened to a visit that started between two pages.
 - Home's "View" opens a visit in progress under Upcoming. If the visit has ended since Home read it, it is under Past visits, and nothing opens.
 - Home shows booked visits only, as under 0018. A visit the clinic marks as arrived or checked in leaves Home then, and stays under Upcoming, as "Arrived" or "Checked in", until its end.
 - A visit the clinic has marked canceled, completed or missed before its end is listed under Upcoming, as "Canceled", "Completed" or "Missed", until its end, since 0018 places a visit by its time, not its status, and turns down splitting the tabs by status. Home never shows it.

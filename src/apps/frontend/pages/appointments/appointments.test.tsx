@@ -1055,6 +1055,49 @@ describe("Appointments", () => {
     expect(screen.queryByTestId("appointments-error")).not.toBeInTheDocument();
   });
 
+  it("lists the past visits as they were when the tab first asked, on every page, when a visit ends between two pages", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const visitCount = constant.SEARCH_PAGE_SIZE + 1;
+    for (let index = 0; index < visitCount; index += 1) {
+      await createVisit(
+        medplum,
+        `Visit ${index + 1}`,
+        new Date(Date.UTC(2020, 0, 1 + index, 15)).toISOString(),
+        {
+          status: APPOINTMENT_STATUS.FULFILLED,
+        },
+      );
+    }
+    await createVisit(medplum, "Hospital stay", "2019-12-01T15:00:00.000Z", {
+      end: new Date(
+        Date.parse(RECEIVED_AT) + 30 * MINUTE_IN_MILLISECONDS,
+      ).toISOString(),
+    });
+    answerVisitsAsServer(medplum);
+    renderAppointments(medplum, `${routes.APPOINTMENTS}?tab=${PAST_VISITS}`);
+    const panel = screen.getByTestId(`${PAST_VISITS}-panel`);
+    expect(await listVisitCards(panel, PAST_VISITS)).toHaveLength(
+      constant.SEARCH_PAGE_SIZE,
+    );
+    vi.setSystemTime(Date.parse(RECEIVED_AT) + 60 * MINUTE_IN_MILLISECONDS);
+
+    await user.click(screen.getByTestId(`${PAST_VISITS}-more`));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId(`${PAST_VISITS}-more`),
+      ).not.toBeInTheDocument(),
+    );
+    const titles = (await listVisitCards(panel, PAST_VISITS)).map(
+      (card) => readCard(card, PAST_VISITS).title,
+    );
+    expect(titles).toHaveLength(visitCount);
+    expect(titles.at(-1)).toBe("Visit 1");
+    expect(titles).not.toContain("Hospital stay");
+  });
+
   it("keeps the chosen source when the patient asks for more past visits", async () => {
     receiveRecordsAt(RECEIVED_AT);
     const user = userEvent.setup();
