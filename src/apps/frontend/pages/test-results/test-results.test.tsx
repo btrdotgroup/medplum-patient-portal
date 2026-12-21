@@ -75,6 +75,7 @@ import {
   searchRecords,
 } from "../../test-record-filter";
 import { showDatesInChicago } from "../../test-time-zone";
+import { EVERY_PAGE_TEST_TIME_LIMIT } from "../../test-timeouts";
 import TestResults from "./test-results.page";
 
 const homer = createReference(HomerSimpson);
@@ -83,6 +84,11 @@ const IMAGING = "imaging";
 const OTHER_REPORTS = "other-reports";
 const MISSING_REPORT_NOTICE =
   "The source may not have shared a report, or this type of test may not have been ordered.";
+const REFERENCE_RANGE_NOTICE =
+  "A reference range helps put this value in context.";
+const FLAG_NOTICE =
+  "A flag alone does not diagnose a condition, and an in-range result does not rule out all illness.";
+const BOTH_NOTICES = `${REFERENCE_RANGE_NOTICE} ${FLAG_NOTICE}`;
 
 const radiology = codeFrom(
   CODE_SYSTEM.DIAGNOSTIC_SERVICE_SECTION,
@@ -270,9 +276,7 @@ describe("Test results", () => {
     ).toEqual(["Test", "Result", "Reference range", "Flag"]);
     expect(
       within(newest).getByTestId(`${LABORATORY_RESULTS}-record-notice`),
-    ).toHaveTextContent(
-      "A reference range helps put this value in context. A flag alone does not diagnose a condition, and an in-range result does not rule out all illness.",
-    );
+    ).toHaveTextContent(BOTH_NOTICES);
     const results = within(newest).getByTestId(
       `${LABORATORY_RESULTS}-record-results`,
     );
@@ -647,6 +651,239 @@ describe("Test results", () => {
     expect(
       Array.from(rangeCell.children).map((range) => range.textContent),
     ).toEqual(["Women: 12 to 150 ng/mL", ">= 12 ng/mL"]);
+  });
+
+  it.each([
+    {
+      shape: "no result has one",
+      createResults: async (medplum: MockClient) => [
+        await createReportResult(medplum, "Rapid strep test", {
+          valueCodeableConcept: { text: "Positive" },
+          interpretation: [{ coding: [OBSERVATION_INTERPRETATION.POSITIVE] }],
+        }),
+      ],
+      referenceRanges: [""],
+      notice: FLAG_NOTICE,
+    },
+    {
+      shape: "several results, none with one",
+      createResults: async (medplum: MockClient) => [
+        await createReportResult(medplum, "Blood pressure", {
+          component: [
+            {
+              code: { text: "Systolic" },
+              valueQuantity: { value: 118, unit: "mmHg" },
+            },
+          ],
+        }),
+        await createReportResult(medplum, "Strep A antigen", {
+          valueCodeableConcept: { text: "Negative" },
+        }),
+      ],
+      referenceRanges: ["", "", ""],
+      notice: FLAG_NOTICE,
+    },
+    {
+      shape: "a range gives no low, high or text",
+      createResults: async (medplum: MockClient) => [
+        await createReportResult(medplum, "Ferritin", {
+          valueQuantity: { value: 40, unit: "ng/mL" },
+          referenceRange: [{ appliesTo: [{ text: "Women" }] }],
+        }),
+      ],
+      referenceRanges: [""],
+      notice: FLAG_NOTICE,
+    },
+    {
+      shape: "every result has one",
+      createResults: async (medplum: MockClient) => [
+        await createReportResult(medplum, "Vitamin D", {
+          valueQuantity: { value: 24, unit: "ng/mL" },
+          referenceRange: [
+            {
+              low: { value: 30, unit: "ng/mL" },
+              high: { value: 100, unit: "ng/mL" },
+            },
+          ],
+        }),
+        await createReportResult(medplum, "Calcium", {
+          valueQuantity: { value: 9.4, unit: "mg/dL" },
+          referenceRange: [
+            {
+              low: { value: 8.6, unit: "mg/dL" },
+              high: { value: 10.3, unit: "mg/dL" },
+            },
+          ],
+        }),
+      ],
+      referenceRanges: ["30 - 100 ng/mL", "8.6 - 10.3 mg/dL"],
+      notice: BOTH_NOTICES,
+    },
+    {
+      shape: "only one of several results has one",
+      createResults: async (medplum: MockClient) => [
+        await createReportResult(medplum, "Strep A antigen", {
+          valueCodeableConcept: { text: "Negative" },
+        }),
+        await createReportResult(medplum, "Vitamin D", {
+          valueQuantity: { value: 24, unit: "ng/mL" },
+          referenceRange: [
+            {
+              low: { value: 30, unit: "ng/mL" },
+              high: { value: 100, unit: "ng/mL" },
+            },
+          ],
+        }),
+      ],
+      referenceRanges: ["", "30 - 100 ng/mL"],
+      notice: BOTH_NOTICES,
+    },
+    {
+      shape: "a result has one only as text",
+      createResults: async (medplum: MockClient) => [
+        await createReportResult(medplum, "Urine color", {
+          valueCodeableConcept: { text: "Yellow" },
+          referenceRange: [{ text: "Pale to dark yellow" }],
+        }),
+      ],
+      referenceRanges: ["Pale to dark yellow"],
+      notice: BOTH_NOTICES,
+    },
+    {
+      shape: "a result has one with only a low",
+      createResults: async (medplum: MockClient) => [
+        await createReportResult(medplum, "HDL cholesterol", {
+          valueQuantity: { value: 52, unit: "mg/dL" },
+          referenceRange: [{ low: { value: 40, unit: "mg/dL" } }],
+        }),
+      ],
+      referenceRanges: [">= 40 mg/dL"],
+      notice: BOTH_NOTICES,
+    },
+    {
+      shape: "a result has one with only a high",
+      createResults: async (medplum: MockClient) => [
+        await createReportResult(medplum, "C-reactive protein", {
+          valueQuantity: { value: 2, unit: "mg/L" },
+          referenceRange: [{ high: { value: 5, unit: "mg/L" } }],
+        }),
+      ],
+      referenceRanges: ["<= 5 mg/L"],
+      notice: BOTH_NOTICES,
+    },
+    {
+      shape: "a result has several",
+      createResults: async (medplum: MockClient) => [
+        await createReportResult(medplum, "Ferritin", {
+          valueQuantity: { value: 40, unit: "ng/mL" },
+          referenceRange: [
+            { text: "Women: 12 to 150 ng/mL" },
+            { low: { value: 12, unit: "ng/mL" } },
+          ],
+        }),
+      ],
+      referenceRanges: ["Women: 12 to 150 ng/mL>= 12 ng/mL"],
+      notice: BOTH_NOTICES,
+    },
+    {
+      shape: "only a part of a result has one",
+      createResults: async (medplum: MockClient) => [
+        await createReportResult(medplum, "Blood pressure", {
+          component: [
+            {
+              code: { text: "Systolic" },
+              valueQuantity: { value: 118, unit: "mmHg" },
+              referenceRange: [{ high: { value: 120, unit: "mmHg" } }],
+            },
+            {
+              code: { text: "Diastolic" },
+              valueQuantity: { value: 76, unit: "mmHg" },
+            },
+          ],
+        }),
+      ],
+      referenceRanges: ["", "<= 120 mmHg", ""],
+      notice: BOTH_NOTICES,
+    },
+    {
+      shape: "only a test of a panel has one",
+      createResults: async (medplum: MockClient) => {
+        const hemoglobin = await createReportResult(medplum, "Hemoglobin", {
+          valueQuantity: { value: 14.2, unit: "g/dL" },
+          referenceRange: [
+            {
+              low: { value: 13.5, unit: "g/dL" },
+              high: { value: 17.5, unit: "g/dL" },
+            },
+          ],
+        });
+        return [
+          await createReportResult(medplum, "Blood count", {
+            hasMember: [createReference(hemoglobin)],
+          }),
+        ];
+      },
+      referenceRanges: ["", "13.5 - 17.5 g/dL"],
+      notice: BOTH_NOTICES,
+    },
+  ])(
+    "says a reference range puts a value in context only when the report shows one, and always that a flag does not diagnose: $shape",
+    async ({ createResults, referenceRanges, notice }) => {
+      const medplum = await createMedplumWithoutSampleReport();
+      await createDiagnosticReport(
+        medplum,
+        "Visit tests",
+        "2026-10-18",
+        await createResults(medplum),
+      );
+
+      renderTestResults(medplum);
+
+      const list = await screen.findByTestId(`${LABORATORY_RESULTS}-list`);
+      expect(
+        listResultCells(list, LABORATORY_RESULTS).map(
+          ([, , referenceRange]) => referenceRange,
+        ),
+      ).toEqual(referenceRanges);
+      expect(
+        within(list).getByTestId(`${LABORATORY_RESULTS}-record-notice`)
+          .textContent,
+      ).toBe(notice);
+    },
+  );
+
+  it("says only that a flag does not diagnose when every result of a report is not available here", async () => {
+    const medplum = await createMedplumWithoutSampleReport();
+    const vitaminD = await createReportResult(medplum, "Vitamin D", {
+      referenceRange: [
+        {
+          low: { value: 30, unit: "ng/mL" },
+          high: { value: 100, unit: "ng/mL" },
+        },
+      ],
+    });
+    const calcium = await createReportResult(medplum, "Calcium");
+    await createDiagnosticReport(medplum, "Vitamin D", "2026-10-18", [], {
+      result: [
+        { ...createReference(vitaminD), display: "Vitamin D" },
+        { ...createReference(calcium), display: "Calcium" },
+      ],
+    });
+    for (const result of [vitaminD, calcium]) {
+      await medplum.deleteResource(RESOURCE_TYPE.OBSERVATION, result.id);
+    }
+
+    renderTestResults(medplum);
+
+    const list = await screen.findByTestId(`${LABORATORY_RESULTS}-list`);
+    expect(listResultCells(list, LABORATORY_RESULTS)).toEqual([
+      ["Vitamin D", "Not available here", "", ""],
+      ["Calcium", "Not available here", "", ""],
+    ]);
+    expect(
+      within(list).getByTestId(`${LABORATORY_RESULTS}-record-notice`)
+        .textContent,
+    ).toBe(FLAG_NOTICE);
   });
 
   it("lists a panel's own results under it, indented, each with its status unless it is final", async () => {
@@ -1081,6 +1318,58 @@ describe("Test results", () => {
     ).toHaveLength(constant.SEARCH_PAGE_SIZE * resultsPerReport);
     expect(screen.queryByTestId("test-results-error")).not.toBeInTheDocument();
   });
+
+  it(
+    "says a reference range puts a value in context on each report, on every page, only when that report shows one",
+    async () => {
+      const user = userEvent.setup();
+      const medplum = await createMedplumWithoutSampleReport();
+      const reportCount = constant.SEARCH_PAGE_SIZE + 1;
+      const showsRange = (reportNumber: number) => reportNumber % 2 === 1;
+      for (
+        let reportNumber = 1;
+        reportNumber <= reportCount;
+        reportNumber += 1
+      ) {
+        const result = await createReportResult(
+          medplum,
+          `Result ${reportNumber}`,
+          {
+            valueQuantity: { value: 24, unit: "ng/mL" },
+            referenceRange: showsRange(reportNumber)
+              ? [{ low: { value: 30, unit: "ng/mL" } }]
+              : undefined,
+          },
+        );
+        await createDiagnosticReport(
+          medplum,
+          `Report ${reportNumber}`,
+          new Date(Date.UTC(2020, 0, reportNumber)).toISOString().slice(0, 10),
+          [result],
+        );
+      }
+
+      renderTestResults(medplum);
+
+      const list = await screen.findByTestId(`${LABORATORY_RESULTS}-list`);
+      await user.click(await screen.findByTestId(`${LABORATORY_RESULTS}-more`));
+      await waitFor(() =>
+        expect(
+          within(list).getAllByTestId(`${LABORATORY_RESULTS}-record`),
+        ).toHaveLength(reportCount),
+      );
+      expect(
+        within(list)
+          .getAllByTestId(`${LABORATORY_RESULTS}-record-notice`)
+          .map((notice) => notice.textContent),
+      ).toEqual(
+        Array.from({ length: reportCount }, (_, index) =>
+          showsRange(reportCount - index) ? BOTH_NOTICES : FLAG_NOTICE,
+        ),
+      );
+    },
+    EVERY_PAGE_TEST_TIME_LIMIT,
+  );
 
   it("reads a page's results without Medplum's cache, by identifier, in searches of at most a page each, including results entered in error, which it leaves out", async () => {
     const medplum = await createMedplumWithoutSampleReport();

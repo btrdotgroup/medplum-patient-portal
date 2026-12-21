@@ -23,7 +23,12 @@ const RESULT_COLUMNS = ["Test", "Result", "Reference range", "Flag"];
 const INDENT_BY_DEPTH = [0, "scale600", "scale900", "scale1200"] as const;
 
 const REFERENCE_RANGE_NOTICE =
-  "A reference range helps put this value in context. A flag alone does not diagnose a condition, and an in-range result does not rule out all illness.";
+  "A reference range helps put this value in context.";
+
+const FLAG_NOTICE =
+  "A flag alone does not diagnose a condition, and an in-range result does not rule out all illness.";
+
+const NOTICE_SEPARATOR = " ";
 
 const DOCUMENT_NOTICE =
   "The full report is a document, which is not shown here.";
@@ -60,6 +65,14 @@ const describeOrigin = ({
     sourceUpdated && `Source updated ${sourceUpdated}`,
     received && `Received ${received}`,
   );
+
+const showsReferenceRange = (results: TestResultSummary[]): boolean =>
+  results.some(({ referenceRanges }) => referenceRanges.length > 0);
+
+const describeNotice = (results: TestResultSummary[]): string =>
+  [showsReferenceRange(results) && REFERENCE_RANGE_NOTICE, FLAG_NOTICE]
+    .filter(Boolean)
+    .join(NOTICE_SEPARATOR);
 
 const selectIndent = (depth: number) =>
   INDENT_BY_DEPTH[Math.min(depth, INDENT_BY_DEPTH.length - 1)];
@@ -191,7 +204,7 @@ const TestReportNotes: FC<TestReportCardProperties> = ({
         marginBottom="0"
         data-testid={`${testIdentifier}-notice`}
       >
-        {REFERENCE_RANGE_NOTICE}
+        {describeNotice(report.results)}
       </ParagraphMedium>
     ) : null}
   </>
