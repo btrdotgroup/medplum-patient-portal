@@ -36,7 +36,11 @@ import {
   SEARCH_TOTAL,
   SEARCH_VALUE_SEPARATOR,
 } from "../../constants/fhir";
-import routes, { CARE_PLANS_TAB } from "../../constants/routes";
+import routes, {
+  APPOINTMENTS_TAB,
+  CARE_PLANS_TAB,
+  ROUTE_SEARCH_PARAMETER,
+} from "../../constants/routes";
 import {
   AppointmentProvider,
   BookingAccessProvider,
@@ -60,7 +64,8 @@ import {
   receiveRecordsAt,
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
-import { showDatesInChicago } from "../../test-time-zone";
+import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
+import { VISIT_TIME_CASES } from "../../test-visit-time";
 import Home from "./home.page";
 
 const homeInsideProviders = (medplum: MockClient, isHomeShown = true) => (
@@ -984,6 +989,160 @@ describe("Home", () => {
     expect(link).toHaveAttribute(
       "href",
       `${routes.APPOINTMENTS}?tab=upcoming&visit=${nextVisit.id}`,
+    );
+  });
+
+  it.each([
+    {
+      moment: "10:10",
+      nextVisitDescription: "Care review",
+      nextVisitText: "Nov 3 · 10:00 AM",
+      now: "2026-11-03T16:10:00.000Z",
+    },
+    {
+      moment: "10:31",
+      nextVisitDescription: "Skin check",
+      nextVisitText: "Nov 4 · 9:00 AM",
+      now: "2026-11-03T16:31:00.000Z",
+    },
+  ])(
+    "shows a visit from 10:00 to 10:30 as the next visit until it ends, and links to the visit it shows, seen at $moment",
+    async ({ nextVisitDescription, nextVisitText, now }) => {
+      receiveRecordsAt(now);
+      showDatesInChicago();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const visits = await Promise.all(
+        [
+          ["Skin check", "2026-11-04T15:00:00.000Z"],
+          ["Eczema visit", "2026-11-02T21:00:00.000Z"],
+          ["Care review", "2026-11-03T16:00:00.000Z"],
+        ].map(([description, start]) =>
+          createAppointment(
+            medplum,
+            APPOINTMENT_STATUS.BOOKED,
+            new Date(start),
+            {
+              description,
+            },
+          ),
+        ),
+      );
+      const nextVisit = visits.find(
+        ({ description }) => description === nextVisitDescription,
+      );
+      const visitAddress = new URLSearchParams();
+      visitAddress.set(
+        ROUTE_SEARCH_PARAMETER.TAB,
+        APPOINTMENTS_TAB.UPCOMING.key,
+      );
+      visitAddress.set(ROUTE_SEARCH_PARAMETER.VISIT, nextVisit?.id ?? "");
+
+      renderHome(medplum);
+
+      expect(await screen.findByTestId("next-visit")).toHaveTextContent(
+        `${nextVisitText}View`,
+      );
+      expect(screen.getByTestId("next-visit-link")).toHaveAttribute(
+        "href",
+        `${routes.APPOINTMENTS}?${visitAddress}`,
+      );
+    },
+  );
+
+  it.each(VISIT_TIME_CASES)(
+    "shows a visit $visitTime.description in $visitTime.timeZone as the next visit until it ends, in the patient's time zone, seen $moment",
+    async ({ hasEnded, now, visitTime }) => {
+      receiveRecordsAt(now);
+      showDatesInTimeZone(visitTime.timeZone);
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createAppointment(
+        medplum,
+        APPOINTMENT_STATUS.BOOKED,
+        new Date(visitTime.start),
+        { end: visitTime.end },
+      );
+
+      renderHome(medplum);
+
+      expect(await screen.findByTestId("next-visit")).toHaveTextContent(
+        hasEnded ? "None booked" : `${visitTime.nextVisitText}View`,
+      );
+    },
+  );
+
+  it("shows the visit that starts first as the next visit, though another that starts later ends sooner", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    showDatesInChicago();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createAppointment(
+      medplum,
+      APPOINTMENT_STATUS.BOOKED,
+      new Date("2026-10-29T15:30:00.000Z"),
+      { end: "2026-10-29T15:45:00.000Z" },
+    );
+    await createAppointment(
+      medplum,
+      APPOINTMENT_STATUS.BOOKED,
+      new Date("2026-10-29T15:00:00.000Z"),
+      { end: "2026-10-29T17:00:00.000Z" },
+    );
+
+    renderHome(medplum);
+
+    expect(await screen.findByTestId("next-visit")).toHaveTextContent(
+      "Oct 29 · 10:00 AMView",
+    );
+  });
+
+  it("never shows a canceled visit as the next visit, even while its time runs", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    showDatesInChicago();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createAppointment(
+      medplum,
+      APPOINTMENT_STATUS.CANCELLED,
+      new Date("2026-10-28T21:00:00.000Z"),
+    );
+    await createAppointment(
+      medplum,
+      APPOINTMENT_STATUS.BOOKED,
+      new Date("2026-10-29T15:00:00.000Z"),
+    );
+
+    renderHome(medplum);
+
+    expect(await screen.findByTestId("next-visit")).toHaveTextContent(
+      "Oct 29 · 10:00 AMView",
+    );
+  });
+
+  it("shows the following visit on a return to Home once the next visit has ended", async () => {
+    receiveRecordsAt("2026-11-03T16:10:00.000Z");
+    showDatesInChicago();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createAppointment(
+      medplum,
+      APPOINTMENT_STATUS.BOOKED,
+      new Date("2026-11-03T16:00:00.000Z"),
+    );
+    await createAppointment(
+      medplum,
+      APPOINTMENT_STATUS.BOOKED,
+      new Date("2026-11-04T15:00:00.000Z"),
+    );
+
+    const { rerender } = render(homeInsideProviders(medplum));
+    expect(await screen.findByTestId("next-visit")).toHaveTextContent(
+      "Nov 3 · 10:00 AMView",
+    );
+    rerender(homeInsideProviders(medplum, false));
+    vi.setSystemTime("2026-11-03T16:31:00.000Z");
+    rerender(homeInsideProviders(medplum));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("next-visit")).toHaveTextContent(
+        "Nov 4 · 9:00 AMView",
+      ),
     );
   });
 

@@ -63,6 +63,7 @@ const summarize = (
       ...overrides,
     },
     {
+      askedAt: "2026-11-03T15:00:00Z",
       locations: new Map(locations.map((location) => [location.id, location])),
       nextPosition: null,
       resources: [],

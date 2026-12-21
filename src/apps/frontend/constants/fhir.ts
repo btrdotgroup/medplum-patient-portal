@@ -586,6 +586,7 @@ export const SEARCH_PARAMETER = {
   CODE: "code",
   DATE: "date",
   EMAIL: "email",
+  END: "end",
   ENTITY: "entity",
   ID: "_id",
   IDENTIFIER: "identifier",
