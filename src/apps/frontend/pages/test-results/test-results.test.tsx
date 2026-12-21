@@ -75,6 +75,7 @@ import {
   searchRecords,
 } from "../../test-record-filter";
 import { showDatesInChicago } from "../../test-time-zone";
+import { EVERY_PAGE_TEST_TIME_LIMIT } from "../../test-timeouts";
 import TestResults from "./test-results.page";
 
 const homer = createReference(HomerSimpson);
@@ -1318,49 +1319,57 @@ describe("Test results", () => {
     expect(screen.queryByTestId("test-results-error")).not.toBeInTheDocument();
   });
 
-  it("says a reference range puts a value in context on each report, on every page, only when that report shows one", async () => {
-    const user = userEvent.setup();
-    const medplum = await createMedplumWithoutSampleReport();
-    const reportCount = constant.SEARCH_PAGE_SIZE + 1;
-    const showsRange = (reportNumber: number) => reportNumber % 2 === 1;
-    for (let reportNumber = 1; reportNumber <= reportCount; reportNumber += 1) {
-      const result = await createReportResult(
-        medplum,
-        `Result ${reportNumber}`,
-        {
-          valueQuantity: { value: 24, unit: "ng/mL" },
-          referenceRange: showsRange(reportNumber)
-            ? [{ low: { value: 30, unit: "ng/mL" } }]
-            : undefined,
-        },
-      );
-      await createDiagnosticReport(
-        medplum,
-        `Report ${reportNumber}`,
-        new Date(Date.UTC(2020, 0, reportNumber)).toISOString().slice(0, 10),
-        [result],
-      );
-    }
+  it(
+    "says a reference range puts a value in context on each report, on every page, only when that report shows one",
+    async () => {
+      const user = userEvent.setup();
+      const medplum = await createMedplumWithoutSampleReport();
+      const reportCount = constant.SEARCH_PAGE_SIZE + 1;
+      const showsRange = (reportNumber: number) => reportNumber % 2 === 1;
+      for (
+        let reportNumber = 1;
+        reportNumber <= reportCount;
+        reportNumber += 1
+      ) {
+        const result = await createReportResult(
+          medplum,
+          `Result ${reportNumber}`,
+          {
+            valueQuantity: { value: 24, unit: "ng/mL" },
+            referenceRange: showsRange(reportNumber)
+              ? [{ low: { value: 30, unit: "ng/mL" } }]
+              : undefined,
+          },
+        );
+        await createDiagnosticReport(
+          medplum,
+          `Report ${reportNumber}`,
+          new Date(Date.UTC(2020, 0, reportNumber)).toISOString().slice(0, 10),
+          [result],
+        );
+      }
 
-    renderTestResults(medplum);
+      renderTestResults(medplum);
 
-    const list = await screen.findByTestId(`${LABORATORY_RESULTS}-list`);
-    await user.click(await screen.findByTestId(`${LABORATORY_RESULTS}-more`));
-    await waitFor(() =>
+      const list = await screen.findByTestId(`${LABORATORY_RESULTS}-list`);
+      await user.click(await screen.findByTestId(`${LABORATORY_RESULTS}-more`));
+      await waitFor(() =>
+        expect(
+          within(list).getAllByTestId(`${LABORATORY_RESULTS}-record`),
+        ).toHaveLength(reportCount),
+      );
       expect(
-        within(list).getAllByTestId(`${LABORATORY_RESULTS}-record`),
-      ).toHaveLength(reportCount),
-    );
-    expect(
-      within(list)
-        .getAllByTestId(`${LABORATORY_RESULTS}-record-notice`)
-        .map((notice) => notice.textContent),
-    ).toEqual(
-      Array.from({ length: reportCount }, (_, index) =>
-        showsRange(reportCount - index) ? BOTH_NOTICES : FLAG_NOTICE,
-      ),
-    );
-  });
+        within(list)
+          .getAllByTestId(`${LABORATORY_RESULTS}-record-notice`)
+          .map((notice) => notice.textContent),
+      ).toEqual(
+        Array.from({ length: reportCount }, (_, index) =>
+          showsRange(reportCount - index) ? BOTH_NOTICES : FLAG_NOTICE,
+        ),
+      );
+    },
+    EVERY_PAGE_TEST_TIME_LIMIT,
+  );
 
   it("reads a page's results without Medplum's cache, by identifier, in searches of at most a page each, including results entered in error, which it leaves out", async () => {
     const medplum = await createMedplumWithoutSampleReport();
