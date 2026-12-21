@@ -817,6 +817,57 @@ describe("Care plans", () => {
     );
   });
 
+  it("titles each empty tab with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
+    const user = userEvent.setup();
+    renderCarePlans(await createPatientClient());
+
+    for (const [tabKey, emptyTitle] of [
+      [CURRENT_PLANS, "No current plans available"],
+      [PAST_PLANS, "No past plans available"],
+      [GOALS, "No separately recorded goals available"],
+      [REFERRALS_AND_ORDERS, "No referrals or orders available"],
+      [CARE_TEAM, "No care team members available"],
+    ]) {
+      const panel = await openTab(user, tabKey);
+      const status = within(panel).getByTestId(`${tabKey}-status`);
+      expect(status).toHaveAttribute("role", "status");
+      const title = await within(status).findByTestId(`${tabKey}-empty-title`);
+      expect(title.tagName).toBe("H2");
+      expect(title.textContent).toBe(emptyTitle);
+    }
+    expect(
+      screen.getAllByRole("heading").map(({ tagName }) => tagName),
+    ).toEqual(["H1", "H2"]);
+  });
+
+  it("titles a tab that no record matches with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [oakDermatology, mapleDental]);
+    await createCarePlan(medplum, CARE_PLAN_STATUS.ACTIVE, {
+      title: "Eczema care",
+      period: { start: "2026-10-20" },
+      meta: { source: oakDermatology.address },
+    });
+    answerAsServer(medplum);
+    renderCarePlans(medplum);
+    await screen.findByTestId(`${CURRENT_PLANS}-count`);
+
+    await chooseRecordSource(user, mapleDental.name);
+
+    const panel = screen.getByTestId(`${CURRENT_PLANS}-panel`);
+    const status = within(panel).getByTestId(`${CURRENT_PLANS}-status`);
+    expect(status).toHaveAttribute("role", "status");
+    const title = await within(status).findByTestId(
+      `${CURRENT_PLANS}-no-match-title`,
+    );
+    expect(title.tagName).toBe("H2");
+    expect(title.textContent).toBe("No records available");
+    expect(
+      screen.getAllByRole("heading").map(({ tagName }) => tagName),
+    ).toEqual(["H1", "H2"]);
+  });
+
   it.each([
     ["current plans", CURRENT_PLANS, CARE_PLAN_STATUS.ACTIVE, "Eczema care"],
     ["past plans", PAST_PLANS, CARE_PLAN_STATUS.COMPLETED, "Dental checkup"],
