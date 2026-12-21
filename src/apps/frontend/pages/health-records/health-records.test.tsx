@@ -30,6 +30,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { LightTheme } from "baseui";
 import {
   createMemoryRouter,
   RouterProvider,
@@ -1492,6 +1493,34 @@ describe("Health records", () => {
     );
   });
 
+  it("titles each empty tab with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
+    const user = userEvent.setup();
+    renderHealthRecords(new MockClient({ profile: HomerSimpson }));
+
+    for (const [tabKey, emptyTitle] of [
+      [ALL_HEALTH_RECORDS_TAB.key, "No records available"],
+      ["conditions", "No conditions available"],
+      ["allergies", "No allergies available"],
+      ["procedures", "No procedures available"],
+      ["immunizations", "No immunizations available"],
+      ["measurements", "No measurements available"],
+    ]) {
+      const panel = await openTab(user, tabKey);
+      const status = within(panel).getByTestId(`${tabKey}-status`);
+      expect(status).toHaveAttribute("role", "status");
+      const title = await within(status).findByTestId(`${tabKey}-empty-title`);
+      expect(title.tagName).toBe("H2");
+      expect(title.textContent).toBe(emptyTitle);
+      expect(title).toHaveStyle({
+        fontSize: LightTheme.typography.HeadingSmall.fontSize,
+        fontWeight: String(LightTheme.typography.HeadingSmall.fontWeight),
+      });
+      expect(
+        screen.getAllByRole("heading").map(({ tagName }) => tagName),
+      ).toEqual(["H1", "H2"]);
+    }
+  });
+
   it("shows the newest page of records first, and the older ones when the patient asks for more", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
@@ -2691,6 +2720,33 @@ describe("Health records, narrowed to a source or a search", () => {
     expect(
       screen.queryByTestId("conditions-clear-filters"),
     ).not.toBeInTheDocument();
+  });
+
+  it("titles a tab that no record matches with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createCondition(medplum, "Eczema", "2026-10-20");
+    answerAsServer(medplum);
+    renderHealthRecords(medplum, conditionsPath);
+    const panel = screen.getByTestId("conditions-panel");
+    await within(panel).findByTestId("conditions-list");
+
+    await searchRecords(user, "decay");
+
+    const status = within(panel).getByTestId("conditions-status");
+    expect(status).toHaveAttribute("role", "status");
+    const title = await within(status).findByTestId(
+      "conditions-no-match-title",
+    );
+    expect(title.tagName).toBe("H2");
+    expect(title.textContent).toBe("No records available");
+    expect(title).toHaveStyle({
+      fontSize: LightTheme.typography.HeadingSmall.fontSize,
+      fontWeight: String(LightTheme.typography.HeadingSmall.fontWeight),
+    });
+    expect(
+      screen.getAllByRole("heading").map(({ tagName }) => tagName),
+    ).toEqual(["H1", "H2"]);
   });
 
   it("keeps the chosen source and search when the patient asks for more", async () => {

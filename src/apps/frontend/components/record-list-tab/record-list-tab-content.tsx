@@ -4,7 +4,7 @@ import {
   KIND as BUTTON_KIND,
   SIZE as BUTTON_SIZE,
 } from "baseui/button";
-import { LabelMedium, ParagraphSmall } from "baseui/typography";
+import { HeadingSmall, ParagraphSmall } from "baseui/typography";
 import type { ReactNode } from "react";
 
 import type { RecordListTab, RecordSummary } from "../../types";
@@ -20,11 +20,32 @@ interface RecordListTabContentProperties<
   children: (records: Summary[]) => ReactNode;
 }
 
+interface RecordListTabMessageProperties {
+  description: string;
+  testIdentifier: string;
+  title: string;
+}
+
 const RECORD_COUNT_WORDS = {
   none: "No records shown",
   plural: "records shown",
   singular: "record shown",
 };
+
+const RecordListTabMessage = ({
+  description,
+  testIdentifier,
+  title,
+}: RecordListTabMessageProperties) => (
+  <Block display="grid" gridGap="scale100" data-testid={testIdentifier}>
+    <HeadingSmall as="h2" margin="0" data-testid={`${testIdentifier}-title`}>
+      {title}
+    </HeadingSmall>
+    <ParagraphSmall margin="0" color="contentSecondary">
+      {description}
+    </ParagraphSmall>
+  </Block>
+);
 
 const RecordListTabNotice = <Summary extends RecordSummary>({
   tab,
@@ -53,26 +74,19 @@ const RecordListTabNotice = <Summary extends RecordSummary>({
   }
   if (tab.isFiltered) {
     return (
-      <Block
-        display="grid"
-        gridGap="scale100"
-        data-testid={`${tab.key}-no-match`}
-      >
-        <LabelMedium>No records available</LabelMedium>
-        <ParagraphSmall margin="0" color="contentSecondary">
-          No matching records are available. This does not establish that{" "}
-          {tab.recordOwnerSubjectPronoun} have no relevant history.
-        </ParagraphSmall>
-      </Block>
+      <RecordListTabMessage
+        description={`No matching records are available. This does not establish that ${tab.recordOwnerSubjectPronoun} have no relevant history.`}
+        testIdentifier={`${tab.key}-no-match`}
+        title="No records available"
+      />
     );
   }
   return (
-    <Block display="grid" gridGap="scale100" data-testid={`${tab.key}-empty`}>
-      <LabelMedium>{tab.emptyTitle}</LabelMedium>
-      <ParagraphSmall margin="0" color="contentSecondary">
-        {tab.emptyDescription}
-      </ParagraphSmall>
-    </Block>
+    <RecordListTabMessage
+      description={tab.emptyDescription}
+      testIdentifier={`${tab.key}-empty`}
+      title={tab.emptyTitle}
+    />
   );
 };
 

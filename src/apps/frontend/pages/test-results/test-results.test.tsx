@@ -17,6 +17,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { LightTheme } from "baseui";
 import {
   createMemoryRouter,
   RouterProvider,
@@ -1238,6 +1239,58 @@ describe("Test results", () => {
         `${OTHER_REPORTS}-empty`,
       ),
     ).toHaveTextContent(`No other reports available${MISSING_REPORT_NOTICE}`);
+  });
+
+  it("titles each empty tab with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
+    const user = userEvent.setup();
+    renderTestResults(await createMedplumWithoutSampleReport());
+
+    for (const [tabKey, emptyTitle] of [
+      [LABORATORY_RESULTS, "No lab results available"],
+      [IMAGING, "No imaging available"],
+      [OTHER_REPORTS, "No other reports available"],
+    ]) {
+      const panel = await openTab(user, tabKey);
+      const status = within(panel).getByTestId(`${tabKey}-status`);
+      expect(status).toHaveAttribute("role", "status");
+      const title = await within(status).findByTestId(`${tabKey}-empty-title`);
+      expect(title.tagName).toBe("H2");
+      expect(title.textContent).toBe(emptyTitle);
+      expect(title).toHaveStyle({
+        fontSize: LightTheme.typography.HeadingSmall.fontSize,
+        fontWeight: String(LightTheme.typography.HeadingSmall.fontWeight),
+      });
+      expect(
+        screen.getAllByRole("heading").map(({ tagName }) => tagName),
+      ).toEqual(["H1", "H2"]);
+    }
+  });
+
+  it("titles a tab that no record matches with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
+    const user = userEvent.setup();
+    const medplum = await createMedplumWithoutSampleReport();
+    await createDiagnosticReport(medplum, "Vitamin D", "2026-10-18", []);
+    answerAsServer(medplum);
+    renderTestResults(medplum);
+    await screen.findByTestId(`${LABORATORY_RESULTS}-count`);
+
+    await searchRecords(user, "a1c");
+
+    const panel = screen.getByTestId(`${LABORATORY_RESULTS}-panel`);
+    const status = within(panel).getByTestId(`${LABORATORY_RESULTS}-status`);
+    expect(status).toHaveAttribute("role", "status");
+    const title = await within(status).findByTestId(
+      `${LABORATORY_RESULTS}-no-match-title`,
+    );
+    expect(title.tagName).toBe("H2");
+    expect(title.textContent).toBe("No records available");
+    expect(title).toHaveStyle({
+      fontSize: LightTheme.typography.HeadingSmall.fontSize,
+      fontWeight: String(LightTheme.typography.HeadingSmall.fontWeight),
+    });
+    expect(
+      screen.getAllByRole("heading").map(({ tagName }) => tagName),
+    ).toEqual(["H1", "H2"]);
   });
 
   it("shows the newest page of reports with their results first, and the older ones when the patient asks for more", async () => {

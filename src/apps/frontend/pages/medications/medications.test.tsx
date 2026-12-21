@@ -22,6 +22,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { LightTheme } from "baseui";
 import {
   createMemoryRouter,
   RouterProvider,
@@ -915,6 +916,57 @@ describe("Medications", () => {
     ).toHaveTextContent(
       "No past medicines availableA missing medicine record does not confirm that you take no medicines.",
     );
+  });
+
+  it("titles each empty tab with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
+    const user = userEvent.setup();
+    renderMedications(new MockClient({ profile: HomerSimpson }));
+
+    for (const [tabKey, emptyTitle] of [
+      [ALL_MEDICATIONS, "No medication records available"],
+      [PAST_MEDICATIONS, "No past medicines available"],
+    ]) {
+      const panel = await openTab(user, tabKey);
+      const status = within(panel).getByTestId(`${tabKey}-status`);
+      expect(status).toHaveAttribute("role", "status");
+      const title = await within(status).findByTestId(`${tabKey}-empty-title`);
+      expect(title.tagName).toBe("H2");
+      expect(title.textContent).toBe(emptyTitle);
+      expect(title).toHaveStyle({
+        fontSize: LightTheme.typography.HeadingSmall.fontSize,
+        fontWeight: String(LightTheme.typography.HeadingSmall.fontWeight),
+      });
+      expect(
+        screen.getAllByRole("heading").map(({ tagName }) => tagName),
+      ).toEqual(["H1", "H2"]);
+    }
+  });
+
+  it("titles a tab that no record matches with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createMedicationRequest(medplum, "Warfarin", "2026-10-20");
+    answerAsServer(medplum);
+    renderMedications(medplum);
+    await screen.findByTestId(`${ALL_MEDICATIONS}-count`);
+
+    await searchRecords(user, "insulin");
+
+    const panel = screen.getByTestId(`${ALL_MEDICATIONS}-panel`);
+    const status = within(panel).getByTestId(`${ALL_MEDICATIONS}-status`);
+    expect(status).toHaveAttribute("role", "status");
+    const title = await within(status).findByTestId(
+      `${ALL_MEDICATIONS}-no-match-title`,
+    );
+    expect(title.tagName).toBe("H2");
+    expect(title.textContent).toBe("No records available");
+    expect(title).toHaveStyle({
+      fontSize: LightTheme.typography.HeadingSmall.fontSize,
+      fontWeight: String(LightTheme.typography.HeadingSmall.fontWeight),
+    });
+    expect(
+      screen.getAllByRole("heading").map(({ tagName }) => tagName),
+    ).toEqual(["H1", "H2"]);
   });
 
   it("shows the newest page of prescriptions first, and the older ones when the patient asks for more", async () => {

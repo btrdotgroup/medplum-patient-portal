@@ -19,6 +19,7 @@ import type {
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { LightTheme } from "baseui";
 import {
   createMemoryRouter,
   RouterProvider,
@@ -1316,6 +1317,61 @@ describe("Appointments", () => {
     expect(await screen.findByTestId(`${PAST_VISITS}-empty`)).toHaveTextContent(
       "No past visits",
     );
+  });
+
+  it("titles each empty tab with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
+    const user = userEvent.setup();
+    renderAppointments(new MockClient({ profile: HomerSimpson }));
+
+    for (const [tabKey, emptyTitle] of [
+      [UPCOMING, "No upcoming visits"],
+      [PAST_VISITS, "No past visits"],
+    ]) {
+      const panel = await openTab(user, tabKey);
+      const status = within(panel).getByTestId(`${tabKey}-status`);
+      expect(status).toHaveAttribute("role", "status");
+      const title = await within(status).findByTestId(`${tabKey}-empty-title`);
+      expect(title.tagName).toBe("H2");
+      expect(title.textContent).toBe(emptyTitle);
+      expect(title).toHaveStyle({
+        fontSize: LightTheme.typography.HeadingSmall.fontSize,
+        fontWeight: String(LightTheme.typography.HeadingSmall.fontWeight),
+      });
+      expect(
+        screen.getAllByRole("heading").map(({ tagName }) => tagName),
+      ).toEqual(["H1", "H2"]);
+    }
+  });
+
+  it("titles a tab that no record matches with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
+    const user = userEvent.setup();
+    receiveRecordsAt(RECEIVED_AT);
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [oakDermatology, mapleDental]);
+    await createVisit(medplum, "Care review", "2026-11-03T16:30:00.000Z", {
+      meta: { source: oakDermatology.address },
+    });
+    answerVisitsAsServer(medplum);
+    renderAppointments(medplum);
+    await screen.findByTestId(`${UPCOMING}-count`);
+
+    await chooseRecordSource(user, mapleDental.name);
+
+    const panel = screen.getByTestId(`${UPCOMING}-panel`);
+    const status = within(panel).getByTestId(`${UPCOMING}-status`);
+    expect(status).toHaveAttribute("role", "status");
+    const title = await within(status).findByTestId(
+      `${UPCOMING}-no-match-title`,
+    );
+    expect(title.tagName).toBe("H2");
+    expect(title.textContent).toBe("No records available");
+    expect(title).toHaveStyle({
+      fontSize: LightTheme.typography.HeadingSmall.fontSize,
+      fontWeight: String(LightTheme.typography.HeadingSmall.fontWeight),
+    });
+    expect(
+      screen.getAllByRole("heading").map(({ tagName }) => tagName),
+    ).toEqual(["H1", "H2"]);
   });
 
   it.each([
