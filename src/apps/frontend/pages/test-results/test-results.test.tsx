@@ -17,6 +17,7 @@ import {
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { LightTheme } from "baseui";
 import {
   createMemoryRouter,
   RouterProvider,
@@ -1255,10 +1256,14 @@ describe("Test results", () => {
       const title = await within(status).findByTestId(`${tabKey}-empty-title`);
       expect(title.tagName).toBe("H2");
       expect(title.textContent).toBe(emptyTitle);
+      expect(title).toHaveStyle({
+        fontSize: LightTheme.typography.HeadingSmall.fontSize,
+        fontWeight: String(LightTheme.typography.HeadingSmall.fontWeight),
+      });
+      expect(
+        screen.getAllByRole("heading").map(({ tagName }) => tagName),
+      ).toEqual(["H1", "H2"]);
     }
-    expect(
-      screen.getAllByRole("heading").map(({ tagName }) => tagName),
-    ).toEqual(["H1", "H2"]);
   });
 
   it("titles a tab that no record matches with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
@@ -1279,6 +1284,10 @@ describe("Test results", () => {
     );
     expect(title.tagName).toBe("H2");
     expect(title.textContent).toBe("No records available");
+    expect(title).toHaveStyle({
+      fontSize: LightTheme.typography.HeadingSmall.fontSize,
+      fontWeight: String(LightTheme.typography.HeadingSmall.fontWeight),
+    });
     expect(
       screen.getAllByRole("heading").map(({ tagName }) => tagName),
     ).toEqual(["H1", "H2"]);
