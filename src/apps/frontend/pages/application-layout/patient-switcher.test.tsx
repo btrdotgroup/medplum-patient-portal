@@ -154,7 +154,8 @@ const searchHealthRecords = async (
 ) => {
   await act(() => router.navigate(routes.HEALTH_RECORDS));
   await searchRecords(user, "asthma");
-  await waitFor(() => expect(readAddressSearch(router)).toBe("asthma"));
+  await screen.findByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-no-match`);
+  expect(readAddressSearch(router)).toBe("asthma");
 };
 
 const listPatientSearchRequests = (
