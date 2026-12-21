@@ -46,7 +46,7 @@ export default class AppointmentService extends MedplumService {
           value: APPOINTMENT_STATUS.BOOKED,
         },
         {
-          code: SEARCH_PARAMETER.DATE,
+          code: SEARCH_PARAMETER.END,
           operator: Operator.GREATER_THAN_OR_EQUALS,
           value: new Date().toISOString(),
         },
@@ -130,12 +130,12 @@ export default class AppointmentService extends MedplumService {
 
   private static toVisitSearch(
     { patientReference, recordFilter }: ListAppointmentsParameters,
-    startOperator: Operator,
+    endOperator: Operator,
   ) {
     return {
       dateParameter: SEARCH_PARAMETER.DATE,
       filters: [
-        ...AppointmentService.toVisitFilters(patientReference, startOperator),
+        ...AppointmentService.toVisitFilters(patientReference, endOperator),
         ...MedplumService.toRecordFilters(recordFilter),
       ],
       include: [AppointmentService.visitLocation],
@@ -145,7 +145,7 @@ export default class AppointmentService extends MedplumService {
 
   private static toVisitFilters(
     patientReference: string,
-    startOperator: Operator,
+    endOperator: Operator,
   ): Filter[] {
     return [
       {
@@ -159,8 +159,8 @@ export default class AppointmentService extends MedplumService {
         value: APPOINTMENT_STATUS.ENTERED_IN_ERROR,
       },
       {
-        code: SEARCH_PARAMETER.DATE,
-        operator: startOperator,
+        code: SEARCH_PARAMETER.END,
+        operator: endOperator,
         value: new Date().toISOString(),
       },
     ];

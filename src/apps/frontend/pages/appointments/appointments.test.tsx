@@ -57,7 +57,12 @@ import {
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
 import { ALL_SOURCES, chooseRecordSource } from "../../test-record-filter";
-import { showDatesInChicago } from "../../test-time-zone";
+import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
+import {
+  EVERY_PAGE_TEST_TIME_LIMIT,
+  FIRST_PAGE_WAIT,
+} from "../../test-timeouts";
+import { VISIT_TIME_CASES } from "../../test-visit-time";
 import Appointments from "./appointments.page";
 
 const UPCOMING = "upcoming";
@@ -286,13 +291,30 @@ const listVisitTitles = async (panel: HTMLElement, tabKey: string) =>
     (card) => readCard(card, tabKey).title,
   );
 
+const readTabVisits = async (panel: HTMLElement, tabKey: string) => {
+  await waitFor(() =>
+    expect(
+      within(panel).queryAllByTestId(new RegExp(`^${tabKey}-(record|empty)$`)),
+    ).not.toEqual([]),
+  );
+  return within(panel)
+    .queryAllByTestId(`${tabKey}-record`)
+    .map((card) => {
+      const { status, title, when } = readCard(card, tabKey);
+      return { status, title, when };
+    });
+};
+
+const readTabVisitTitles = async (panel: HTMLElement, tabKey: string) =>
+  (await readTabVisits(panel, tabKey)).map(({ title }) => title);
+
 const getRetryButton = () =>
   within(screen.getByTestId("appointments-error-retry")).getByRole("button");
 
 const findVisitSearch = (
   medplum: MockClient,
   calls: Parameters<MockClient["search"]>[],
-  dateOperator: Operator,
+  endOperator: Operator,
 ) =>
   calls
     .filter(([resourceType]) => resourceType === RESOURCE_TYPE.APPOINTMENT)
@@ -303,7 +325,7 @@ const findVisitSearch = (
     .find(({ searchRequest }) =>
       searchRequest.filters?.some(
         ({ code, operator }) =>
-          code === SEARCH_PARAMETER.DATE && operator === dateOperator,
+          code === SEARCH_PARAMETER.END && operator === endOperator,
       ),
     );
 
@@ -517,6 +539,223 @@ describe("Appointments", () => {
     });
   });
 
+  it.each([
+    {
+      moment: "10:10",
+      now: "2026-11-03T16:10:00.000Z",
+      pastTitles: ["Eczema visit"],
+      upcomingTitles: ["Care review", "Skin check"],
+    },
+    {
+      moment: "10:31",
+      now: "2026-11-03T16:31:00.000Z",
+      pastTitles: ["Care review", "Eczema visit"],
+      upcomingTitles: ["Skin check"],
+    },
+  ])(
+    "lists a visit from 10:00 to 10:30 by when it ends, seen at $moment: Upcoming soonest first, and Past visits newest first",
+    async ({ now, pastTitles, upcomingTitles }) => {
+      receiveRecordsAt(now);
+      showDatesInChicago();
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createVisit(medplum, "Skin check", "2026-11-04T15:00:00.000Z");
+      await createVisit(medplum, "Eczema visit", "2026-11-02T21:00:00.000Z");
+      await createVisit(medplum, "Care review", "2026-11-03T16:00:00.000Z");
+      answerVisitsAsServer(medplum);
+      renderAppointments(medplum);
+
+      expect(
+        await readTabVisitTitles(
+          screen.getByTestId(`${UPCOMING}-panel`),
+          UPCOMING,
+        ),
+      ).toEqual(upcomingTitles);
+      expect(
+        await readTabVisitTitles(await openTab(user, PAST_VISITS), PAST_VISITS),
+      ).toEqual(pastTitles);
+    },
+  );
+
+  it("orders both tabs by when each visit starts, not by when it ends", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    for (const [title, start, end] of [
+      ["Long review", "2026-11-05T16:00:00.000Z", "2026-11-05T18:00:00.000Z"],
+      ["Short check", "2026-11-05T16:30:00.000Z", "2026-11-05T16:45:00.000Z"],
+      [
+        "Long procedure",
+        "2026-10-01T15:00:00.000Z",
+        "2026-10-01T17:00:00.000Z",
+      ],
+      [
+        "Quick follow-up",
+        "2026-10-01T15:30:00.000Z",
+        "2026-10-01T15:45:00.000Z",
+      ],
+    ]) {
+      await createVisit(medplum, title, start, { end });
+    }
+    answerVisitsAsServer(medplum);
+    renderAppointments(medplum);
+
+    expect(
+      await readTabVisitTitles(
+        screen.getByTestId(`${UPCOMING}-panel`),
+        UPCOMING,
+      ),
+    ).toEqual(["Long review", "Short check"]);
+    expect(
+      await readTabVisitTitles(await openTab(user, PAST_VISITS), PAST_VISITS),
+    ).toEqual(["Quick follow-up", "Long procedure"]);
+  });
+
+  it.each(VISIT_TIME_CASES)(
+    "lists a visit $visitTime.description in $visitTime.timeZone under Upcoming until it ends and under Past visits after, in the patient's time zone, seen $moment",
+    async ({ hasEnded, now, visitTime }) => {
+      receiveRecordsAt(now);
+      showDatesInTimeZone(visitTime.timeZone);
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createVisit(medplum, "Care review", visitTime.start, {
+        end: visitTime.end,
+      });
+      answerVisitsAsServer(medplum);
+      renderAppointments(medplum);
+      const listedVisit = {
+        status: "Scheduled",
+        title: "Care review",
+        when: visitTime.scheduledText,
+      };
+
+      expect(
+        await readTabVisits(screen.getByTestId(`${UPCOMING}-panel`), UPCOMING),
+      ).toEqual(hasEnded ? [] : [listedVisit]);
+      expect(
+        await readTabVisits(await openTab(user, PAST_VISITS), PAST_VISITS),
+      ).toEqual(hasEnded ? [listedVisit] : []);
+    },
+  );
+
+  it.each(
+    [
+      { label: "Canceled", status: APPOINTMENT_STATUS.CANCELLED },
+      { label: "Completed", status: APPOINTMENT_STATUS.FULFILLED },
+      { label: "Missed", status: APPOINTMENT_STATUS.NO_SHOW },
+    ].flatMap((recordedStatus) =>
+      [
+        { hasEnded: false, moment: "while its time runs", now: RECEIVED_AT },
+        {
+          hasEnded: true,
+          moment: "once it has ended",
+          now: "2026-10-28T21:30:00.001Z",
+        },
+      ].map((visitMoment) => ({ ...recordedStatus, ...visitMoment })),
+    ),
+  )(
+    "lists a visit the clinic has marked $label by when it ends too, as the clinic recorded it, $moment",
+    async ({ hasEnded, label, now, status }) => {
+      receiveRecordsAt(now);
+      showDatesInChicago();
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createVisit(medplum, "Patch test", "2026-10-28T21:00:00.000Z", {
+        status,
+      });
+      answerVisitsAsServer(medplum);
+      renderAppointments(medplum);
+      const recordedVisit = {
+        status: label,
+        title: "Patch test",
+        when: "October 28, 2026 · 4:00 PM Central Time",
+      };
+
+      expect(
+        await readTabVisits(screen.getByTestId(`${UPCOMING}-panel`), UPCOMING),
+      ).toEqual(hasEnded ? [] : [recordedVisit]);
+      expect(
+        await readTabVisits(await openTab(user, PAST_VISITS), PAST_VISITS),
+      ).toEqual(hasEnded ? [recordedVisit] : []);
+    },
+  );
+
+  it(
+    "lists a visit that has started first under Upcoming, before every page of visits still to come",
+    async () => {
+      receiveRecordsAt(RECEIVED_AT);
+      const medplum = new MockClient({ profile: HomerSimpson });
+      for (let index = 0; index < constant.SEARCH_PAGE_SIZE; index += 1) {
+        await createVisit(
+          medplum,
+          `Visit ${index + 1}`,
+          new Date(Date.UTC(2026, 10, 1 + index, 15)).toISOString(),
+        );
+      }
+      await createVisit(medplum, "Started visit", "2026-10-28T21:00:00.000Z");
+      answerVisitsAsServer(medplum);
+
+      renderAppointments(medplum);
+
+      const panel = screen.getByTestId(`${UPCOMING}-panel`);
+      await waitFor(
+        async () =>
+          expect(await listVisitCards(panel, UPCOMING)).toHaveLength(
+            constant.SEARCH_PAGE_SIZE + 1,
+          ),
+        FIRST_PAGE_WAIT,
+      );
+      const titles = await listVisitTitles(panel, UPCOMING);
+      expect(titles.slice(0, 2)).toEqual(["Started visit", "Visit 1"]);
+      expect(titles.at(-1)).toBe(`Visit ${constant.SEARCH_PAGE_SIZE}`);
+    },
+    EVERY_PAGE_TEST_TIME_LIMIT,
+  );
+
+  it(
+    "lists a visit that has just ended first under Past visits, leaves out one still going on, and lists the older ones when the patient asks for more",
+    async () => {
+      receiveRecordsAt(RECEIVED_AT);
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createVisit(medplum, "Ended visit", "2026-10-28T20:40:00.000Z", {
+        end: "2026-10-28T21:09:59.999Z",
+      });
+      await createVisit(medplum, "Visit going on", "2026-10-28T21:05:00.000Z");
+      for (let index = 0; index < constant.SEARCH_PAGE_SIZE; index += 1) {
+        await createVisit(
+          medplum,
+          `Visit ${index + 1}`,
+          new Date(Date.UTC(2020, 0, 1 + index, 15)).toISOString(),
+        );
+      }
+      answerVisitsAsServer(medplum);
+      renderAppointments(medplum, `${routes.APPOINTMENTS}?tab=${PAST_VISITS}`);
+      const panel = screen.getByTestId(`${PAST_VISITS}-panel`);
+      await screen.findByTestId(`${PAST_VISITS}-more`, {}, FIRST_PAGE_WAIT);
+      const firstPage = await listVisitTitles(panel, PAST_VISITS);
+      expect(firstPage).toHaveLength(constant.SEARCH_PAGE_SIZE);
+      expect(firstPage.slice(0, 2)).toEqual([
+        "Ended visit",
+        `Visit ${constant.SEARCH_PAGE_SIZE}`,
+      ]);
+
+      await user.click(screen.getByTestId(`${PAST_VISITS}-more`));
+
+      await waitFor(
+        async () =>
+          expect(await listVisitCards(panel, PAST_VISITS)).toHaveLength(
+            constant.SEARCH_PAGE_SIZE + 1,
+          ),
+        FIRST_PAGE_WAIT,
+      );
+      const everyPage = await listVisitTitles(panel, PAST_VISITS);
+      expect(everyPage).not.toContain("Visit going on");
+      expect(everyPage.at(-1)).toBe("Visit 1");
+    },
+    EVERY_PAGE_TEST_TIME_LIMIT,
+  );
+
   it("leaves out a visit entered in error, a visit with no start, and another patient's visit, on both tabs", async () => {
     receiveRecordsAt(RECEIVED_AT);
     const user = userEvent.setup();
@@ -554,7 +793,7 @@ describe("Appointments", () => {
     ).toEqual(["Eczema visit"]);
   });
 
-  it("asks Medplum for the patient's own visits, other than those entered in error, split at the moment it asks, with each visit's place, and without its cache", async () => {
+  it("asks Medplum for the patient's own visits, other than those entered in error, split by when each visit ends, at the moment it asks, with each visit's place, and without its cache", async () => {
     receiveRecordsAt(RECEIVED_AT);
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
@@ -564,14 +803,14 @@ describe("Appointments", () => {
     await openTab(user, PAST_VISITS);
     await screen.findByTestId(`${PAST_VISITS}-empty`);
 
-    for (const dateOperator of [
+    for (const endOperator of [
       Operator.GREATER_THAN_OR_EQUALS,
       Operator.LESS_THAN,
     ]) {
       const visitSearch = findVisitSearch(
         medplum,
         search.mock.calls,
-        dateOperator,
+        endOperator,
       );
       expect(visitSearch?.searchRequest.filters).toEqual(
         expect.arrayContaining([
@@ -586,8 +825,8 @@ describe("Appointments", () => {
             value: APPOINTMENT_STATUS.ENTERED_IN_ERROR,
           },
           {
-            code: SEARCH_PARAMETER.DATE,
-            operator: dateOperator,
+            code: SEARCH_PARAMETER.END,
+            operator: endOperator,
             value: RECEIVED_AT,
           },
         ]),
@@ -1041,7 +1280,7 @@ describe("Appointments", () => {
     [PAST_VISITS, Operator.LESS_THAN, "Eczema visit"],
   ])(
     "shows an error when the %s visits cannot be read, and lists them once the patient tries again",
-    async (tabKey, dateOperator, firstTitle) => {
+    async (tabKey, endOperator, firstTitle) => {
       receiveRecordsAt(RECEIVED_AT);
       const user = userEvent.setup();
       const medplum = new MockClient({ profile: HomerSimpson });
@@ -1050,7 +1289,7 @@ describe("Appointments", () => {
       answerVisitsAsServer(medplum, async (resourceType, searchRequest) => {
         const isTabSearch = searchRequest.filters?.some(
           ({ code, operator }) =>
-            code === SEARCH_PARAMETER.DATE && operator === dateOperator,
+            code === SEARCH_PARAMETER.END && operator === endOperator,
         );
         if (
           resourceType === RESOURCE_TYPE.APPOINTMENT &&
