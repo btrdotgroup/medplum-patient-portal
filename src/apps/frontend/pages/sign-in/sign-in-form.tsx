@@ -7,10 +7,12 @@ import { ParagraphSmall } from "baseui/typography";
 import { useId, type FC } from "react";
 import { Controller } from "react-hook-form";
 
-import { RouterLink } from "../../components";
+import { createPasswordOverrides, RouterLink } from "../../components";
 import { configuration } from "../../configuration";
 import routes from "../../constants/routes";
 import type { SignInFormState } from "./sign-in.hook";
+
+const PASSWORD_OVERRIDES = createPasswordOverrides(SIZE.compact);
 
 interface SignInFormProperties {
   signInForm: SignInFormState;
@@ -83,7 +85,7 @@ const SignInForm: FC<SignInFormProperties> = ({
               onBlur={field.onBlur}
               disabled={isSignInLoading}
               size={SIZE.compact}
-              overrides={{ Input: { props: { "data-testid": "password" } } }}
+              overrides={PASSWORD_OVERRIDES}
             />
           </FormControl>
         )}
