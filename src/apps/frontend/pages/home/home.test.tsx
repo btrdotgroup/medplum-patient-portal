@@ -48,6 +48,10 @@ import {
   RecordSourceProvider,
 } from "../../providers";
 import {
+  CARE_PLAN_COUNT_CASES,
+  createCarePlans,
+} from "../../test-care-plan-count";
+import {
   addListedOrganizations,
   createAppointment,
   createCarePlan,
@@ -920,6 +924,59 @@ describe("Home", () => {
 
     expect(await screen.findByTestId("active-care-plans")).toHaveTextContent(
       "1 ongoing plan",
+    );
+  });
+
+  it.each(CARE_PLAN_COUNT_CASES)(
+    "counts the ongoing plans Current care lists from: $description",
+    async ({ carePlans, countText, currentCareTexts }) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createCarePlans(medplum, carePlans);
+
+      renderHome(medplum);
+
+      const currentCare = await screen.findByTestId("current-care");
+      expect(
+        within(currentCare)
+          .queryAllByTestId("current-care-plan")
+          .map(({ textContent }) => textContent),
+      ).toEqual(currentCareTexts);
+      expect(await screen.findByTestId("active-care-plans")).toHaveTextContent(
+        new RegExp(`^${countText}$`),
+      );
+    },
+  );
+
+  it("shows an error and marks the count when only the count of ongoing plans fails, and still lists the plans", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createPlan(medplum, {
+      title: "Eczema care",
+      period: { start: "2026-10-20" },
+    });
+    interceptSearches(medplum, async (search, resourceType, query) => {
+      const isCount =
+        resourceType === RESOURCE_TYPE.CARE_PLAN &&
+        readSearchFilters(resourceType, query).every(
+          ({ code }) => code !== SEARCH_PARAMETER.DATE,
+        );
+      if (isCount) {
+        throw networkFailure();
+      }
+      return search();
+    });
+
+    renderHome(medplum);
+
+    expect(
+      await screen.findByTestId("active-care-plans-unavailable"),
+    ).toHaveTextContent("Could not load");
+    expect(screen.getByTestId("home-overview-error")).toHaveTextContent(
+      constant.DEFAULT_ERROR_MESSAGE,
+    );
+    await waitFor(() =>
+      expect(listCarePlanTexts()).toEqual([
+        "Eczema careOctober 20, 2026Ongoing in sourceView record",
+      ]),
     );
   });
 

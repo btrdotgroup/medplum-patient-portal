@@ -46,14 +46,10 @@ export default class CarePlanService extends MedplumService {
     patientReference: string,
   ): Promise<ServiceResponse<number>> =>
     new ServiceResponse(
-      await this.countResources(RESOURCE_TYPE.CARE_PLAN, [
-        CarePlanService.toPatientFilter(patientReference),
-        {
-          code: SEARCH_PARAMETER.STATUS,
-          operator: Operator.EQUALS,
-          value: CARE_PLAN_STATUS.ACTIVE,
-        },
-      ]),
+      await this.countResources(
+        RESOURCE_TYPE.CARE_PLAN,
+        CarePlanService.toFilters(patientReference, ONGOING_STATUSES),
+      ),
     );
 
   listCarePlanPreview = async (
@@ -127,7 +123,11 @@ export default class CarePlanService extends MedplumService {
     { operator, statuses }: StatusSelection,
   ): Filter[] {
     return [
-      CarePlanService.toPatientFilter(patientReference),
+      {
+        code: SEARCH_PARAMETER.SUBJECT,
+        operator: Operator.EQUALS,
+        value: patientReference,
+      },
       {
         code: SEARCH_PARAMETER.INTENT,
         operator: Operator.EQUALS,
@@ -139,14 +139,6 @@ export default class CarePlanService extends MedplumService {
         value: statuses.join(SEARCH_VALUE_SEPARATOR),
       },
     ];
-  }
-
-  private static toPatientFilter(patientReference: string): Filter {
-    return {
-      code: SEARCH_PARAMETER.SUBJECT,
-      operator: Operator.EQUALS,
-      value: patientReference,
-    };
   }
 
   // A plan whose status or period changes between two of the searches comes back from both.

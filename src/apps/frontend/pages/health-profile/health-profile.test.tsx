@@ -68,6 +68,10 @@ import {
   PatientProvider,
   RecordSourceProvider,
 } from "../../providers";
+import {
+  CARE_PLAN_COUNT_CASES,
+  createCarePlans,
+} from "../../test-care-plan-count";
 import { KEY_CODE } from "../../test-key-code";
 import {
   addListedOrganizations,
@@ -156,7 +160,10 @@ const renderHealthProfile = (medplum: MockClient) =>
     routes.HEALTH_PROFILE,
   );
 
-const renderHomeBesideHealthProfile = (medplum: MockClient) =>
+const renderHomeBesideHealthProfile = (
+  medplum: MockClient,
+  firstPath: string = routes.HOME,
+) =>
   renderRoutes(
     medplum,
     [
@@ -181,7 +188,7 @@ const renderHomeBesideHealthProfile = (medplum: MockClient) =>
         ],
       },
     ],
-    routes.HOME,
+    firstPath,
   );
 
 const createAnotherPatient = (medplum: MockClient): Promise<Patient> =>
@@ -564,6 +571,30 @@ describe("Health profile", () => {
       await screen.findByTestId("health-profile-active-care-plans"),
     ).toHaveTextContent("2 ongoing plans");
   });
+
+  it.each(CARE_PLAN_COUNT_CASES)(
+    "counts the ongoing plans Home lists from: $description",
+    async ({ carePlans, countText, currentCareTexts }) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createCarePlans(medplum, carePlans);
+      const router = renderHomeBesideHealthProfile(
+        medplum,
+        routes.HEALTH_PROFILE,
+      );
+      expect(
+        await screen.findByTestId("health-profile-active-care-plans"),
+      ).toHaveTextContent(new RegExp(`^${countText}$`));
+
+      await act(() => router.navigate(routes.HOME));
+
+      const currentCare = await screen.findByTestId("current-care");
+      expect(
+        within(currentCare)
+          .queryAllByTestId("current-care-plan")
+          .map(({ textContent }) => textContent),
+      ).toEqual(currentCareTexts);
+    },
+  );
 
   it("counts only active prescription orders, leaving out proposals, repeated orders and other statuses", async () => {
     const medplum = new MockClient({ profile: HomerSimpson });
