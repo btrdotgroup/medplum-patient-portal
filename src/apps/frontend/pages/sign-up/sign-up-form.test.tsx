@@ -70,14 +70,17 @@ const rejectNewUser = (medplum: MockClient, outcome: OperationOutcome) =>
     .mockRejectedValue(new OperationOutcomeError(outcome));
 
 describe("SignUpForm", () => {
-  it("centers the eye, with the same space to its right as above it, hidden and shown", async () => {
+  it("centers the eye, with room beside its button for the focus outline, hidden and shown", async () => {
     const user = userEvent.setup();
 
     renderForm(new MockClient({ profile: null }));
 
     const expectCenteredEye = () => {
-      const { above, right } = measureSpaceAroundEye();
-      expect(right).toBe(above);
+      expect(measureSpaceAroundEye()).toEqual({
+        above: 14,
+        right: 14,
+        afterButton: 4,
+      });
       expect(screen.getByTestId("password-visibility-icon")).toHaveAttribute(
         "viewBox",
         "-2 -2 24 24",
