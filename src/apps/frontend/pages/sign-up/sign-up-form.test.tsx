@@ -11,6 +11,7 @@ import { RESOURCE_TYPE } from "../../constants/fhir";
 import routes from "../../constants/routes";
 import { AuthenticationProvider } from "../../providers";
 import { networkFailure, newPatient } from "../../test-medplum";
+import { measureSpaceAroundEye } from "../../test-password-field";
 import { TestProviders } from "../../test-providers";
 import SignUpForm from "./sign-up-form";
 
@@ -69,6 +70,62 @@ const rejectNewUser = (medplum: MockClient, outcome: OperationOutcome) =>
     .mockRejectedValue(new OperationOutcomeError(outcome));
 
 describe("SignUpForm", () => {
+  it("centers the eye, with room beside its button for the focus outline, hidden and shown", async () => {
+    const user = userEvent.setup();
+
+    renderForm(new MockClient({ profile: null }));
+
+    const expectCenteredEye = () => {
+      expect(measureSpaceAroundEye()).toEqual({
+        above: 14,
+        right: 14,
+        afterButton: 4,
+      });
+      expect(screen.getByTestId("password-visibility-icon")).toHaveAttribute(
+        "viewBox",
+        "-2 -2 24 24",
+      );
+    };
+    const readDrawing = () =>
+      screen
+        .getByTestId("password-visibility-icon")
+        .lastElementChild?.getAttribute("d");
+    const hiddenPasswordDrawing = readDrawing();
+    expectCenteredEye();
+
+    await user.click(screen.getByTestId("password-visibility"));
+
+    expect(readDrawing()).not.toBe(hiddenPasswordDrawing);
+    expectCenteredEye();
+  });
+
+  it("shows and hides the password without creating an account", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    const { startNewUser } = mockSignUpSteps(medplum);
+
+    renderForm(medplum);
+
+    await fillIn(user);
+    expect(screen.getByTestId("password")).toHaveAttribute("type", "password");
+    expect(screen.getByTestId("password-visibility")).toHaveAccessibleName(
+      "Show password text",
+    );
+
+    await user.click(screen.getByTestId("password-visibility"));
+
+    expect(screen.getByTestId("password")).toHaveAttribute("type", "text");
+    expect(screen.getByTestId("password")).toHaveValue("synthetic-password-91");
+    expect(screen.getByTestId("password-visibility")).toHaveAccessibleName(
+      "Hide password text",
+    );
+
+    await user.click(screen.getByTestId("password-visibility"));
+
+    expect(screen.getByTestId("password")).toHaveAttribute("type", "password");
+    expect(startNewUser).not.toHaveBeenCalled();
+  });
+
   it("blocks submission and shows a reason under each empty field", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: null });
