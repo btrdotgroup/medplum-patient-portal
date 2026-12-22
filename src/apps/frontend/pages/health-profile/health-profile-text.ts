@@ -13,6 +13,11 @@ import {
   nameAllergyIntolerance,
 } from "../../utilities";
 
+export const ABOUT_ROW_TITLE = {
+  CLINICAL_SOURCES: "Clinical sources",
+  RECORD_FRESHNESS: "Record freshness",
+} as const;
+
 export const AT_A_GLANCE_TITLE = "At a glance";
 
 export const GLANCE_ROW_TITLE = {
@@ -21,13 +26,17 @@ export const GLANCE_ROW_TITLE = {
   MEDICATIONS: "Medications",
 } as const;
 
-interface GlanceRowState {
+interface SectionRowState {
   hasFailed: boolean;
   isAwaitingAnswer: boolean;
   title: string;
 }
 
-const AT_A_GLANCE_SECTION = `The ${AT_A_GLANCE_TITLE} section`;
+interface SectionStatusParameters {
+  hasOtherRows: boolean;
+  rows: SectionRowState[];
+  sectionTitle: string;
+}
 
 const rowTitleList = new Intl.ListFormat(constant.LOCALE);
 
@@ -74,17 +83,24 @@ export const describeActiveAllergies = (
   return remainingCount > 0 ? `${names} and ${remainingCount} more` : names;
 };
 
-export const describeAtAGlanceStatus = (rows: GlanceRowState[]): string => {
+export const describeSectionStatus = ({
+  hasOtherRows,
+  rows,
+  sectionTitle,
+}: SectionStatusParameters): string => {
+  const section = `The ${sectionTitle} section`;
   const failedTitles = rows
     .filter(({ hasFailed }) => hasFailed)
     .map(({ title }) => title);
   if (rows.some(({ isAwaitingAnswer }) => isAwaitingAnswer)) {
-    return failedTitles.length > 0 ? "" : `${AT_A_GLANCE_SECTION} is loading.`;
+    return failedTitles.length > 0 ? "" : `${section} is loading.`;
   }
   if (failedTitles.length === 0) {
-    return `${AT_A_GLANCE_SECTION} has loaded.`;
+    return `${section} has loaded.`;
   }
-  return failedTitles.length === rows.length
-    ? `${AT_A_GLANCE_SECTION} could not load.`
-    : `${AT_A_GLANCE_SECTION} could not load ${rowTitleList.format(failedTitles)}.`;
+  const hasWholeSectionFailed =
+    !hasOtherRows && failedTitles.length === rows.length;
+  return hasWholeSectionFailed
+    ? `${section} could not load.`
+    : `${section} could not load ${rowTitleList.format(failedTitles)}.`;
 };

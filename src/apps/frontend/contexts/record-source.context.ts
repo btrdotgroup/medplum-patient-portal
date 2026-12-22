@@ -36,7 +36,7 @@ export const useRecordSourceContext = () => {
     listRecordSourceNames,
     recordSourceNamesState,
   } = recordSourceContext;
-  const { error, hasAnswer, isLoading, result } = useReader(
+  const { error, hasAnswer, isLoading, isRequesting, result } = useReader(
     recordSourceNamesState,
   );
   const lastReceivedReader = useReader(lastReceivedState);
@@ -46,7 +46,9 @@ export const useRecordSourceContext = () => {
       hasLastReceivedAnswer: lastReceivedReader.hasAnswer,
       hasRecordSourceNamesAnswer: hasAnswer,
       isLastReceivedLoading: lastReceivedReader.isLoading,
+      isLastReceivedRequesting: lastReceivedReader.isRequesting,
       isRecordSourceNamesLoading: isLoading,
+      isRecordSourceNamesRequesting: isRequesting,
       lastReceived: lastReceivedReader.result,
       lastReceivedError: lastReceivedReader.error,
       listRecordSourceNames,
@@ -58,9 +60,11 @@ export const useRecordSourceContext = () => {
       findLastReceived,
       hasAnswer,
       isLoading,
+      isRequesting,
       lastReceivedReader.error,
       lastReceivedReader.hasAnswer,
       lastReceivedReader.isLoading,
+      lastReceivedReader.isRequesting,
       lastReceivedReader.result,
       listRecordSourceNames,
       result,

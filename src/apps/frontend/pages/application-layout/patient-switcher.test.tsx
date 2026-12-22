@@ -46,6 +46,7 @@ import { ApplicationRoutes } from "../../routes";
 import { routeObjects } from "../../routes/route-objects";
 import { KEY_CODE } from "../../test-key-code";
 import {
+  addListedOrganizations,
   answerPatientPage,
   answerPatientSearches,
   assertValidResource,
@@ -54,9 +55,13 @@ import {
   createCarePlan,
   createDiagnosticReport,
   createMedicationRequest,
+  createRecordSources,
   DAY_IN_MILLISECONDS,
+  harborLaboratory,
   interceptSearches,
+  mapleDental,
   networkFailure,
+  oakDermatology,
   readSearchRequest,
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
@@ -637,6 +642,38 @@ describe("PatientSwitcher", () => {
     expect(
       await screen.findByTestId("health-profile-active-prescriptions"),
     ).toHaveTextContent("2 active prescriptions");
+  });
+
+  it("counts the dependent's own sources on Health profile once the account chooses them, never the account's, and names the section for them", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [oakDermatology, mapleDental]);
+    await createRecordSources(
+      medplum,
+      [harborLaboratory],
+      createReference(theo),
+    );
+    const patients = [accountPatient, theo];
+    interceptSearches(medplum, async (search, resourceType, query) =>
+      resourceType === RESOURCE_TYPE.PATIENT
+        ? answerPatientPage(medplum, query, patients, patients.length)
+        : addListedOrganizations(medplum, await search(), resourceType),
+    );
+    renderRoutes(medplum, routes.HEALTH_PROFILE);
+    expect(
+      await screen.findByTestId("health-profile-clinical-sources"),
+    ).toHaveTextContent(/^2 available sources$/);
+
+    await choosePatient(user, "Theo Synthetic · Record you manage");
+
+    expect(
+      await screen.findByTestId("health-profile-clinical-sources"),
+    ).toHaveTextContent(/^1 available source$/);
+    await waitFor(() =>
+      expect(screen.getByTestId("about-you-status").textContent).toBe(
+        "The About the patient section has loaded.",
+      ),
+    );
   });
 
   it("words each page for the dependent once the account chooses them, and for the account on its own record", async () => {

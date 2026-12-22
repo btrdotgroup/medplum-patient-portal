@@ -9,11 +9,13 @@ import { useRecordOwner } from "../../hooks";
 import type { AsynchronousOperationError, Fact, Nullable } from "../../types";
 import { describeActiveCarePlans } from "../../utilities";
 import {
+  AT_A_GLANCE_TITLE,
   describeActiveAllergies,
   describeActivePrescriptions,
-  describeAtAGlanceStatus,
+  describeSectionStatus,
   GLANCE_ROW_TITLE,
 } from "./health-profile-text";
+import useRecordSourceFacts from "./record-source-facts.hook";
 import useSettledStatus from "./settled-status.hook";
 
 type RowLoad = (patientReference: string) => Promise<unknown>;
@@ -27,16 +29,17 @@ interface HealthProfileRow {
   value: string;
 }
 
-const hasRowFailed = ({ error }: HealthProfileRow) => error !== null;
+const hasFailed = ({ error }: Pick<HealthProfileRow, "error">) =>
+  error !== null;
 
 const toFact = (row: HealthProfileRow): Fact => ({
-  hasFailed: hasRowFailed(row),
+  hasFailed: hasFailed(row),
   isLoading: row.isLoading,
   value: row.value,
 });
 
 const toGlanceRowState = (row: HealthProfileRow) => ({
-  hasFailed: hasRowFailed(row),
+  hasFailed: hasFailed(row),
   isAwaitingAnswer: row.isLoading || Boolean(row.isRequesting),
   title: row.title,
 });
@@ -91,18 +94,22 @@ const useActiveAllergyRow = (): HealthProfileRow => {
   };
 };
 
-const useHealthProfile = () => {
+const useLoadRows = () => {
   const { patientReference } = useRecordOwner();
-  const activeCarePlans = useActiveCarePlanRow();
-  const activePrescriptions = useActivePrescriptionRow();
-  const activeAllergies = useActiveAllergyRow();
-
-  const loadRows = useCallback(
+  return useCallback(
     async (loads: RowLoad[]) => {
       await Promise.allSettled(loads.map((load) => load(patientReference)));
     },
     [patientReference],
   );
+};
+
+const useHealthProfile = () => {
+  const activeCarePlans = useActiveCarePlanRow();
+  const activePrescriptions = useActivePrescriptionRow();
+  const activeAllergies = useActiveAllergyRow();
+  const { recordSourceRequests, ...aboutFacts } = useRecordSourceFacts();
+  const loadRows = useLoadRows();
 
   useEffect(() => {
     void loadRows([
@@ -118,18 +125,30 @@ const useHealthProfile = () => {
   ]);
 
   const rows = [activeCarePlans, activePrescriptions, activeAllergies];
-  const failedRows = rows.filter(hasRowFailed);
+  const failedRequests = [
+    ...rows.map(({ error, load }) => ({
+      error,
+      retry: () => loadRows([load]),
+    })),
+    ...recordSourceRequests,
+  ].filter(hasFailed);
   const atAGlanceStatus = useSettledStatus(
-    describeAtAGlanceStatus(rows.map(toGlanceRowState)),
+    describeSectionStatus({
+      hasOtherRows: false,
+      rows: rows.map(toGlanceRowState),
+      sectionTitle: AT_A_GLANCE_TITLE,
+    }),
   );
 
   return {
+    ...aboutFacts,
     activeAllergies: toFact(activeAllergies),
     activeCarePlans: toFact(activeCarePlans),
     activePrescriptions: toFact(activePrescriptions),
     atAGlanceStatus,
-    healthProfileErrorMessage: failedRows[0]?.error?.message,
-    retryFailedRows: () => loadRows(failedRows.map(({ load }) => load)),
+    healthProfileErrorMessage: failedRequests[0]?.error?.message,
+    retryFailedRequests: () =>
+      Promise.all(failedRequests.map(({ retry }) => retry())),
   };
 };
 

@@ -1,6 +1,7 @@
 import type { Appointment } from "@medplum/fhirtypes";
 import { useCallback, useEffect } from "react";
 
+import { RECORD_SOURCE_TEXT } from "../../constants/record-source-text";
 import routes, {
   APPOINTMENTS_TAB,
   ROUTE_SEARCH_PARAMETER,
@@ -10,7 +11,7 @@ import {
   useCarePlanContext,
   useRecordSourceContext,
 } from "../../contexts";
-import { useRecordOwner } from "../../hooks";
+import { useRecordOwner, useRecordSourceAnswers } from "../../hooks";
 import type { Fact, Nullable } from "../../types";
 import {
   describeActiveCarePlans,
@@ -20,7 +21,7 @@ import {
 } from "../../utilities";
 
 const SOURCE_COUNT_WORDS = {
-  none: "No sources",
+  none: RECORD_SOURCE_TEXT.NO_SOURCES,
   plural: "sources",
   singular: "source",
 };
@@ -37,7 +38,7 @@ const describeNextVisit = (appointment: Nullable<Appointment>) =>
     ? formatVisitStart(new Date(appointment.start))
     : "None booked";
 
-interface HomeReads {
+interface HomeReads extends ReturnType<typeof useRecordSourceAnswers> {
   appointment: ReturnType<typeof useAppointmentContext>;
   carePlan: ReturnType<typeof useCarePlanContext>;
   recordSource: ReturnType<typeof useRecordSourceContext>;
@@ -53,7 +54,7 @@ interface HomeFacts extends Record<
 const describeFacts = ({
   appointment,
   carePlan,
-  recordSource,
+  sourceCountAnswer,
 }: HomeReads): HomeFacts => ({
   activeCarePlans: {
     hasFailed: carePlan.activeCarePlanCountError !== null,
@@ -61,14 +62,9 @@ const describeFacts = ({
     value: describeActiveCarePlans(carePlan.activeCarePlanCount),
   },
   availableSources: {
-    hasFailed:
-      recordSource.recordSourceNamesError !== null &&
-      !recordSource.hasRecordSourceNamesAnswer,
-    isLoading: recordSource.isRecordSourceNamesLoading,
-    value: describeCount(
-      recordSource.recordSourceNames?.sourceCount ?? null,
-      SOURCE_COUNT_WORDS,
-    ),
+    hasFailed: sourceCountAnswer.hasFailed,
+    isLoading: sourceCountAnswer.isLoading,
+    value: describeCount(sourceCountAnswer.sourceCount, SOURCE_COUNT_WORDS),
   },
   nextVisit: {
     hasFailed: appointment.nextAppointmentError !== null,
@@ -80,13 +76,15 @@ const describeFacts = ({
     : null,
 });
 
-const describeSections = ({ carePlan, recordSource }: HomeReads) => ({
+const describeSections = ({
+  carePlan,
+  lastReceivedAnswer,
+  recordSource,
+}: HomeReads) => ({
   connectedRecords: {
-    hasFailed:
-      recordSource.lastReceivedError !== null &&
-      !recordSource.hasLastReceivedAnswer,
-    isLoading: recordSource.isLastReceivedLoading,
-    lastReceived: recordSource.lastReceived,
+    hasFailed: lastReceivedAnswer.hasFailed,
+    isLoading: lastReceivedAnswer.isLoading,
+    lastReceived: lastReceivedAnswer.lastReceived,
   },
   currentCare: {
     carePlans: (carePlan.carePlanPreview ?? []).map((plan) =>
@@ -115,6 +113,7 @@ const useHomeOverview = () => {
   const appointment = useAppointmentContext();
   const carePlan = useCarePlanContext();
   const recordSource = useRecordSourceContext();
+  const recordSourceAnswers = useRecordSourceAnswers();
   const { countActiveCarePlans, listCarePlanPreview } = carePlan;
   const { getNextAppointment } = appointment;
   const { findLastReceived, listRecordSourceNames } = recordSource;
@@ -140,7 +139,12 @@ const useHomeOverview = () => {
     void loadOverview();
   }, [loadOverview]);
 
-  const reads: HomeReads = { appointment, carePlan, recordSource };
+  const reads: HomeReads = {
+    appointment,
+    carePlan,
+    recordSource,
+    ...recordSourceAnswers,
+  };
   return {
     ...describeSections(reads),
     loadOverview,

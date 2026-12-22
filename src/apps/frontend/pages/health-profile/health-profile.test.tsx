@@ -9,7 +9,9 @@ import {
 } from "@medplum/core";
 import type {
   AllergyIntolerance,
+  Bundle,
   CodeableConcept,
+  Condition,
   HumanName,
   MedicationRequest,
   Patient,
@@ -68,15 +70,25 @@ import {
 } from "../../providers";
 import { KEY_CODE } from "../../test-key-code";
 import {
+  addListedOrganizations,
   codeFrom,
   createAllergyIntolerance,
   createCarePlan,
   createMedicationRequest,
+  createRecordSources,
+  harborLaboratory,
+  includeListedOrganizations,
+  interceptBatches,
   interceptSearches,
+  leaveOutReceivedRecords,
+  mapleDental,
   networkFailure,
+  oakDermatology,
+  RECEIVED_AT,
+  receiveRecordsAt,
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
-import { showDatesInChicago } from "../../test-time-zone";
+import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
 import Home from "../home/home.page";
 import HealthProfile from "./health-profile.page";
 import { STATUS_CHANGE_DELAY_MILLISECONDS } from "./settled-status.hook";
@@ -133,7 +145,11 @@ const renderHealthProfile = (medplum: MockClient) =>
       {
         path: routes.HEALTH_PROFILE,
         element: (
-          <CarePlanProvider>{healthProfileWithItsProviders}</CarePlanProvider>
+          <CarePlanProvider>
+            <RecordSourceProvider>
+              {healthProfileWithItsProviders}
+            </RecordSourceProvider>
+          </CarePlanProvider>
         ),
       },
     ],
@@ -371,6 +387,94 @@ const recordStatuses = (status: HTMLElement) => {
   return statuses;
 };
 
+const waitUntilStatusMayChange = () =>
+  act(
+    () =>
+      new Promise<void>((resolve) =>
+        setTimeout(resolve, STATUS_CHANGE_DELAY_MILLISECONDS),
+      ),
+  );
+
+const controlTime = () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  return (milliseconds: number) =>
+    act(() => vi.advanceTimersByTimeAsync(milliseconds));
+};
+
+const CLINICAL_SOURCES_TEST_IDENTIFIER = "health-profile-clinical-sources";
+const RECORD_FRESHNESS_TEST_IDENTIFIER = "health-profile-record-freshness";
+
+const RECORD_SOURCE_TEST_IDENTIFIERS = [
+  CLINICAL_SOURCES_TEST_IDENTIFIER,
+  RECORD_FRESHNESS_TEST_IDENTIFIER,
+];
+
+const controlRecordSourceReads = (medplum: MockClient) => {
+  const failingTestIdentifiers = new Set<string>();
+  const releases: (() => void)[] = [];
+  let isHolding = false;
+
+  const answer = async (
+    testIdentifier: string,
+    read: () => Promise<Bundle>,
+  ) => {
+    if (isHolding) {
+      await new Promise<void>((resolve) => releases.push(resolve));
+    }
+    if (failingTestIdentifiers.has(testIdentifier)) {
+      throw networkFailure();
+    }
+    return read();
+  };
+  const search = interceptSearches(medplum, (searchMedplum, resourceType) =>
+    resourceType === RESOURCE_TYPE.LIST
+      ? answer(CLINICAL_SOURCES_TEST_IDENTIFIER, async () =>
+          addListedOrganizations(medplum, await searchMedplum(), resourceType),
+        )
+      : searchMedplum(),
+  );
+  const executeBatch = interceptBatches(medplum, (executeMedplumBatch) =>
+    answer(RECORD_FRESHNESS_TEST_IDENTIFIER, executeMedplumBatch),
+  );
+
+  return {
+    answerHeldReads: () =>
+      act(async () => {
+        isHolding = false;
+        releases.splice(0).forEach((release) => release());
+      }),
+    countReads: () => ({
+      [CLINICAL_SOURCES_TEST_IDENTIFIER]: listSearches(
+        search,
+        RESOURCE_TYPE.LIST,
+      ).length,
+      [RECORD_FRESHNESS_TEST_IDENTIFIER]: executeBatch.mock.calls.length,
+    }),
+    failingTestIdentifiers,
+    holdReads: () => {
+      isHolding = true;
+    },
+  };
+};
+
+const createReceivedCondition = (medplum: MockClient) =>
+  medplum.createResource<Condition>({
+    resourceType: RESOURCE_TYPE.CONDITION,
+    meta: { source: oakDermatology.address },
+    subject: homer,
+    code: { text: "Eczema" },
+  });
+
+const tryAgain = async () =>
+  fireEvent.click(
+    within(await screen.findByTestId("health-profile-retry")).getByRole(
+      "button",
+    ),
+  );
+
 const ROW_TEST_IDENTIFIERS = [
   "health-profile-active-care-plans",
   "health-profile-active-prescriptions",
@@ -379,7 +483,11 @@ const ROW_TEST_IDENTIFIERS = [
 
 describe("Health profile", () => {
   it("shows whose record it is, the title, and who the patient is", async () => {
-    renderHealthProfile(new MockClient({ profile: HomerSimpson }));
+    const medplum = new MockClient({ profile: HomerSimpson });
+    interceptBatches(medplum, async (executeBatch) =>
+      leaveOutReceivedRecords(await executeBatch()),
+    );
+    renderHealthProfile(medplum);
 
     expect(
       await screen.findByTestId("health-profile-record-owner"),
@@ -389,6 +497,8 @@ describe("Health profile", () => {
     expect(title).toHaveTextContent("Health profile");
     const aboutYou = screen.getByTestId("about-you");
     expect(aboutYou.tagName).toBe("DL");
+    await screen.findByTestId(CLINICAL_SOURCES_TEST_IDENTIFIER);
+    await screen.findByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER);
     expect(
       Array.from(aboutYou.children, ({ tagName, textContent }) => [
         tagName,
@@ -399,6 +509,10 @@ describe("Health profile", () => {
       ["DD", "Homer Simpson"],
       ["DT", "Record access"],
       ["DD", "Your own record"],
+      ["DT", "Clinical sources"],
+      ["DD", "No sources"],
+      ["DT", "Record freshness"],
+      ["DD", "No records received yet."],
     ]);
     expect(
       await screen.findByTestId("health-profile-active-allergies"),
@@ -1222,6 +1336,275 @@ describe("Health profile", () => {
   });
 });
 
+describe("Health profile, where the record comes from", () => {
+  it("counts the clinics the record comes from, as Home counts them", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [
+      oakDermatology,
+      mapleDental,
+      harborLaboratory,
+      { address: "https://fhir.pine.example", name: "Pine Synthetic Clinic" },
+    ]);
+    includeListedOrganizations(medplum);
+
+    const router = renderHomeBesideHealthProfile(medplum);
+    expect(await screen.findByTestId("available-sources")).toHaveTextContent(
+      /^4 sources$/,
+    );
+    await act(() => router.navigate(routes.HEALTH_PROFILE));
+
+    expect(
+      await screen.findByTestId(CLINICAL_SOURCES_TEST_IDENTIFIER),
+    ).toHaveTextContent(/^4 available sources$/);
+  });
+
+  it("counts a single clinic in the singular", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [oakDermatology]);
+    includeListedOrganizations(medplum);
+
+    renderHealthProfile(medplum);
+
+    expect(
+      await screen.findByTestId(CLINICAL_SOURCES_TEST_IDENTIFIER),
+    ).toHaveTextContent(/^1 available source$/);
+  });
+
+  it("says that a patient has no sources and no records yet in the words Home uses, though another patient has a source", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(
+      medplum,
+      [oakDermatology],
+      createReference(await createAnotherPatient(medplum)),
+    );
+    includeListedOrganizations(medplum);
+    interceptBatches(medplum, async (executeBatch) =>
+      leaveOutReceivedRecords(await executeBatch()),
+    );
+
+    const router = renderHomeBesideHealthProfile(medplum);
+    const homeSources = (await screen.findByTestId("available-sources"))
+      .textContent;
+    const homeLastReceived = (await screen.findByTestId("last-received"))
+      .textContent;
+    await act(() => router.navigate(routes.HEALTH_PROFILE));
+
+    const clinicalSources = await screen.findByTestId(
+      CLINICAL_SOURCES_TEST_IDENTIFIER,
+    );
+    const recordFreshness = await screen.findByTestId(
+      RECORD_FRESHNESS_TEST_IDENTIFIER,
+    );
+    expect(clinicalSources).toHaveTextContent(/^No sources$/);
+    expect(clinicalSources.textContent).toBe(homeSources);
+    expect(recordFreshness).toHaveTextContent(/^No records received yet\.$/);
+    expect(recordFreshness.textContent).toBe(homeLastReceived);
+  });
+
+  it.each([
+    ["America/Chicago", "October 29, 2026", "Oct 29, 2026"],
+    ["Asia/Kolkata", "October 29, 2026", "Oct 29, 2026"],
+    ["Pacific/Auckland", "October 29, 2026", "Oct 29, 2026"],
+    ["Pacific/Kiritimati", "October 30, 2026", "Oct 30, 2026"],
+    ["Pacific/Pago_Pago", "October 28, 2026", "Oct 28, 2026"],
+  ])(
+    "says when records were last received on the calendar of a patient in %s, the day Home shows",
+    async (timeZone, profileDay, homeDay) => {
+      receiveRecordsAt("2026-10-29T10:30:00.000Z");
+      showDatesInTimeZone(timeZone);
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createReceivedCondition(medplum);
+
+      const router = renderHomeBesideHealthProfile(medplum);
+      expect(await screen.findByTestId("last-received")).toHaveTextContent(
+        `Received ${homeDay}. This may not be a complete or current record.`,
+      );
+      await act(() => router.navigate(routes.HEALTH_PROFILE));
+
+      expect(
+        (await screen.findByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER))
+          .textContent,
+      ).toBe(`Last received ${profileDay}`);
+    },
+  );
+
+  it("shows loading in both rows until Medplum answers, when the patient opens the page first, and asks for each once", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    showDatesInChicago();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [oakDermatology, mapleDental]);
+    await createReceivedCondition(medplum);
+    const { answerHeldReads, countReads, holdReads } =
+      controlRecordSourceReads(medplum);
+    holdReads();
+
+    renderHealthProfile(medplum);
+
+    for (const testIdentifier of RECORD_SOURCE_TEST_IDENTIFIERS) {
+      const loading = screen.getByTestId(`${testIdentifier}-loading`);
+      expect(loading).toHaveTextContent(/^Loading…$/);
+      expect(loading).toHaveRole("definition");
+    }
+    await answerHeldReads();
+    expect(
+      await screen.findByTestId(CLINICAL_SOURCES_TEST_IDENTIFIER),
+    ).toHaveTextContent(/^2 available sources$/);
+    expect(
+      await screen.findByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER),
+    ).toHaveTextContent(/^Last received October 28, 2026$/);
+    expect(countReads()).toEqual({
+      [CLINICAL_SOURCES_TEST_IDENTIFIER]: 1,
+      [RECORD_FRESHNESS_TEST_IDENTIFIER]: 1,
+    });
+  });
+
+  it("shows what Home already read while it asks again, and keeps it, beside the error, when that fails", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    showDatesInChicago();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [oakDermatology]);
+    await createReceivedCondition(medplum);
+    const { answerHeldReads, countReads, failingTestIdentifiers, holdReads } =
+      controlRecordSourceReads(medplum);
+    const expectWhatHomeRead = () => {
+      expect(
+        screen.getByTestId(CLINICAL_SOURCES_TEST_IDENTIFIER),
+      ).toHaveTextContent(/^1 available source$/);
+      expect(
+        screen.getByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER),
+      ).toHaveTextContent(/^Last received October 28, 2026$/);
+    };
+
+    const router = renderHomeBesideHealthProfile(medplum);
+    await screen.findByTestId("available-sources");
+    await screen.findByTestId("last-received");
+    holdReads();
+    RECORD_SOURCE_TEST_IDENTIFIERS.forEach((testIdentifier) =>
+      failingTestIdentifiers.add(testIdentifier),
+    );
+    await act(() => router.navigate(routes.HEALTH_PROFILE));
+
+    expectWhatHomeRead();
+    expect(
+      screen.queryByTestId("health-profile-error"),
+    ).not.toBeInTheDocument();
+    await answerHeldReads();
+    expect(await screen.findByTestId("health-profile-error")).toHaveTextContent(
+      constant.DEFAULT_ERROR_MESSAGE,
+    );
+    expectWhatHomeRead();
+    expect(countReads()).toEqual({
+      [CLINICAL_SOURCES_TEST_IDENTIFIER]: 2,
+      [RECORD_FRESHNESS_TEST_IDENTIFIER]: 2,
+    });
+  });
+
+  it("says that both rows could not load when neither can be read, still shows the rest of the page, and reads both when the patient tries again", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { failingTestIdentifiers } = controlRecordSourceReads(medplum);
+    RECORD_SOURCE_TEST_IDENTIFIERS.forEach((testIdentifier) =>
+      failingTestIdentifiers.add(testIdentifier),
+    );
+
+    renderHealthProfile(medplum);
+
+    for (const testIdentifier of RECORD_SOURCE_TEST_IDENTIFIERS) {
+      const unavailable = await screen.findByTestId(
+        `${testIdentifier}-unavailable`,
+      );
+      expect(unavailable).toHaveTextContent(/^Could not load$/);
+      expect(unavailable).toHaveRole("definition");
+    }
+    expect(screen.getByTestId("health-profile-error")).toHaveTextContent(
+      constant.DEFAULT_ERROR_MESSAGE,
+    );
+    for (const testIdentifier of ROW_TEST_IDENTIFIERS) {
+      expect(await screen.findByTestId(testIdentifier)).toBeInTheDocument();
+    }
+    failingTestIdentifiers.clear();
+    await tryAgain();
+    for (const testIdentifier of RECORD_SOURCE_TEST_IDENTIFIERS) {
+      expect(await screen.findByTestId(testIdentifier)).toBeInTheDocument();
+    }
+    expect(
+      screen.queryByTestId("health-profile-error"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says that the sources could not load when a later page of the list cannot be read", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [oakDermatology]);
+    await createRecordSources(medplum, [mapleDental]);
+    answerOneRecordPerPage(medplum, RESOURCE_TYPE.LIST, 1);
+
+    renderHealthProfile(medplum);
+
+    expect(
+      await screen.findByTestId(
+        `${CLINICAL_SOURCES_TEST_IDENTIFIER}-unavailable`,
+      ),
+    ).toHaveTextContent(/^Could not load$/);
+    expect(screen.getByTestId("health-profile-error")).toBeInTheDocument();
+  });
+
+  it.each([
+    [CLINICAL_SOURCES_TEST_IDENTIFIER, RECORD_FRESHNESS_TEST_IDENTIFIER],
+    [RECORD_FRESHNESS_TEST_IDENTIFIER, CLINICAL_SOURCES_TEST_IDENTIFIER],
+  ])(
+    "marks only %s when only it cannot be read, and reads only it again when the patient tries again, until it answers",
+    async (failingTestIdentifier, readTestIdentifier) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createRecordSources(medplum, [oakDermatology]);
+      const { countReads, failingTestIdentifiers } =
+        controlRecordSourceReads(medplum);
+      failingTestIdentifiers.add(failingTestIdentifier);
+
+      renderHealthProfile(medplum);
+
+      expect(
+        await screen.findByTestId(`${failingTestIdentifier}-unavailable`),
+      ).toHaveTextContent(/^Could not load$/);
+      expect(await screen.findByTestId(readTestIdentifier)).toBeInTheDocument();
+      await tryAgain();
+      expect(
+        await screen.findByTestId(`${failingTestIdentifier}-unavailable`),
+      ).toHaveTextContent(/^Could not load$/);
+      failingTestIdentifiers.clear();
+      await tryAgain();
+
+      expect(
+        await screen.findByTestId(failingTestIdentifier),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("health-profile-error"),
+      ).not.toBeInTheDocument();
+      expect(countReads()).toEqual({
+        [failingTestIdentifier]: 3,
+        [readTestIdentifier]: 1,
+      });
+    },
+  );
+
+  it("ends the page with what the summary means, under a heading of its own", async () => {
+    renderHealthProfile(new MockClient({ profile: HomerSimpson }));
+
+    const summaryMeaning = await screen.findByTestId("summary-meaning");
+    expect(summaryMeaning.tagName).toBe("SECTION");
+    expect(screen.getByTestId("health-profile").lastElementChild).toBe(
+      summaryMeaning,
+    );
+    const heading = screen.getByTestId("summary-meaning-heading");
+    expect(heading.tagName).toBe("H2");
+    expect(heading).toHaveTextContent(/^What this summary means$/);
+    expect(screen.getByTestId("summary-meaning-text")).toHaveTextContent(
+      /^Recorded clinical status, patient-reported changes, and unavailable information are different\.$/,
+    );
+    expect(
+      await screen.findByTestId("health-profile-active-allergies"),
+    ).toBeInTheDocument();
+  });
+});
+
 describe("Health profile, the status of At a glance", () => {
   const LOADING_STATUS = "The At a glance section is loading.";
   const LOADED_STATUS = "The At a glance section has loaded.";
@@ -1237,21 +1620,6 @@ describe("Health profile, the status of At a glance", () => {
     [RESOURCE_TYPE.MEDICATION_REQUEST, MEDICATIONS_FAILED_STATUS],
     [RESOURCE_TYPE.ALLERGY_INTOLERANCE, ALLERGIES_FAILED_STATUS],
   ];
-
-  const waitUntilStatusMayChange = () =>
-    act(
-      () =>
-        new Promise<void>((resolve) =>
-          setTimeout(resolve, STATUS_CHANGE_DELAY_MILLISECONDS),
-        ),
-    );
-
-  const tryAgain = async () =>
-    fireEvent.click(
-      within(await screen.findByTestId("health-profile-retry")).getByRole(
-        "button",
-      ),
-    );
 
   it("holds the loading status from the first, then says once that the section has loaded, when its last answer arrives, and names no plan, prescription or allergy", async () => {
     const medplum = new MockClient({ profile: HomerSimpson });
@@ -1292,12 +1660,7 @@ describe("Health profile, the status of At a glance", () => {
   });
 
   it("keeps the loading status for half a second when the answers arrive at once, so a screen reader knows the status before it changes", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    onTestFinished(() => {
-      vi.useRealTimers();
-    });
-    const passTime = (milliseconds: number) =>
-      act(() => vi.advanceTimersByTimeAsync(milliseconds));
+    const passTime = controlTime();
 
     renderHealthProfile(new MockClient({ profile: HomerSimpson }));
     const status = screen.getByTestId("at-a-glance-status");
@@ -1485,6 +1848,129 @@ describe("Health profile, the status of At a glance", () => {
       LOADED_STATUS,
     ]);
   });
+});
+
+describe("Health profile, the status of About you", () => {
+  const LOADING_STATUS = "The About you section is loading.";
+  const LOADED_STATUS = "The About you section has loaded.";
+  const SOURCES_FAILED_STATUS =
+    "The About you section could not load Clinical sources.";
+  const FRESHNESS_FAILED_STATUS =
+    "The About you section could not load Record freshness.";
+  const BOTH_FAILED_STATUS =
+    "The About you section could not load Clinical sources and Record freshness.";
+
+  it("holds the loading status from the first, then says once that the section has loaded, outside the list, and names no count or date", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [oakDermatology]);
+    await createReceivedCondition(medplum);
+    const { answerHeldReads, holdReads } = controlRecordSourceReads(medplum);
+    holdReads();
+
+    renderHealthProfile(medplum);
+    const status = screen.getByTestId("about-you-status");
+    const statuses = recordStatuses(status);
+
+    expect(status).toHaveAttribute("role", "status");
+    expect(status).toHaveClass("visually-hidden");
+    expectOutsideEveryLiveRegion(screen.getByTestId("about-you"));
+    await waitUntilStatusMayChange();
+    expect(status.textContent).toBe(LOADING_STATUS);
+    await answerHeldReads();
+
+    await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+    expect(statuses).toEqual([LOADING_STATUS, LOADED_STATUS]);
+    expectOutsideEveryLiveRegion(screen.getByTestId("about-you"));
+  });
+
+  it("keeps the loading status for half a second when the answers arrive at once", async () => {
+    const passTime = controlTime();
+
+    renderHealthProfile(new MockClient({ profile: HomerSimpson }));
+    const statuses = recordStatuses(screen.getByTestId("about-you-status"));
+    await passTime(STATUS_CHANGE_DELAY_MILLISECONDS - 1);
+
+    for (const testIdentifier of RECORD_SOURCE_TEST_IDENTIFIERS) {
+      expect(screen.getByTestId(testIdentifier)).toBeInTheDocument();
+    }
+    expect(statuses).toEqual([LOADING_STATUS]);
+    await passTime(1);
+
+    expect(statuses).toEqual([LOADING_STATUS, LOADED_STATUS]);
+  });
+
+  it.each([
+    [[CLINICAL_SOURCES_TEST_IDENTIFIER], SOURCES_FAILED_STATUS],
+    [[RECORD_FRESHNESS_TEST_IDENTIFIER], FRESHNESS_FAILED_STATUS],
+    [RECORD_SOURCE_TEST_IDENTIFIERS, BOTH_FAILED_STATUS],
+  ])(
+    "names what could not load when %s cannot be read, again when a retry fails, and says that the section has loaded when one succeeds",
+    async (unreadableTestIdentifiers, failedStatus) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { failingTestIdentifiers } = controlRecordSourceReads(medplum);
+      unreadableTestIdentifiers.forEach((testIdentifier) =>
+        failingTestIdentifiers.add(testIdentifier),
+      );
+
+      renderHealthProfile(medplum);
+      const status = screen.getByTestId("about-you-status");
+      await waitFor(() => expect(status.textContent).toBe(failedStatus));
+      expect(screen.getByTestId("health-profile-error")).not.toContainElement(
+        status,
+      );
+      const statuses = recordStatuses(status);
+      await tryAgain();
+      await waitFor(() =>
+        expect(statuses.filter(Boolean)).toEqual([
+          failedStatus,
+          LOADING_STATUS,
+          failedStatus,
+        ]),
+      );
+      failingTestIdentifiers.clear();
+      await tryAgain();
+
+      await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+      expect(statuses.filter(Boolean)).toEqual([
+        failedStatus,
+        LOADING_STATUS,
+        failedStatus,
+        LOADING_STATUS,
+        LOADED_STATUS,
+      ]);
+    },
+  );
+
+  it.each(RECORD_SOURCE_TEST_IDENTIFIERS)(
+    "never says that %s could not load while it shows what Home read, and says when a retry of it alone has answered",
+    async (failingTestIdentifier) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createRecordSources(medplum, [oakDermatology]);
+      const { answerHeldReads, failingTestIdentifiers, holdReads } =
+        controlRecordSourceReads(medplum);
+      const router = renderHomeBesideHealthProfile(medplum);
+      await screen.findByTestId("available-sources");
+      await screen.findByTestId("last-received");
+      failingTestIdentifiers.add(failingTestIdentifier);
+
+      await act(() => router.navigate(routes.HEALTH_PROFILE));
+      const status = screen.getByTestId("about-you-status");
+      const statuses = recordStatuses(status);
+      expect(
+        await screen.findByTestId("health-profile-error"),
+      ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+      await waitUntilStatusMayChange();
+      expect(statuses).toEqual([LOADED_STATUS]);
+      failingTestIdentifiers.clear();
+      holdReads();
+      await tryAgain();
+      expect(status.textContent).toBe(LOADING_STATUS);
+      await answerHeldReads();
+
+      await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+      expect(statuses).toEqual([LOADED_STATUS, LOADING_STATUS, LOADED_STATUS]);
+    },
+  );
 });
 
 describe("Health profile, other names on the record", () => {

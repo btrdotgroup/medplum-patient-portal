@@ -7,7 +7,6 @@ import {
   parseSearchRequest,
 } from "@medplum/core";
 import type {
-  Bundle,
   CarePlan,
   Condition,
   HumanName,
@@ -57,6 +56,7 @@ import {
   includeListedOrganizations,
   interceptBatches,
   interceptSearches,
+  leaveOutReceivedRecords,
   mapleDental,
   networkFailure,
   oakDermatology,
@@ -259,6 +259,9 @@ describe("Home", () => {
     expect(screen.getByTestId("active-care-plans-loading")).toHaveTextContent(
       "Loading…",
     );
+    expect(screen.getByTestId("available-sources-loading")).toHaveTextContent(
+      "Loading…",
+    );
     expect(screen.getByTestId("next-visit-loading")).toHaveTextContent(
       "Loading…",
     );
@@ -295,16 +298,9 @@ describe("Home", () => {
 
   it("says no records were received when Medplum has none of the patient's records", async () => {
     const medplum = new MockClient({ profile: HomerSimpson });
-    interceptBatches(medplum, async (executeBatch) => {
-      const response = await executeBatch();
-      return {
-        ...response,
-        entry: (response.entry ?? []).map((entry) => ({
-          ...entry,
-          resource: { ...(entry.resource as Bundle), entry: [] },
-        })),
-      };
-    });
+    interceptBatches(medplum, async (executeBatch) =>
+      leaveOutReceivedRecords(await executeBatch()),
+    );
 
     renderHome(medplum);
 
@@ -320,14 +316,7 @@ describe("Home", () => {
       if (!isRecordReachable) {
         throw networkFailure();
       }
-      const response = await executeBatch();
-      return {
-        ...response,
-        entry: (response.entry ?? []).map((entry) => ({
-          ...entry,
-          resource: { ...(entry.resource as Bundle), entry: [] },
-        })),
-      };
+      return leaveOutReceivedRecords(await executeBatch());
     });
 
     const { rerender } = render(homeInsideProviders(medplum));
