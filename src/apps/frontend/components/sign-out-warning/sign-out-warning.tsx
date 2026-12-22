@@ -10,13 +10,18 @@ import { ParagraphSmall } from "baseui/typography";
 import { useId, type FC } from "react";
 
 import constant from "../../constants";
-import { useInactivityContext } from "../../contexts";
+import { useAuthenticationContext, useInactivityContext } from "../../contexts";
 import { describeMinutes } from "../../utilities";
 
 const SignOutWarning: FC = () => {
+  const { isUserAuthenticated } = useAuthenticationContext();
   const { isSignOutWarningOpen, staySignedIn } = useInactivityContext();
   const titleIdentifier = useId();
   const textIdentifier = useId();
+
+  if (!isUserAuthenticated) {
+    return null;
+  }
 
   return (
     <Modal
