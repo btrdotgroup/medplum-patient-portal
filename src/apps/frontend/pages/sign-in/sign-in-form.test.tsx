@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import constant from "../../constants";
 import { RESOURCE_TYPE } from "../../constants/fhir";
 import { AuthenticationProvider } from "../../providers";
+import { measureSpaceAroundEye } from "../../test-password-field";
 import { TestProviders } from "../../test-providers";
 import SignInForm from "./sign-in-form";
 import useSignIn from "./sign-in.hook";
@@ -36,6 +37,114 @@ const submitCredentials = async (
 };
 
 describe("SignInForm", () => {
+  it("shows and hides the password without signing in", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    const startLogin = vi.spyOn(medplum, "startLogin");
+
+    renderForm(medplum);
+
+    await user.type(screen.getByTestId("email"), "patient@example.com");
+    await user.type(screen.getByTestId("password"), "synthetic-password-91");
+    expect(screen.getByTestId("password")).toHaveAttribute("type", "password");
+    expect(screen.getByTestId("password-visibility")).toHaveAccessibleName(
+      "Show password text",
+    );
+
+    await user.click(screen.getByTestId("password-visibility"));
+
+    expect(screen.getByTestId("password")).toHaveAttribute("type", "text");
+    expect(screen.getByTestId("password")).toHaveValue("synthetic-password-91");
+    expect(screen.getByTestId("password-visibility")).toHaveAccessibleName(
+      "Hide password text",
+    );
+
+    await user.click(screen.getByTestId("password-visibility"));
+
+    expect(screen.getByTestId("password")).toHaveAttribute("type", "password");
+    expect(screen.getByTestId("password-visibility")).toHaveAccessibleName(
+      "Show password text",
+    );
+    expect(screen.queryByTestId("password-error")).not.toBeInTheDocument();
+    expect(startLogin).not.toHaveBeenCalled();
+  });
+
+  it("centers the eye, with the same space to its right as above it, hidden and shown", async () => {
+    const user = userEvent.setup();
+
+    renderForm(new MockClient({ profile: null }));
+
+    const expectCenteredEye = () => {
+      const { above, right } = measureSpaceAroundEye();
+      expect(right).toBe(above);
+      expect(screen.getByTestId("password-visibility-icon")).toHaveAttribute(
+        "viewBox",
+        "-2 -2 24 24",
+      );
+    };
+    const readDrawing = () =>
+      screen
+        .getByTestId("password-visibility-icon")
+        .lastElementChild?.getAttribute("d");
+    const hiddenPasswordDrawing = readDrawing();
+    expectCenteredEye();
+
+    await user.click(screen.getByTestId("password-visibility"));
+
+    expect(readDrawing()).not.toBe(hiddenPasswordDrawing);
+    expectCenteredEye();
+  });
+
+  it("keeps the focus outline on the eye button while the mouse is over it", async () => {
+    const user = userEvent.setup();
+
+    renderForm(new MockClient({ profile: null }));
+
+    await user.click(screen.getByTestId("password"));
+    await user.hover(screen.getByTestId("password-visibility"));
+    expect(
+      getComputedStyle(screen.getByTestId("password-visibility")).outline,
+    ).toBe("none");
+
+    await user.tab();
+
+    expect(screen.getByTestId("password-visibility")).toHaveFocus();
+    expect(
+      getComputedStyle(screen.getByTestId("password-visibility")).outline,
+    ).toContain("solid");
+  });
+
+  it("keeps the keyboard on the eye button while it shows and hides the password", async () => {
+    const user = userEvent.setup();
+
+    renderForm(new MockClient({ profile: null }));
+
+    await user.click(screen.getByTestId("password"));
+    await user.tab();
+    expect(screen.getByTestId("password-visibility")).toHaveFocus();
+
+    await user.keyboard("{Enter}");
+    expect(screen.getByTestId("password")).toHaveAttribute("type", "text");
+    expect(screen.getByTestId("password-visibility")).toHaveFocus();
+
+    await user.keyboard(" ");
+    expect(screen.getByTestId("password")).toHaveAttribute("type", "password");
+    expect(screen.getByTestId("password-visibility")).toHaveFocus();
+  });
+
+  it("turns off the password field, not the eye button, while signing in", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    vi.spyOn(medplum, "startLogin").mockReturnValue(new Promise(() => {}));
+
+    renderForm(medplum);
+
+    await submitCredentials(user, "password");
+
+    await waitFor(() => expect(screen.getByTestId("password")).toBeDisabled());
+    expect(screen.getByTestId("password-visibility")).toBeEnabled();
+  });
+
   it("blocks submission and shows validation errors for empty fields", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: null });

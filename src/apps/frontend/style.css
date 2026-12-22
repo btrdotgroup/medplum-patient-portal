@@ -2,6 +2,10 @@ body {
   margin: 0;
 }
 
+input::-ms-reveal {
+  display: none;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

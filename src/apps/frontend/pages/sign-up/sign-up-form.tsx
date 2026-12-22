@@ -7,10 +7,12 @@ import { ParagraphSmall } from "baseui/typography";
 import { useId, type FC } from "react";
 import { Controller } from "react-hook-form";
 
-import { RouterLink } from "../../components";
+import { createPasswordOverrides, RouterLink } from "../../components";
 import constant from "../../constants";
 import routes from "../../constants/routes";
 import useSignUpForm from "./sign-up-form.hook";
+
+const PASSWORD_OVERRIDES = createPasswordOverrides(SIZE.default);
 
 const SIGN_UP_FIELDS = [
   {
@@ -107,9 +109,15 @@ const SignUpForm: FC = () => {
                       inputRef={inputReferences[name]}
                       disabled={isSignUpLoading}
                       readOnly={isAccountCreated}
-                      overrides={{
-                        Input: { props: { "data-testid": testIdentifier } },
-                      }}
+                      overrides={
+                        name === "password"
+                          ? PASSWORD_OVERRIDES
+                          : {
+                              Input: {
+                                props: { "data-testid": testIdentifier },
+                              },
+                            }
+                      }
                     />
                   </FormControl>
                 )}
