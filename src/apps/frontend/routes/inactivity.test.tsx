@@ -187,7 +187,47 @@ describe("Sign-out after a period without activity", () => {
     expect(signOutRequest).toHaveBeenCalledOnce();
   });
 
-  it("puts focus on the sign-in heading and adds the notice to its status region once the page shows", async () => {
+  it.each([
+    {
+      start: "Home, with nothing focused",
+      path: routes.HOME,
+      findStart: () => document.body,
+    },
+    {
+      start: "Medications, with nothing focused",
+      path: routes.MEDICATIONS,
+      findStart: () => document.body,
+    },
+    {
+      start: "Medications, with the menu button focused",
+      path: routes.MEDICATIONS,
+      findStart: () => screen.getByTestId("open-navigation"),
+    },
+  ])(
+    "keeps focus on the sign-in heading once the warning has left the page, after a sign-out on $start",
+    async ({ path, findStart }) => {
+      await renderSignedIn(path);
+      const startingElement = findStart();
+      startingElement.focus();
+      expect(startingElement).toHaveFocus();
+      await passTime(WARNING_DELAY);
+      await waitFor(() =>
+        expect(screen.getByTestId("stay-signed-in")).toHaveFocus(),
+      );
+
+      await passTime(WARNING_LENGTH);
+      const heading = await screen.findByTestId("sign-in-heading");
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId("sign-out-warning"),
+        ).not.toBeInTheDocument(),
+      );
+
+      expect(heading).toHaveFocus();
+    },
+  );
+
+  it("adds the notice to its status region after the page shows", async () => {
     await renderSignedIn(routes.MEDICATIONS);
 
     await passTime(SIGN_OUT_DELAY);
@@ -196,9 +236,6 @@ describe("Sign-out after a period without activity", () => {
     expect(
       within(status).queryByTestId("inactivity-sign-out-notice"),
     ).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByTestId("sign-in-heading")).toHaveFocus(),
-    );
     expect(
       await within(status).findByTestId("inactivity-sign-out-notice"),
     ).toHaveTextContent(NOTICE_TEXT);
@@ -254,18 +291,27 @@ describe("Sign-out after a period without activity", () => {
     expect(signOutRequest).not.toHaveBeenCalled();
   });
 
-  it("returns focus to where it was once the patient stays signed in", async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    await renderSignedIn();
-    const menuButton = screen.getByTestId("open-navigation");
-    menuButton.focus();
+  it.each([
+    { choice: "Stay signed in", key: "{Enter}" },
+    { choice: "the Escape key", key: "{Escape}" },
+  ])(
+    "returns focus to where it was once the patient stays signed in with $choice",
+    async ({ key }) => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      await renderSignedIn();
+      const menuButton = screen.getByTestId("open-navigation");
+      menuButton.focus();
 
-    await passTime(WARNING_DELAY);
-    await user.click(await screen.findByTestId("stay-signed-in"));
+      await passTime(WARNING_DELAY);
+      await waitFor(() =>
+        expect(screen.getByTestId("stay-signed-in")).toHaveFocus(),
+      );
+      await user.keyboard(key);
 
-    await waitFor(() => expect(menuButton).toHaveFocus());
-    expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
-  });
+      await waitFor(() => expect(menuButton).toHaveFocus());
+      expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
+    },
+  );
 
   it.each([
     {
@@ -471,6 +517,7 @@ describe("Sign-out after a period without activity", () => {
     expect(
       await screen.findByTestId("inactivity-sign-out-notice"),
     ).toHaveTextContent(NOTICE_TEXT);
+    expect(screen.getByTestId("sign-in-heading")).toHaveFocus();
     expect(signOutRequest).toHaveBeenCalledOnce();
     expect(router.state.location.pathname).toBe(routes.SIGN_IN);
   });
