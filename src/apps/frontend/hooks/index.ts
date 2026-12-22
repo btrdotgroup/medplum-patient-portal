@@ -12,6 +12,7 @@ import useRecordListAddress from "./record-list-address.hook";
 import useRecordListTab from "./record-list-tab.hook";
 import useRecordOwner from "./record-owner.hook";
 import useRecordSearch from "./record-search.hook";
+import useRecordSourceAnswers from "./record-source-answers.hook";
 import useRecordSourceNames from "./record-source-names.hook";
 import useReturnState from "./return-state.hook";
 
@@ -30,6 +31,7 @@ export {
   useRecordListTab,
   useRecordOwner,
   useRecordSearch,
+  useRecordSourceAnswers,
   useRecordSourceNames,
   useReturnState,
 };

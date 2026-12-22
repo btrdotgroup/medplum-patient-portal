@@ -6,6 +6,7 @@ import type { FC } from "react";
 import { FactValue } from "../../components";
 import constant from "../../constants";
 import { DATE_FORMAT } from "../../constants/date-format";
+import { RECORD_SOURCE_TEXT } from "../../constants/record-source-text";
 import type { Nullable } from "../../types";
 
 interface ConnectedRecordsProperties {
@@ -20,7 +21,7 @@ const describeLastReceived = (lastReceived: Nullable<string>): string => {
     formatDateTime(lastReceived, constant.LOCALE, DATE_FORMAT.SHORT_DAY);
   return day
     ? `Received ${day}. This may not be a complete or current record.`
-    : "No records received yet.";
+    : RECORD_SOURCE_TEXT.NO_RECORDS_RECEIVED;
 };
 
 const ConnectedRecords: FC<ConnectedRecordsProperties> = ({

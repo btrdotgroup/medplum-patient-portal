@@ -530,6 +530,14 @@ export const interceptBatches = (
       )) as typeof medplum.executeBatch);
 };
 
+export const leaveOutReceivedRecords = (response: Bundle): Bundle => ({
+  ...response,
+  entry: (response.entry ?? []).map((entry) => ({
+    ...entry,
+    resource: { ...(entry.resource as Bundle), entry: [] },
+  })),
+});
+
 export const RECEIVED_AT = "2026-10-28T21:10:00.000Z";
 
 export const receiveRecordsAt = (instant: string) => {

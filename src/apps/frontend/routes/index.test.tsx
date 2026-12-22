@@ -1097,6 +1097,47 @@ describe("ApplicationRoutes", () => {
     ).toBe(false);
   });
 
+  it("shows none of Home's failed sources and last received records when the patient opens Health profile", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    let areSourcesReachable = false;
+    interceptSearches(medplum, (search, resourceType) =>
+      resourceType === RESOURCE_TYPE.LIST && !areSourcesReachable
+        ? Promise.reject(networkFailure())
+        : search(),
+    );
+    interceptBatches(medplum, (executeBatch) =>
+      areSourcesReachable ? executeBatch() : Promise.reject(networkFailure()),
+    );
+    renderRoutes(medplum);
+    await screen.findByTestId("available-sources-unavailable");
+    await screen.findByTestId("last-received-unavailable");
+    areSourcesReachable = true;
+
+    expect(
+      await watchForTestIdentifiers(
+        [
+          "health-profile-error",
+          "health-profile-clinical-sources-unavailable",
+          "health-profile-record-freshness-unavailable",
+        ],
+        async () => {
+          await user.click(
+            getNavigationLink(
+              screen.getByTestId("sidebar"),
+              routes.HEALTH_PROFILE,
+            ),
+          );
+          expect(
+            await screen.findByTestId("health-profile-clinical-sources"),
+          ).toHaveTextContent(/^No sources$/);
+          await screen.findByTestId("health-profile-record-freshness");
+          await screen.findByTestId("health-profile-active-allergies");
+        },
+      ),
+    ).toBe(false);
+  });
+
   it("shows none of Home's earlier failure when the patient comes back to Home", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
