@@ -10,6 +10,9 @@ interface LoadStatusParameters {
 
 const partTitleList = new Intl.ListFormat(constant.LOCALE);
 
+const listTitles = (parts: LoadStatusPart[]): string =>
+  partTitleList.format(parts.map(({ title }) => title));
+
 export const describeLoading = (areaName: string): string =>
   `${areaName} is loading.`;
 
@@ -19,20 +22,23 @@ export const describeLoadStatus = ({
   isErrorShown = false,
   parts,
 }: LoadStatusParameters): string => {
-  const failedTitles = parts
-    .filter(({ hasFailed }) => hasFailed)
-    .map(({ title }) => title);
+  const failedParts = parts.filter(({ hasFailed }) => hasFailed);
+  const outdatedParts = parts.filter(({ isOutdated }) => isOutdated);
   if (parts.some(({ isAwaitingAnswer }) => isAwaitingAnswer)) {
-    return isErrorShown || failedTitles.length > 0
+    return isErrorShown || failedParts.length > 0
       ? ""
       : describeLoading(areaName);
   }
-  if (failedTitles.length === 0) {
-    return `${areaName} has loaded.`;
+  if (!hasOtherParts && failedParts.length === parts.length) {
+    return `${areaName} could not load.`;
   }
-  const hasEveryPartFailed =
-    !hasOtherParts && failedTitles.length === parts.length;
-  return hasEveryPartFailed
-    ? `${areaName} could not load.`
-    : `${areaName} could not load ${partTitleList.format(failedTitles)}.`;
+  const failures = [
+    failedParts.length > 0 ? `could not load ${listTitles(failedParts)}` : "",
+    outdatedParts.length > 0
+      ? `could not update ${listTitles(outdatedParts)}`
+      : "",
+  ].filter(Boolean);
+  return failures.length > 0
+    ? `${areaName} ${failures.join(", and ")}.`
+    : `${areaName} has loaded.`;
 };

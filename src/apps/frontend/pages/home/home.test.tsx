@@ -1673,16 +1673,24 @@ describe("Home, the status of the overview", () => {
 
   it.each([
     [["active-care-plans"], ["active-care-plans"], CURRENT_CARE_FAILED_STATUS],
-    [["available-sources"], [], LOADED_STATUS],
+    [
+      ["available-sources"],
+      [],
+      "The overview could not update Available sources.",
+    ],
     [["next-visit"], ["next-visit"], NEXT_VISIT_FAILED_STATUS],
     [
       OVERVIEW_TEST_IDENTIFIERS,
       ["active-care-plans", "next-visit"],
-      CURRENT_CARE_AND_NEXT_VISIT_FAILED_STATUS,
+      "The overview could not load Current care and Next visit, and could not update Available sources.",
     ],
   ])(
-    "names on a return to Home only what reads that it could not load, when %s cannot be read again",
-    async (failingTestIdentifiers, unavailableTestIdentifiers, lastStatus) => {
+    "tells apart on a return to Home what reads that it could not load and what still shows its last answer, when %s cannot be read again, until a retry succeeds",
+    async (
+      failingTestIdentifiers,
+      unavailableTestIdentifiers,
+      failedStatus,
+    ) => {
       const medplum = new MockClient({ profile: HomerSimpson });
       await createOverviewRecord(medplum);
       const { failingNames } = controlHomeAnswers(medplum);
@@ -1698,9 +1706,18 @@ describe("Home, the status of the overview", () => {
       expect(
         await screen.findByTestId("home-overview-error"),
       ).toBeInTheDocument();
-      await waitFor(() => expect(status.textContent).toBe(lastStatus));
-      expect(statuses.filter(Boolean)).toEqual([LOADING_STATUS, lastStatus]);
+      await waitFor(() => expect(status.textContent).toBe(failedStatus));
       expect(listUnavailableFacts()).toEqual(unavailableTestIdentifiers);
+      failingNames.clear();
+      await tryAgain();
+
+      await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+      expect(statuses.filter(Boolean)).toEqual([
+        LOADING_STATUS,
+        failedStatus,
+        LOADING_STATUS,
+        LOADED_STATUS,
+      ]);
     },
   );
 

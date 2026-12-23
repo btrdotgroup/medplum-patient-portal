@@ -119,7 +119,7 @@ const useOverviewStatus = (
   reads: HomeReads,
   { activeCarePlans, availableSources, nextVisit }: HomeFacts,
 ): string => {
-  const { appointment, carePlan, sourceCountAnswer } = reads;
+  const { appointment, carePlan, recordSource, sourceCountAnswer } = reads;
   return useSettledStatus(
     describeLoadStatus({
       areaName: OVERVIEW_NAME,
@@ -134,6 +134,9 @@ const useOverviewStatus = (
         {
           hasFailed: availableSources.hasFailed,
           isAwaitingAnswer: sourceCountAnswer.isRequesting,
+          isOutdated:
+            recordSource.recordSourceNamesError !== null &&
+            !availableSources.hasFailed,
           title: OVERVIEW_FACT_LABEL.AVAILABLE_SOURCES,
         },
         {
