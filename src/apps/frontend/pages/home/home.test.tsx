@@ -14,7 +14,13 @@ import type {
   MedicationRequest,
 } from "@medplum/fhirtypes";
 import { HomerSimpson, MockClient } from "@medplum/mock";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
@@ -40,6 +46,7 @@ import routes, {
   CARE_PLANS_TAB,
   ROUTE_SEARCH_PARAMETER,
 } from "../../constants/routes";
+import { STATUS_CHANGE_DELAY_MILLISECONDS } from "../../hooks/settled-status.hook";
 import {
   AppointmentProvider,
   BookingAccessProvider,
@@ -51,6 +58,13 @@ import {
   CARE_PLAN_COUNT_CASES,
   createCarePlans,
 } from "../../test-care-plan-count";
+import {
+  controlAnswers,
+  controlTime,
+  expectOutsideEveryLiveRegion,
+  recordStatuses,
+  waitUntilStatusMayChange,
+} from "../../test-load-status";
 import {
   addListedOrganizations,
   createAppointment,
@@ -154,6 +168,76 @@ const failSearches = (
         ? Promise.reject(new TypeError("Failed to fetch"))
         : search(resourceType, query, options)) as typeof medplum.search);
 };
+
+const OVERVIEW_TEST_IDENTIFIERS = [
+  "active-care-plans",
+  "available-sources",
+  "next-visit",
+];
+
+const nameHomeSearch = (resourceType: string, query: unknown): string => {
+  if (resourceType === RESOURCE_TYPE.CARE_PLAN) {
+    const isPreview = readSearchFilters(resourceType, query).some(
+      ({ code }) => code === SEARCH_PARAMETER.DATE,
+    );
+    return isPreview ? "current-care" : "active-care-plans";
+  }
+  if (resourceType === RESOURCE_TYPE.LIST) {
+    return "available-sources";
+  }
+  return resourceType === RESOURCE_TYPE.APPOINTMENT
+    ? "next-visit"
+    : resourceType;
+};
+
+const controlHomeAnswers = (medplum: MockClient) => {
+  const answers = controlAnswers<string>();
+  interceptSearches(medplum, (search, resourceType, query) =>
+    answers.answer(nameHomeSearch(resourceType, query), async () =>
+      addListedOrganizations(medplum, await search(), resourceType),
+    ),
+  );
+  interceptBatches(medplum, (executeBatch) =>
+    answers.answer("last-received", executeBatch),
+  );
+  return answers;
+};
+
+const createOverviewRecord = async (medplum: MockClient) => {
+  await createCarePlan(medplum, CARE_PLAN_STATUS.ACTIVE);
+  await createRecordSources(medplum, [oakDermatology]);
+  await createAppointment(
+    medplum,
+    APPOINTMENT_STATUS.BOOKED,
+    daysFromNow(3, 10, 30),
+  );
+};
+
+const returnToHome = async (medplum: MockClient, whileAway: () => void) => {
+  const { rerender } = render(homeInsideProviders(medplum));
+  for (const testIdentifier of [
+    ...OVERVIEW_TEST_IDENTIFIERS,
+    "current-care",
+    "last-received",
+  ]) {
+    await screen.findByTestId(testIdentifier);
+  }
+  rerender(homeInsideProviders(medplum, false));
+  whileAway();
+  rerender(homeInsideProviders(medplum));
+};
+
+const tryAgain = async () =>
+  fireEvent.click(
+    within(await screen.findByTestId("home-overview-retry")).getByRole(
+      "button",
+    ),
+  );
+
+const listUnavailableFacts = () =>
+  OVERVIEW_TEST_IDENTIFIERS.filter((testIdentifier) =>
+    screen.queryByTestId(`${testIdentifier}-unavailable`),
+  );
 
 describe("Home", () => {
   it("shows the patient's health profile in a section of its own, worded as in the prototype, with a link to each page", async () => {
@@ -272,16 +356,17 @@ describe("Home", () => {
     expect(await screen.findByTestId("next-visit")).toBeInTheDocument();
   });
 
-  it("lists the facts as terms and values in a region that announces them when they load", async () => {
+  it("lists the facts as terms and values, outside every live region, while they load and once they have", async () => {
     renderHome(new MockClient({ profile: HomerSimpson }));
 
     const overview = screen.getByTestId("home-overview");
     expect(overview.tagName).toBe("DL");
-    expect(overview).toHaveAttribute("aria-live", "polite");
+    expectOutsideEveryLiveRegion(overview);
     expect(await screen.findByTestId("active-care-plans")).toHaveRole(
       "definition",
     );
     expect(screen.getByTestId("next-visit")).toHaveRole("definition");
+    expectOutsideEveryLiveRegion(screen.getByTestId("home-overview"));
   });
 
   it("shows that a patient with no plans, sources or visits has no ongoing plans, no sources, no visit booked and no care plans", async () => {
@@ -1331,4 +1416,346 @@ describe("Home", () => {
       ),
     );
   });
+});
+
+describe("Home, the status of the overview", () => {
+  const LOADING_STATUS = "The overview is loading.";
+  const LOADED_STATUS = "The overview has loaded.";
+  const FAILED_STATUS = "The overview could not load.";
+  const CURRENT_CARE_FAILED_STATUS =
+    "The overview could not load Current care.";
+  const NEXT_VISIT_FAILED_STATUS = "The overview could not load Next visit.";
+  const CURRENT_CARE_AND_NEXT_VISIT_FAILED_STATUS =
+    "The overview could not load Current care and Next visit.";
+  const SINGLE_FAILURES = [
+    ["active-care-plans", CURRENT_CARE_FAILED_STATUS],
+    ["available-sources", "The overview could not load Available sources."],
+    ["next-visit", NEXT_VISIT_FAILED_STATUS],
+  ];
+
+  it("holds the loading status from the first, then says once that the overview has loaded, when its last answer arrives, and names no plan, source or visit", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createOverviewRecord(medplum);
+    const { holdAnswers, releaseAnswers } = controlHomeAnswers(medplum);
+    holdAnswers(...OVERVIEW_TEST_IDENTIFIERS);
+
+    renderHome(medplum);
+    const status = screen.getByTestId("home-overview-status");
+    const statuses = recordStatuses(status);
+
+    expect(status).toHaveAttribute("role", "status");
+    expect(status).toHaveClass("visually-hidden");
+    await waitUntilStatusMayChange();
+    for (const testIdentifier of OVERVIEW_TEST_IDENTIFIERS) {
+      expect(status.textContent).toBe(LOADING_STATUS);
+      await releaseAnswers(testIdentifier);
+      expect(await screen.findByTestId(testIdentifier)).toBeInTheDocument();
+    }
+
+    expect(screen.getByTestId("home-overview-status")).toBe(status);
+    expect(screen.getByTestId("active-care-plans")).toHaveTextContent(
+      /^1 ongoing plan$/,
+    );
+    expect(screen.getByTestId("available-sources")).toHaveTextContent(
+      /^1 source$/,
+    );
+    expect(screen.getByTestId("next-visit")).toHaveTextContent("10:30 AM");
+    expect(statuses).toEqual([LOADING_STATUS, LOADED_STATUS]);
+  });
+
+  it("keeps the loading status for half a second when the answers arrive at once, so a screen reader knows the status before it changes", async () => {
+    const passTime = controlTime();
+
+    renderHome(new MockClient({ profile: HomerSimpson }));
+    const statuses = recordStatuses(screen.getByTestId("home-overview-status"));
+    await passTime(STATUS_CHANGE_DELAY_MILLISECONDS - 1);
+
+    for (const testIdentifier of OVERVIEW_TEST_IDENTIFIERS) {
+      expect(screen.getByTestId(testIdentifier)).toBeInTheDocument();
+    }
+    expect(statuses).toEqual([LOADING_STATUS]);
+    await passTime(1);
+
+    expect(statuses).toEqual([LOADING_STATUS, LOADED_STATUS]);
+  });
+
+  it.each(SINGLE_FAILURES)(
+    "leaves the failure to the error message until every answer is in, then says once which summary could not load, when only %s cannot be read",
+    async (failingTestIdentifier, failedStatus) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { failingNames, holdAnswers, releaseAnswers } =
+        controlHomeAnswers(medplum);
+      holdAnswers(...OVERVIEW_TEST_IDENTIFIERS);
+      failingNames.add(failingTestIdentifier);
+
+      renderHome(medplum);
+      const status = screen.getByTestId("home-overview-status");
+      const statuses = recordStatuses(status);
+      await waitUntilStatusMayChange();
+      await releaseAnswers(failingTestIdentifier);
+
+      const error = await screen.findByTestId("home-overview-error");
+      expect(error).toHaveAttribute("role", "alert");
+      expect(error).not.toContainElement(status);
+      expect(status).toBeEmptyDOMElement();
+      for (const testIdentifier of OVERVIEW_TEST_IDENTIFIERS) {
+        await releaseAnswers(testIdentifier);
+      }
+
+      await waitFor(() => expect(status.textContent).toBe(failedStatus));
+      expect(statuses).toEqual([LOADING_STATUS, "", failedStatus]);
+      expect(listUnavailableFacts()).toEqual([failingTestIdentifier]);
+      expectOutsideEveryLiveRegion(screen.getByTestId("home-overview"));
+    },
+  );
+
+  it.each([
+    [
+      ["active-care-plans", "available-sources"],
+      "The overview could not load Current care and Available sources.",
+    ],
+    [
+      ["active-care-plans", "next-visit"],
+      CURRENT_CARE_AND_NEXT_VISIT_FAILED_STATUS,
+    ],
+    [
+      ["available-sources", "next-visit"],
+      "The overview could not load Available sources and Next visit.",
+    ],
+  ])(
+    "names both summaries, and no other, when %s cannot be read",
+    async (failingTestIdentifiers, failedStatus) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { failingNames } = controlHomeAnswers(medplum);
+      failingTestIdentifiers.forEach((testIdentifier) =>
+        failingNames.add(testIdentifier),
+      );
+
+      renderHome(medplum);
+      const status = screen.getByTestId("home-overview-status");
+      const statuses = recordStatuses(status);
+
+      await waitFor(() => expect(status.textContent).toBe(failedStatus));
+      expect(statuses.filter(Boolean)).toEqual([LOADING_STATUS, failedStatus]);
+      expect(listUnavailableFacts()).toEqual(failingTestIdentifiers);
+    },
+  );
+
+  it("says that the overview could not load, that each retry is loading, and what came of it", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { failingNames, holdAnswers, releaseAnswers } =
+      controlHomeAnswers(medplum);
+    OVERVIEW_TEST_IDENTIFIERS.forEach((testIdentifier) =>
+      failingNames.add(testIdentifier),
+    );
+
+    renderHome(medplum);
+    const status = screen.getByTestId("home-overview-status");
+    await waitFor(() => expect(status.textContent).toBe(FAILED_STATUS));
+    const statuses = recordStatuses(status);
+    holdAnswers(...OVERVIEW_TEST_IDENTIFIERS);
+    await tryAgain();
+    expect(status.textContent).toBe(LOADING_STATUS);
+    for (const testIdentifier of OVERVIEW_TEST_IDENTIFIERS) {
+      await releaseAnswers(testIdentifier);
+    }
+    await waitFor(() => expect(status.textContent).toBe(FAILED_STATUS));
+    failingNames.clear();
+    holdAnswers("next-visit");
+    await tryAgain();
+
+    expect(await screen.findByTestId("available-sources")).toBeInTheDocument();
+    expect(status.textContent).toBe(LOADING_STATUS);
+    await releaseAnswers("next-visit");
+    await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+    expect(statuses).toEqual([
+      FAILED_STATUS,
+      LOADING_STATUS,
+      "",
+      FAILED_STATUS,
+      LOADING_STATUS,
+      LOADED_STATUS,
+    ]);
+  });
+
+  it.each(SINGLE_FAILURES)(
+    "says that the overview is loading, then what came of it, when a retry of %s fails again and when one succeeds",
+    async (failingTestIdentifier, failedStatus) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { failingNames } = controlHomeAnswers(medplum);
+      failingNames.add(failingTestIdentifier);
+
+      renderHome(medplum);
+      const status = screen.getByTestId("home-overview-status");
+      await waitFor(() => expect(status.textContent).toBe(failedStatus));
+      const statuses = recordStatuses(status);
+      await tryAgain();
+      await waitFor(() =>
+        expect(statuses.filter(Boolean)).toEqual([
+          failedStatus,
+          LOADING_STATUS,
+          failedStatus,
+        ]),
+      );
+      failingNames.clear();
+      await tryAgain();
+
+      await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+      expect(statuses.filter(Boolean)).toEqual([
+        failedStatus,
+        LOADING_STATUS,
+        failedStatus,
+        LOADING_STATUS,
+        LOADED_STATUS,
+      ]);
+    },
+  );
+
+  it.each(SINGLE_FAILURES)(
+    "says that the overview is loading when the patient tries again after %s failed while the other summaries are still on their way",
+    async (failingTestIdentifier) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { failingNames, holdAnswers, releaseAnswers } =
+        controlHomeAnswers(medplum);
+      holdAnswers(...OVERVIEW_TEST_IDENTIFIERS);
+      failingNames.add(failingTestIdentifier);
+
+      renderHome(medplum);
+      const status = screen.getByTestId("home-overview-status");
+      const statuses = recordStatuses(status);
+      await waitUntilStatusMayChange();
+      await releaseAnswers(failingTestIdentifier);
+      await waitFor(() => expect(status).toBeEmptyDOMElement());
+      failingNames.clear();
+      holdAnswers(failingTestIdentifier);
+      await tryAgain();
+
+      expect(status.textContent).toBe(LOADING_STATUS);
+      for (const testIdentifier of OVERVIEW_TEST_IDENTIFIERS) {
+        await releaseAnswers(testIdentifier);
+      }
+      await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+      expect(statuses).toEqual([
+        LOADING_STATUS,
+        "",
+        LOADING_STATUS,
+        LOADED_STATUS,
+      ]);
+    },
+  );
+
+  it.each(OVERVIEW_TEST_IDENTIFIERS)(
+    "says on a return to Home that the overview is loading, beside the answers it still shows, until all three new ones arrive, %s last",
+    async (lastTestIdentifier) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createOverviewRecord(medplum);
+      const { holdAnswers, releaseAnswers } = controlHomeAnswers(medplum);
+
+      await returnToHome(medplum, () =>
+        holdAnswers(...OVERVIEW_TEST_IDENTIFIERS),
+      );
+      const status = screen.getByTestId("home-overview-status");
+      const statuses = recordStatuses(status);
+      await waitUntilStatusMayChange();
+      for (const testIdentifier of OVERVIEW_TEST_IDENTIFIERS) {
+        expect(screen.getByTestId(testIdentifier)).toBeInTheDocument();
+        if (testIdentifier !== lastTestIdentifier) {
+          await releaseAnswers(testIdentifier);
+        }
+      }
+      expect(statuses).toEqual([LOADING_STATUS]);
+      await releaseAnswers(lastTestIdentifier);
+
+      await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+      expect(statuses).toEqual([LOADING_STATUS, LOADED_STATUS]);
+    },
+  );
+
+  it.each([
+    [["active-care-plans"], ["active-care-plans"], CURRENT_CARE_FAILED_STATUS],
+    [["available-sources"], [], LOADED_STATUS],
+    [["next-visit"], ["next-visit"], NEXT_VISIT_FAILED_STATUS],
+    [
+      OVERVIEW_TEST_IDENTIFIERS,
+      ["active-care-plans", "next-visit"],
+      CURRENT_CARE_AND_NEXT_VISIT_FAILED_STATUS,
+    ],
+  ])(
+    "names on a return to Home only what reads that it could not load, when %s cannot be read again",
+    async (failingTestIdentifiers, unavailableTestIdentifiers, lastStatus) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createOverviewRecord(medplum);
+      const { failingNames } = controlHomeAnswers(medplum);
+
+      await returnToHome(medplum, () =>
+        failingTestIdentifiers.forEach((testIdentifier) =>
+          failingNames.add(testIdentifier),
+        ),
+      );
+      const status = screen.getByTestId("home-overview-status");
+      const statuses = recordStatuses(status);
+
+      expect(
+        await screen.findByTestId("home-overview-error"),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(status.textContent).toBe(lastStatus));
+      expect(statuses.filter(Boolean)).toEqual([LOADING_STATUS, lastStatus]);
+      expect(listUnavailableFacts()).toEqual(unavailableTestIdentifiers);
+    },
+  );
+
+  it.each(["available-sources", "current-care", "last-received"])(
+    "says that the overview is loading when the patient tries again on a return to Home after %s failed, though its last answer stays on screen, while a summary is still on its way",
+    async (failingTestIdentifier) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { failingNames, holdAnswers, releaseAnswers } =
+        controlHomeAnswers(medplum);
+
+      await returnToHome(medplum, () => {
+        holdAnswers("next-visit");
+        failingNames.add(failingTestIdentifier);
+      });
+      const status = screen.getByTestId("home-overview-status");
+      const statuses = recordStatuses(status);
+      expect(
+        await screen.findByTestId("home-overview-error"),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(status).toBeEmptyDOMElement());
+      expect(screen.getByTestId(failingTestIdentifier)).toBeInTheDocument();
+      failingNames.clear();
+      await tryAgain();
+
+      expect(status.textContent).toBe(LOADING_STATUS);
+      await releaseAnswers("next-visit");
+      await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+      expect(statuses).toEqual([
+        LOADING_STATUS,
+        "",
+        LOADING_STATUS,
+        LOADED_STATUS,
+      ]);
+    },
+  );
+
+  it.each(["current-care", "last-received"])(
+    "says that the overview has loaded when only %s, which is not part of it, cannot be read",
+    async (failingTestIdentifier) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { failingNames } = controlHomeAnswers(medplum);
+      failingNames.add(failingTestIdentifier);
+
+      renderHome(medplum);
+      const status = screen.getByTestId("home-overview-status");
+      const statuses = recordStatuses(status);
+
+      expect(
+        await screen.findByTestId("home-overview-error"),
+      ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+      expect(
+        await screen.findByTestId(`${failingTestIdentifier}-unavailable`),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+      expect(statuses).toEqual([LOADING_STATUS, LOADED_STATUS]);
+    },
+  );
 });

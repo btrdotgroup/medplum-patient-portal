@@ -33,14 +33,7 @@ import {
   RouterProvider,
   type RouteObject,
 } from "react-router";
-import {
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-  type MockInstance,
-} from "vitest";
+import { describe, expect, it, vi, type MockInstance } from "vitest";
 
 import constant from "../../constants";
 import {
@@ -59,6 +52,7 @@ import {
   SEARCH_VALUE_SEPARATOR,
 } from "../../constants/fhir";
 import routes from "../../constants/routes";
+import { STATUS_CHANGE_DELAY_MILLISECONDS } from "../../hooks/settled-status.hook";
 import {
   AllergyIntoleranceProvider,
   AppointmentProvider,
@@ -73,6 +67,13 @@ import {
   createCarePlans,
 } from "../../test-care-plan-count";
 import { KEY_CODE } from "../../test-key-code";
+import {
+  controlAnswers,
+  controlTime,
+  expectOutsideEveryLiveRegion,
+  recordStatuses,
+  waitUntilStatusMayChange,
+} from "../../test-load-status";
 import {
   addListedOrganizations,
   codeFrom,
@@ -95,7 +96,6 @@ import { TestProviders } from "../../test-providers";
 import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
 import Home from "../home/home.page";
 import HealthProfile from "./health-profile.page";
-import { STATUS_CHANGE_DELAY_MILLISECONDS } from "./settled-status.hook";
 
 const homer = createReference(HomerSimpson);
 
@@ -332,14 +332,6 @@ const isActiveAllergySearch =
 const isRecordedAllergyCount = ({ count, resourceType }: SearchRequest) =>
   resourceType === RESOURCE_TYPE.ALLERGY_INTOLERANCE && count === 0;
 
-const LIVE_REGION_SELECTOR =
-  "[aria-live], [role=alert], [role=log], [role=status]";
-
-const expectOutsideEveryLiveRegion = (element: HTMLElement) => {
-  expect(element.closest(LIVE_REGION_SELECTOR)).toBeNull();
-  expect(element.querySelector(LIVE_REGION_SELECTOR)).toBeNull();
-};
-
 const SECTION_RESOURCE_TYPES: ResourceType[] = [
   RESOURCE_TYPE.CARE_PLAN,
   RESOURCE_TYPE.MEDICATION_REQUEST,
@@ -347,68 +339,16 @@ const SECTION_RESOURCE_TYPES: ResourceType[] = [
 ];
 
 const holdSearches = (medplum: MockClient) => {
-  const heldSearches = new Map<string, (() => Promise<void>)[]>();
-  const holdNextSearches = (...resourceTypes: ResourceType[]) =>
-    resourceTypes.forEach((resourceType) => heldSearches.set(resourceType, []));
-  const failingResourceTypes = new Set<string>();
-
-  interceptSearches(medplum, (search, resourceType) => {
-    const answer = () =>
-      failingResourceTypes.has(resourceType)
-        ? Promise.reject(networkFailure())
-        : search();
-    const held = heldSearches.get(resourceType);
-    return held
-      ? new Promise((resolve, reject) =>
-          held.push(async () => {
-            try {
-              resolve(await answer());
-            } catch (error) {
-              reject(error);
-            }
-          }),
-        )
-      : answer();
-  });
-
-  const answerSearches = (resourceType: ResourceType) =>
-    act(async () => {
-      const held = heldSearches.get(resourceType) ?? [];
-      heldSearches.delete(resourceType);
-      await Promise.allSettled(held.map((answer) => answer()));
-    });
-  return { answerSearches, failingResourceTypes, holdNextSearches };
-};
-
-const recordStatuses = (status: HTMLElement) => {
-  const statuses = [status.textContent];
-  const observer = new MutationObserver(() =>
-    statuses.push(status.textContent),
+  const { answer, failingNames, holdAnswers, releaseAnswers } =
+    controlAnswers<string>();
+  interceptSearches(medplum, (search, resourceType) =>
+    answer(resourceType, search),
   );
-  observer.observe(status, {
-    characterData: true,
-    childList: true,
-    subtree: true,
-  });
-  onTestFinished(() => observer.disconnect());
-  return statuses;
-};
-
-const waitUntilStatusMayChange = () =>
-  act(
-    () =>
-      new Promise<void>((resolve) =>
-        setTimeout(resolve, STATUS_CHANGE_DELAY_MILLISECONDS),
-      ),
-  );
-
-const controlTime = () => {
-  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-  onTestFinished(() => {
-    vi.useRealTimers();
-  });
-  return (milliseconds: number) =>
-    act(() => vi.advanceTimersByTimeAsync(milliseconds));
+  return {
+    answerSearches: releaseAnswers,
+    failingResourceTypes: failingNames,
+    holdNextSearches: holdAnswers,
+  };
 };
 
 const CLINICAL_SOURCES_TEST_IDENTIFIER = "health-profile-clinical-sources";

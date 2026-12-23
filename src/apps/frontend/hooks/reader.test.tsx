@@ -24,7 +24,7 @@ interface Reading {
   answer: unknown;
   error: Nullable<AsynchronousOperationError>;
   isLoading: boolean;
-  isRequesting?: boolean;
+  isRequesting: boolean;
   load: (patientReference: string) => Promise<unknown>;
   value: object;
 }
@@ -33,7 +33,7 @@ interface PageRender {
   answer: unknown;
   hasFailed: boolean;
   isLoading: boolean;
-  isRequesting?: boolean;
+  isRequesting: boolean;
   page: string;
   value: object;
 }
@@ -67,6 +67,7 @@ const useAppointmentReading = (): Reading => {
     answer: appointment.nextAppointment?.id ?? null,
     error: appointment.nextAppointmentError,
     isLoading: appointment.isNextAppointmentLoading,
+    isRequesting: appointment.isNextAppointmentRequesting,
     load: appointment.getNextAppointment,
     value: appointment,
   };
@@ -78,20 +79,18 @@ const tomorrow = () => {
   return date;
 };
 
-const carePlanReadContext: ReadContext = {
-  contextName: "useCarePlanContext",
-  createAnswer: async (medplum) => {
-    await createCarePlan(medplum, CARE_PLAN_STATUS.ACTIVE);
-    return 1;
-  },
-  emptyAnswer: 0,
-  Provider: CarePlanProvider,
-  resourceType: RESOURCE_TYPE.CARE_PLAN,
-  useReading: useCarePlanReading,
-};
-
 const readContexts: ReadContext[] = [
-  carePlanReadContext,
+  {
+    contextName: "useCarePlanContext",
+    createAnswer: async (medplum) => {
+      await createCarePlan(medplum, CARE_PLAN_STATUS.ACTIVE);
+      return 1;
+    },
+    emptyAnswer: 0,
+    Provider: CarePlanProvider,
+    resourceType: RESOURCE_TYPE.CARE_PLAN,
+    useReading: useCarePlanReading,
+  },
   {
     contextName: "useAppointmentContext",
     createAnswer: async (medplum) => {
@@ -319,9 +318,7 @@ describe.each(readContexts)("$contextName", (readContext) => {
     const [settledRender, nextRender] = rendersOf("first").slice(-2);
     expect(nextRender?.value).toBe(settledRender?.value);
   });
-});
 
-describe("useCarePlanContext while a held answer is asked for again", () => {
   it.each([
     ["answers", false],
     ["fails", true],
@@ -329,7 +326,7 @@ describe("useCarePlanContext while a held answer is asked for again", () => {
     "tells a page that arrives that the request is on its way, beside the held answer, until it %s",
     async (_, hasFailed) => {
       const medplum = new MockClient({ profile: HomerSimpson });
-      const answer = await carePlanReadContext.createAnswer(medplum);
+      const answer = await readContext.createAnswer(medplum);
       let finishRequest: Promise<void> = Promise.resolve();
       let letRequestFinish = () => {};
       let isUnreachable = false;
@@ -340,11 +337,9 @@ describe("useCarePlanContext while a held answer is asked for again", () => {
         }
         return search();
       });
-      const { lastRenderOf, openPages } = renderPages(
-        medplum,
-        carePlanReadContext,
-        ["first"],
-      );
+      const { lastRenderOf, openPages } = renderPages(medplum, readContext, [
+        "first",
+      ]);
       await waitFor(() =>
         expect(lastRenderOf("first")).toMatchObject({
           answer,

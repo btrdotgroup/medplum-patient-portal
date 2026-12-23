@@ -46,6 +46,11 @@ import { ApplicationRoutes } from "../../routes";
 import { routeObjects } from "../../routes/route-objects";
 import { KEY_CODE } from "../../test-key-code";
 import {
+  controlAnswers,
+  recordStatuses,
+  waitUntilStatusMayChange,
+} from "../../test-load-status";
+import {
   addListedOrganizations,
   answerPatientPage,
   answerPatientSearches,
@@ -673,6 +678,50 @@ describe("PatientSwitcher", () => {
       expect(screen.getByTestId("about-you-status").textContent).toBe(
         "The About the patient section has loaded.",
       ),
+    );
+  });
+
+  it("says that the overview of the record the account chooses is loading, until it has loaded, and nothing of what failed on the record before it", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const patients = [accountPatient, theo];
+    const { answer, failingNames, holdAnswers, releaseAnswers } =
+      controlAnswers<string>();
+    interceptSearches(medplum, (search, resourceType, query) => {
+      if (resourceType === RESOURCE_TYPE.PATIENT) {
+        return Promise.resolve(
+          answerPatientPage(medplum, query, patients, patients.length),
+        );
+      }
+      return resourceType === RESOURCE_TYPE.APPOINTMENT
+        ? answer(resourceType, search)
+        : search();
+    });
+    failingNames.add(RESOURCE_TYPE.APPOINTMENT);
+    renderRoutes(medplum);
+    await waitFor(() =>
+      expect(screen.getByTestId("home-overview-status").textContent).toBe(
+        "The overview could not load Next visit.",
+      ),
+    );
+    failingNames.clear();
+    holdAnswers(RESOURCE_TYPE.APPOINTMENT);
+
+    await choosePatient(user, "Theo Synthetic · Record you manage");
+
+    expect(await screen.findByTestId("home-record-owner")).toHaveTextContent(
+      /^Record you manage · Theo Synthetic$/,
+    );
+    const status = screen.getByTestId("home-overview-status");
+    const statuses = recordStatuses(status);
+    expect(status.textContent).toBe("The overview is loading.");
+    await waitUntilStatusMayChange();
+    await releaseAnswers(RESOURCE_TYPE.APPOINTMENT);
+    await waitFor(() =>
+      expect(statuses).toEqual([
+        "The overview is loading.",
+        "The overview has loaded.",
+      ]),
     );
   });
 
