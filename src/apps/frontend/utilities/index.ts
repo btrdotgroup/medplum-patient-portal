@@ -31,6 +31,7 @@ import { describeLoading, describeLoadStatus } from "./load-status";
 import { formatMeasurementValue } from "./measurement-text";
 import { summarizeNote } from "./note-text";
 import { readOpenTimeWindow } from "./open-time-window";
+import { readPasswordResetLink } from "./password-reset-link";
 import {
   fillUnitFromCode,
   formatQuantityWithUnit,
@@ -40,6 +41,7 @@ import {
 import { isSameRecordFilter } from "./record-filter";
 import { addRecordIdentifier, readRecordIdentifier } from "./record-state";
 import { nameRecordReference, nameReference } from "./reference-name";
+import { describeFieldRefusal, describeOtherRefusals } from "./refusal-text";
 import {
   keepReturnLocation,
   readReturnLocation,
@@ -57,9 +59,11 @@ export {
   describeActiveCarePlans,
   describeAddress,
   describeCount,
+  describeFieldRefusal,
   describeLoading,
   describeLoadStatus,
   describeMinutes,
+  describeOtherRefusals,
   describeTiming,
   fillUnitFromCode,
   findAccessConsent,
@@ -91,6 +95,7 @@ export {
   omitRepeatedDetail,
   readHealthRecordsTabKey,
   readOpenTimeWindow,
+  readPasswordResetLink,
   readRecordIdentifier,
   readReturnLocation,
   removeReturnLocation,

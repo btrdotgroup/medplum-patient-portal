@@ -85,6 +85,12 @@ import type {
   VitalSignPage,
   VitalSignSearch,
 } from "./observation";
+import {
+  UnusableResetLinkError,
+  type PasswordResetLink,
+  type RequestPasswordResetParameters,
+  type ResetPasswordParameters,
+} from "./password-reset";
 import type {
   ListProceduresParameters,
   ProcedurePage,
@@ -128,6 +134,7 @@ export {
   PrescribedMedicine,
   RecordSourceNames,
   ServiceResponse,
+  UnusableResetLinkError,
   type ActiveAllergyIntolerancePreview,
   type AllergyIntolerancePage,
   type AllergyIntoleranceSearch,
@@ -192,6 +199,7 @@ export {
   type OpenTimes,
   type OpenTimeSearch,
   type OpenTimeWindow,
+  type PasswordResetLink,
   type ProcedurePage,
   type ProcedureSearch,
   type RecordFilter,
@@ -202,6 +210,8 @@ export {
   type RecordSearch,
   type RecordSource,
   type RecordSummary,
+  type RequestPasswordResetParameters,
+  type ResetPasswordParameters,
   type ResultHolder,
   type ResultsByIdentifier,
   type RetryableRequest,

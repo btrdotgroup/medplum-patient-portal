@@ -24,7 +24,7 @@ Hospitals, clinics and laboratories
 - **The portal is a browser app with no server of its own.** It talks to Medplum directly through `@medplum/core` and `@medplum/react-hooks` ([0001](decisions/0001-frontend-only-app-on-medplum.md)).
 - **One Medplum project holds every patient's account and records.** A patient signs up once and sees records from every source in one place ([0013](decisions/0013-one-account-many-sources.md)).
 - **Medplum enforces who sees what.** Each account's access policy limits it to its own records and to those of each dependent its project membership names, such as a parent's child. The app never hides another patient's data by filtering ([0010](decisions/0010-patient-access-policy.md), [0024](decisions/0024-one-account-several-patient-records.md)).
-- **Work that runs on a server is a Medplum Bot**, such as fetching a patient's records from a hospital.
+- **Work that runs on a server is a Medplum Bot**, such as fetching a patient's records from a hospital. The Bots are in `src/apps/bots`; the first one emails the link to reset a password ([0037](decisions/0037-password-reset.md)).
 
 ## Records and their sources
 
@@ -48,8 +48,8 @@ The patient APIs that the law requires let a patient read records. Booking and m
 - **User interface:** [Base Web](https://baseweb.design/) components and theme, used directly, at the prototype's sizes ([0002](decisions/0002-base-web-for-the-ui.md)).
 - **Stack:** TypeScript in strict mode, React 18.3 ([0003](decisions/0003-react-18.md)), React Router, Vite ([0005](decisions/0005-vite-as-the-build-tool.md)), and Medplum's SDK.
 - **Structure:** the frontend layers of Better's web template, in `src/apps/frontend`: routes, pages, components, contexts, providers, hooks, services, configuration, constants, types and utilities ([0004](decisions/0004-better-frontend-conventions.md), [0009](decisions/0009-folder-structure.md)). Data flows from a service to a provider, then through a context to a page, as [AGENTS.md](../AGENTS.md) describes, and shared data behaves across pages as [0011](decisions/0011-shared-data-across-pages.md) sets out.
-- **Sign-in:** Medplum's email and password sign-in, embedded in the app ([0007](decisions/0007-authentication.md)). It returns to the page that asked for it, or opens Home ([0034](decisions/0034-page-after-sign-in.md)).
-- **reCAPTCHA:** where the portal is given a site key, the page to create an account loads Google's script, the only code the portal loads from anyone else's address. The page after it loads as a new document, so the script never runs beside a patient's records ([0036](decisions/0036-recaptcha-on-sign-up.md)).
+- **Sign-in:** Medplum's email and password sign-in, embedded in the app ([0007](decisions/0007-authentication.md)). It returns to the page that asked for it, or opens Home ([0034](decisions/0034-page-after-sign-in.md)). Where the portal's setting turns it on, a patient resets a forgotten password from a link that a Bot emails ([0037](decisions/0037-password-reset.md)).
+- **reCAPTCHA:** where the portal is given a site key, the page to create an account and the page that asks for a password reset load Google's script, the only code the portal loads from anyone else's address. The page after them loads as a new document, so the script never runs beside a patient's records ([0036](decisions/0036-recaptcha-on-sign-up.md)).
 
 ## Configuration
 

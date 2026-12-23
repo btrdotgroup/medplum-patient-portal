@@ -38,6 +38,7 @@ describe("readConfiguration", () => {
     ).toEqual({
       medplumServerAddress: "http://localhost:8103/",
       medplumProjectIdentifier: "synthetic-project",
+      isPasswordResetEnabled: false,
       isSignUpEnabled: false,
       demoPatients: [],
     });
@@ -73,6 +74,22 @@ describe("readConfiguration", () => {
         VITE_SIGN_UP_ENABLED: "sometimes",
       }),
     ).toThrow(/VITE_SIGN_UP_ENABLED/);
+  });
+
+  it("turns the password reset on only when the setting says so", () => {
+    const readPasswordResetSetting = (setting: string | undefined) =>
+      readConfiguration({
+        VITE_MEDPLUM_SERVER_ADDRESS: "http://localhost:8103/",
+        VITE_MEDPLUM_PROJECT_IDENTIFIER: "synthetic-project",
+        VITE_PASSWORD_RESET_ENABLED: setting,
+      }).isPasswordResetEnabled;
+
+    expect(readPasswordResetSetting("true")).toBe(true);
+    expect(readPasswordResetSetting("false")).toBe(false);
+    expect(readPasswordResetSetting("")).toBe(false);
+    expect(() => readPasswordResetSetting("sometimes")).toThrow(
+      /VITE_PASSWORD_RESET_ENABLED/,
+    );
   });
 
   it("reads the reCAPTCHA site key, and has none when its setting is blank or missing", () => {

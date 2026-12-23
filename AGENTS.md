@@ -8,7 +8,7 @@ This file is the single source of truth for standards in this repository, for pe
 
 **Stack:** TypeScript · React 18 · Vite · [Base Web](https://baseweb.design/) · Medplum's SDK (`@medplum/core`, `@medplum/react-hooks`)
 
-**Status:** early development. The project uses Vite's recommended setup at default settings ([decision 0006](docs/decisions/0006-recommended-setup-with-default-settings.md)), on the Node.js version in `.nvmrc`. The commands are listed in the README: `serve`, `build`, `preview`, `test`, `lint`, `lint:markdown`, `format`, `format:check`, `load:example` and `deploy:demo`, each run with `npm run`.
+**Status:** early development. The project uses Vite's recommended setup at default settings ([decision 0006](docs/decisions/0006-recommended-setup-with-default-settings.md)), on the Node.js version in `.nvmrc`. The commands are listed in the README: `serve`, `build`, `build:bot`, `preview`, `test`, `lint`, `lint:markdown`, `format`, `format:check`, `load:example` and `deploy:demo`, each run with `npm run`.
 
 ## Code written with AI assistants
 
@@ -21,7 +21,7 @@ The same standards and the same review apply whoever or whatever wrote the code.
 - **No FHIR strings written inline.** Resource types, codes such as statuses, search parameter names and search options come from `constants/fhir.ts`: `as const` objects checked against `@medplum/fhirtypes` with `satisfies`, so a wrong value fails the type check. TypeScript enums are off in Vite's preset (`erasableSyntaxOnly`), and Medplum's own `Operator` uses the same pattern. Searches are built as Medplum's `SearchRequest` with `Operator` and sent with `formatSearchQuery`. Tests use the same constants.
 - What a patient may read or change is enforced by the Medplum project's access policy, never by filtering in the app.
 - **A feature that needs the Medplum project changed works before the change is made.** Every merge to `main` deploys the demo ([decision 0029](docs/decisions/0029-deploying-the-demo-on-every-merge.md)), and a merge that changes the portal's access policies or the example data also applies them to the demo's Medplum project, in a workflow of its own that may finish before or after the deploy ([decision 0030](docs/decisions/0030-updating-the-demo-medplum-project.md)). Any other change to a Medplum project, and any change to another project, is made only when its admin applies it. The feature shows only where the signed-in account's access policy allows it, read with `MedplumClient.getAccessPolicy` and checked with Medplum's helpers such as `satisfiedAccessPolicy`, and its pull request names the project change under "Data and configuration changes". Hiding a feature only spares the patient a request that would fail; the access policy still decides what they may read or change.
-- Server-side logic goes in a Medplum Bot, not in a server of our own ([decision 0001](docs/decisions/0001-frontend-only-app-on-medplum.md)).
+- Server-side logic goes in a Medplum Bot, not in a server of our own ([decision 0001](docs/decisions/0001-frontend-only-app-on-medplum.md)). Each Bot has a folder in `src/apps/bots` with its code (`password-reset-email.bot.ts`), its subscription and its tests ([decision 0037](docs/decisions/0037-password-reset.md)).
 
 ## Architecture
 

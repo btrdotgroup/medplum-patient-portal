@@ -2,19 +2,26 @@ const routes = {
   APPOINTMENTS: "/appointments",
   BOOK_APPOINTMENT: "/book-appointment",
   CARE_PLANS: "/care-plans",
+  FORGOT_PASSWORD: "/forgot-password",
   HEALTH_PROFILE: "/health-profile",
   HEALTH_RECORDS: "/health-records",
   HOME: "/",
   MEDICATIONS: "/medications",
   PEOPLE_AND_ACCESS: "/people-and-access",
+  RESET_PASSWORD: "/reset-password",
   SIGN_IN: "/sign-in",
   SIGN_UP: "/sign-up",
   TEST_RESULTS: "/test-results",
 };
 
-export const PAGES_WITHOUT_SIGN_IN = [routes.SIGN_IN, routes.SIGN_UP];
+export const PAGES_WITHOUT_SIGN_IN = [
+  routes.FORGOT_PASSWORD,
+  routes.RESET_PASSWORD,
+  routes.SIGN_IN,
+  routes.SIGN_UP,
+];
 
-export const PAGES_WITH_RECAPTCHA = [routes.SIGN_UP];
+export const PAGES_WITH_RECAPTCHA = [routes.FORGOT_PASSWORD, routes.SIGN_UP];
 
 export const HEADING_FOCUS_STATE = { isHeadingFocusDue: true } as const;
 

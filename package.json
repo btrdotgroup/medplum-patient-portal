@@ -7,6 +7,7 @@
   "scripts": {
     "serve": "vite",
     "build": "tsc -b && vite build",
+    "build:bot": "vite build --ssr src/apps/bots/password-reset-email/password-reset-email.bot.ts --outDir dist-ssr",
     "test": "vitest run",
     "lint": "oxlint",
     "lint:markdown": "remark . --frail --quiet",

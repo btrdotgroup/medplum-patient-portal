@@ -45,6 +45,10 @@ import {
   ObservationContext,
   useObservationContext,
 } from "./observation.context";
+import {
+  PasswordResetContext,
+  usePasswordResetContext,
+} from "./password-reset.context";
 import { PatientContext, usePatientContext } from "./patient.context";
 import { ProcedureContext, useProcedureContext } from "./procedure.context";
 import {
@@ -74,6 +78,7 @@ export {
   InactivityContext,
   MedicationRequestContext,
   ObservationContext,
+  PasswordResetContext,
   PatientContext,
   ProcedureContext,
   RecordSourceContext,
@@ -95,6 +100,7 @@ export {
   useInactivityContext,
   useMedicationRequestContext,
   useObservationContext,
+  usePasswordResetContext,
   usePatientContext,
   useProcedureContext,
   useRecordSourceContext,

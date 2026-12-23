@@ -3,13 +3,14 @@ import { Block } from "baseui/block";
 import { Button, KIND as BUTTON_KIND, SIZE, WIDTH_TYPE } from "baseui/button";
 import { FormControl } from "baseui/form-control";
 import { Input } from "baseui/input";
+import { StyledLink } from "baseui/link";
 import { ParagraphSmall } from "baseui/typography";
 import { useId, type FC } from "react";
 import { Controller } from "react-hook-form";
 
 import { createPasswordOverrides, RouterLink } from "../../components";
 import { configuration } from "../../configuration";
-import routes from "../../constants/routes";
+import routes, { HEADING_FOCUS_STATE } from "../../constants/routes";
 import type { SignInFormState } from "./sign-in.hook";
 
 const PASSWORD_OVERRIDES = createPasswordOverrides(SIZE.compact);
@@ -100,6 +101,18 @@ const SignInForm: FC<SignInFormProperties> = ({
       >
         Sign in
       </Button>
+      {configuration.isPasswordResetEnabled && (
+        <ParagraphSmall marginTop="scale600" marginBottom="0">
+          <StyledLink
+            $as={RouterLink}
+            href={routes.FORGOT_PASSWORD}
+            state={HEADING_FOCUS_STATE}
+            data-testid="forgot-password-link"
+          >
+            Forgot your password?
+          </StyledLink>
+        </ParagraphSmall>
+      )}
       {configuration.isSignUpEnabled && (
         <Block display="flex" flexWrap alignItems="center" marginTop="scale600">
           <ParagraphSmall margin="0">Don't have an account?</ParagraphSmall>

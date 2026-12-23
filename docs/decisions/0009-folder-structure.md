@@ -1,6 +1,6 @@
 # 0009. Folder structure
 
-Status: Accepted
+Status: Accepted; extended by [0037](0037-password-reset.md), which adds `src/apps/bots`
 Date: 2026-11-03
 
 ## Context
