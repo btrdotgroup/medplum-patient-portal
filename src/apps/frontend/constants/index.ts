@@ -24,6 +24,8 @@ const constant = {
   MEDPLUM_STORAGE_PREFIX: "medplum:",
   PASSWORD_VALIDATION_ERROR: "Please enter your password",
   PATIENT_SIGN_OUT_STORAGE_KEY: "patient-sign-out",
+  RECAPTCHA_UNAVAILABLE_ERROR:
+    "Google's reCAPTCHA, the check that you are a person, could not finish, so nothing was sent. Check your internet connection and any content blocker, then try again or reload the page.",
   UNSUPPORTED_SIGN_IN_STEP_ERROR:
     "This account needs a sign-in step that the portal does not support yet.",
 };

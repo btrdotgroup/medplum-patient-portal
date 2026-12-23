@@ -122,6 +122,30 @@ const usePatientSignOut = (
   };
 };
 
+const useSignUp = (authenticationService: AuthenticationService) => {
+  const { cancelRecaptchaProof, isRecaptchaInPage, loadRecaptcha } =
+    authenticationService;
+  const { asynchronousCallback: signUp, isLoading: isSignUpLoading } =
+    useAsynchronous(authenticationService.signUp);
+
+  return useMemo(
+    () => ({
+      cancelRecaptchaProof,
+      isRecaptchaInPage,
+      isSignUpLoading,
+      loadRecaptcha,
+      signUp,
+    }),
+    [
+      cancelRecaptchaProof,
+      isRecaptchaInPage,
+      isSignUpLoading,
+      loadRecaptcha,
+      signUp,
+    ],
+  );
+};
+
 export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
   const { medplum, profile, loading } = useMedplumContext();
   const authenticationService = useMemo(
@@ -148,16 +172,15 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
     authenticationService.signOutWithTimeLimit,
   );
 
-  const { asynchronousCallback: signUp, isLoading: isSignUpLoading } =
-    useAsynchronous(authenticationService.signUp);
+  const signUpAccess = useSignUp(authenticationService);
 
   const value = useMemo(
     () => ({
+      ...signUpAccess,
       hasPatientSignedOut,
       isSessionRestoring,
       isSignInLoading,
       isSignOutLoading,
-      isSignUpLoading,
       isUserAuthenticated,
       lastPatientIdentifier,
       lastRecordIdentifier,
@@ -165,14 +188,12 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
       signIn,
       signOut,
       signOutWithTimeLimit,
-      signUp,
     }),
     [
       hasPatientSignedOut,
       isSessionRestoring,
       isSignInLoading,
       isSignOutLoading,
-      isSignUpLoading,
       isUserAuthenticated,
       lastPatientIdentifier,
       lastRecordIdentifier,
@@ -180,7 +201,7 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
       signIn,
       signOut,
       signOutWithTimeLimit,
-      signUp,
+      signUpAccess,
     ],
   );
 

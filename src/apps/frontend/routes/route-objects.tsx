@@ -1,5 +1,3 @@
-import { Outlet } from "react-router";
-
 import { SignOutWarning } from "../components";
 import { configuration } from "../configuration";
 import routes from "../constants/routes";
@@ -43,6 +41,7 @@ import {
   RecordSourceProvider,
   ServiceRequestProvider,
 } from "../providers";
+import { FreshPageAfterRecaptcha } from "./guards/fresh-page-after-recaptcha";
 import { ProtectedRoute } from "./guards/protected-route";
 import { PublicRoute } from "./guards/public-route";
 
@@ -50,7 +49,7 @@ export const routeObjects = [
   {
     element: (
       <InactivityProvider>
-        <Outlet />
+        <FreshPageAfterRecaptcha />
         <SignOutWarning />
       </InactivityProvider>
     ),

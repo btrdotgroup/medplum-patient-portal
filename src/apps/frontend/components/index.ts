@@ -8,6 +8,7 @@ import ErrorScreen from "./error-screen/error-screen";
 import FactValue from "./fact-value/fact-value";
 import HealthRecordNoteParagraph from "./health-record-note/health-record-note-paragraph";
 import createPasswordOverrides from "./password-field/password-overrides";
+import Recaptcha from "./recaptcha/recaptcha";
 import RecordCardHeader from "./record-card-header/record-card-header";
 import RecordDetail from "./record-detail/record-detail";
 import RecordFilterControls from "./record-filter/record-filter-controls";
@@ -28,6 +29,7 @@ export {
   ErrorScreen,
   FactValue,
   HealthRecordNoteParagraph,
+  Recaptcha,
   RecordCardHeader,
   RecordDetail,
   RecordFilterControls,

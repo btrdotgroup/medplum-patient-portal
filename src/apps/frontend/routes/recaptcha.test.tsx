@@ -1,0 +1,250 @@
+import { HomerSimpson, MockClient } from "@medplum/mock";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import routes from "../constants/routes";
+import "../pages/landing/landing.page";
+import { AuthenticationProvider } from "../providers";
+import { networkFailure } from "../test-medplum";
+import { watchPageReload } from "../test-page-reload";
+import { TestProviders } from "../test-providers";
+import {
+  answerWithFirstFileOnly,
+  answerWithRecaptcha,
+  blockRecaptchaScript,
+  findRecaptchaScripts,
+  removeRecaptcha,
+  silenceRecaptchaErrors,
+} from "../test-recaptcha";
+import { mockSignUp, signUp } from "../test-sign-up";
+import { FIRST_PAGE_WAIT } from "../test-timeouts";
+import { ApplicationRoutes } from "./index";
+import { routeObjects } from "./route-objects";
+
+vi.mock("../configuration", () => ({
+  configuration: {
+    medplumServerAddress: "http://localhost:8103/",
+    medplumProjectIdentifier: "test-project",
+    isSignUpEnabled: true,
+    recaptchaSiteKey: "synthetic-site-key",
+    demoPatients: [],
+  },
+}));
+
+const renderRoutes = (
+  initialEntries: string[],
+  medplum = new MockClient({ profile: null }),
+) => {
+  const router = createMemoryRouter(routeObjects, { initialEntries });
+  render(
+    <TestProviders medplum={medplum}>
+      <AuthenticationProvider>
+        <ApplicationRoutes router={router} />
+      </AuthenticationProvider>
+    </TestProviders>,
+  );
+  return router;
+};
+
+const findSignUpForm = () =>
+  screen.findByTestId("first-name", {}, FIRST_PAGE_WAIT);
+
+const expectNoPageContent = () => {
+  expect(screen.getByTestId("session-loading")).toBeInTheDocument();
+  expect(screen.queryByTestId("home-greeting")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("sign-in")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("landing")).not.toBeInTheDocument();
+};
+
+describe("Google's reCAPTCHA outside the page to create an account", () => {
+  let reload: ReturnType<typeof watchPageReload>;
+
+  beforeEach(() => {
+    reload = watchPageReload();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    removeRecaptcha();
+  });
+
+  it("opens Home afresh after sign-up, before it shows or asks for any record", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    mockSignUp(medplum);
+    const search = vi.spyOn(medplum, "search");
+    const executeBatch = vi.spyOn(medplum, "executeBatch");
+    const router = renderRoutes([routes.SIGN_UP], medplum);
+    await findSignUpForm();
+    await answerWithRecaptcha();
+
+    await signUp(user);
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(router.state.location.pathname).toBe(routes.HOME);
+    expectNoPageContent();
+    expect(search).not.toHaveBeenCalled();
+    expect(executeBatch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["sign-in-link", routes.SIGN_IN],
+    ["authentication-brand", routes.HOME],
+  ])(
+    "opens the next page afresh from the link %s, even while the script loads",
+    async (testIdentifier, path) => {
+      const user = userEvent.setup();
+      const router = renderRoutes([routes.SIGN_UP]);
+
+      await findSignUpForm();
+      await user.click(screen.getByTestId(testIdentifier));
+
+      await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      expect(router.state.location.pathname).toBe(path);
+      expectNoPageContent();
+    },
+  );
+
+  it("opens the previous page afresh with the back button", async () => {
+    const router = renderRoutes([routes.SIGN_IN, routes.SIGN_UP]);
+    await findSignUpForm();
+
+    await act(() => router.navigate(-1));
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+    expectNoPageContent();
+  });
+
+  it("finishes creating the account before it opens afresh the page the person left for", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    mockSignUp(medplum);
+    let finishNewUser = () => {};
+    vi.mocked(medplum.startNewUser).mockReturnValue(
+      new Promise((resolve) => {
+        finishNewUser = () => resolve({ login: "synthetic-login" });
+      }),
+    );
+    renderRoutes([routes.SIGN_UP], medplum);
+    await findSignUpForm();
+    await answerWithRecaptcha();
+    await signUp(user);
+    await waitFor(() => expect(medplum.startNewUser).toHaveBeenCalledOnce());
+
+    await user.click(screen.getByTestId("sign-in-link"));
+
+    await waitFor(() => expectNoPageContent());
+    expect(reload).not.toHaveBeenCalled();
+
+    await act(async () => finishNewUser());
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(medplum.startNewPatient).toHaveBeenCalledOnce();
+    expect(medplum.processCode).toHaveBeenCalledOnce();
+  });
+
+  it("creates no account, and does not wait, when the person leaves before Google gives a token", async () => {
+    silenceRecaptchaErrors();
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    mockSignUp(medplum);
+    let finishToken = (_token: string) => {};
+    renderRoutes([routes.SIGN_UP], medplum);
+    await findSignUpForm();
+    const recaptcha = await answerWithRecaptcha();
+    recaptcha.execute.mockReturnValue(
+      new Promise((resolve) => {
+        finishToken = resolve;
+      }),
+    );
+    await signUp(user);
+    await waitFor(() => expect(recaptcha.execute).toHaveBeenCalledOnce());
+
+    await user.click(screen.getByTestId("sign-in-link"));
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expectNoPageContent();
+
+    await act(async () => finishToken("synthetic-token"));
+
+    expect(medplum.startNewUser).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["is still on its way", () => undefined],
+    ["brought only its first file", answerWithFirstFileOnly],
+  ])(
+    "opens the next page afresh after a failed Continue when Google's script %s",
+    async (_case, answerInPart) => {
+      silenceRecaptchaErrors();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderRoutes([routes.SIGN_UP]);
+      await findSignUpForm();
+      await answerInPart();
+      await signUp(user);
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(await screen.findByTestId("sign-up-error")).toBeInTheDocument();
+
+      await user.click(screen.getByTestId("sign-in-link"));
+
+      await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      expectNoPageContent();
+    },
+  );
+
+  it("opens the next page as usual when Google's script never loaded", async () => {
+    const user = userEvent.setup();
+    renderRoutes([routes.SIGN_UP]);
+    await findSignUpForm();
+    await blockRecaptchaScript();
+
+    await user.click(screen.getByTestId("sign-in-link"));
+
+    expect(await screen.findByTestId("sign-in")).toBeInTheDocument();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["ends with a slash", `${routes.SIGN_UP}/`],
+    ["has an encoded letter", routes.SIGN_UP.replace("s", "%73")],
+  ])(
+    "keeps the page to create an account open at an address that %s, though the sign-up is refused",
+    async (_case, path) => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: null });
+      vi.spyOn(medplum, "startNewUser").mockRejectedValue(networkFailure());
+      renderRoutes([path], medplum);
+      await findSignUpForm();
+      await answerWithRecaptcha();
+
+      await signUp(user);
+
+      expect(await screen.findByTestId("sign-up-error")).toBeInTheDocument();
+      expect(findRecaptchaScripts()).toHaveLength(1);
+      expect(reload).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [routes.SIGN_IN, null, "sign-in"],
+    [routes.HOME, null, "landing"],
+    [routes.HOME, HomerSimpson, "home-greeting"],
+    [routes.SIGN_UP, HomerSimpson, "home-greeting"],
+  ])(
+    "loads nothing from Google at %s for the profile %o",
+    async (path, profile, testIdentifier) => {
+      renderRoutes([path], new MockClient({ profile }));
+
+      expect(
+        await screen.findByTestId(testIdentifier, {}, FIRST_PAGE_WAIT),
+      ).toBeInTheDocument();
+      expect(findRecaptchaScripts()).toHaveLength(0);
+      expect(screen.queryByTestId("recaptcha-notice")).not.toBeInTheDocument();
+      expect(reload).not.toHaveBeenCalled();
+    },
+  );
+});
