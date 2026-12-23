@@ -31,15 +31,17 @@ export const useAppointmentContext = () => {
     );
   }
   const { getNextAppointment, nextAppointmentState } = appointmentContext;
-  const { error, isLoading, result } = useReader(nextAppointmentState);
+  const { error, isLoading, isRequesting, result } =
+    useReader(nextAppointmentState);
   return useMemo(
     () => ({
       getNextAppointment,
       isNextAppointmentLoading: isLoading,
+      isNextAppointmentRequesting: isRequesting,
       nextAppointment: result,
       nextAppointmentError: error,
     }),
-    [error, getNextAppointment, isLoading, result],
+    [error, getNextAppointment, isLoading, isRequesting, result],
   );
 };
 

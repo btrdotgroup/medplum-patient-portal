@@ -27,6 +27,7 @@ import {
   readHealthRecordsTabKey,
 } from "./health-records-address";
 import { chooseNameInUse, formatNameInUse, isFormerName } from "./human-name";
+import { describeLoading, describeLoadStatus } from "./load-status";
 import { formatMeasurementValue } from "./measurement-text";
 import { summarizeNote } from "./note-text";
 import { readOpenTimeWindow } from "./open-time-window";
@@ -56,6 +57,8 @@ export {
   describeActiveCarePlans,
   describeAddress,
   describeCount,
+  describeLoading,
+  describeLoadStatus,
   describeMinutes,
   describeTiming,
   fillUnitFromCode,

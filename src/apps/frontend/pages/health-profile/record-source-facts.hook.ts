@@ -6,11 +6,11 @@ import {
   useRecordOwner,
   useRecordSourceAnswers,
   useRecordSourceNames,
+  useSettledStatus,
 } from "../../hooks";
 import type { Fact, Nullable, RetryableRequest } from "../../types";
 import { describeCount, formatRecordDate } from "../../utilities";
 import { ABOUT_ROW_TITLE, describeSectionStatus } from "./health-profile-text";
-import useSettledStatus from "./settled-status.hook";
 
 const CLINICAL_SOURCE_COUNT_WORDS = {
   none: RECORD_SOURCE_TEXT.NO_SOURCES,

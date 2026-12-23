@@ -71,6 +71,7 @@ import type {
   ImmunizationSearch,
   ListImmunizationsParameters,
 } from "./immunization";
+import type { LoadStatusPart } from "./load-status";
 import {
   PrescribedMedicine,
   type ListMedicationRequestsParameters,
@@ -180,6 +181,7 @@ export {
   type ListRecordSourcesParameters,
   type ListServiceRequestsParameters,
   type ListVitalSignsParameters,
+  type LoadStatusPart,
   type LocationsByIdentifier,
   type Measurement,
   type MedicationRequestPage,
