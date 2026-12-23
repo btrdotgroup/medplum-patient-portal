@@ -1,16 +1,17 @@
 import { useLayoutEffect } from "react";
-import { matchPath, Outlet, useLocation } from "react-router";
+import { matchRoutes, Outlet, useLocation } from "react-router";
 
 import { PAGES_WITH_RECAPTCHA } from "../../constants/routes";
 import { useAuthenticationContext } from "../../contexts";
 import { SessionLoading } from "../../pages";
 
+const RECAPTCHA_ROUTES = PAGES_WITH_RECAPTCHA.map((path) => ({ path }));
+
 export const FreshPageAfterRecaptcha = () => {
   const { isRecaptchaInPage, isSignUpLoading } = useAuthenticationContext();
-  const { pathname } = useLocation();
+  const location = useLocation();
   const isFreshPageDue =
-    !PAGES_WITH_RECAPTCHA.some((page) => matchPath(page, pathname)) &&
-    isRecaptchaInPage();
+    matchRoutes(RECAPTCHA_ROUTES, location) === null && isRecaptchaInPage();
 
   useLayoutEffect(() => {
     if (isFreshPageDue && !isSignUpLoading) {

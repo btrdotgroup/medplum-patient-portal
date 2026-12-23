@@ -208,20 +208,26 @@ describe("Google's reCAPTCHA outside the page to create an account", () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it("keeps the page to create an account open at an address that ends with a slash, though the sign-up is refused", async () => {
-    const user = userEvent.setup();
-    const medplum = new MockClient({ profile: null });
-    vi.spyOn(medplum, "startNewUser").mockRejectedValue(networkFailure());
-    renderRoutes([`${routes.SIGN_UP}/`], medplum);
-    await findSignUpForm();
-    await answerWithRecaptcha();
+  it.each([
+    ["ends with a slash", `${routes.SIGN_UP}/`],
+    ["has an encoded letter", routes.SIGN_UP.replace("s", "%73")],
+  ])(
+    "keeps the page to create an account open at an address that %s, though the sign-up is refused",
+    async (_case, path) => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: null });
+      vi.spyOn(medplum, "startNewUser").mockRejectedValue(networkFailure());
+      renderRoutes([path], medplum);
+      await findSignUpForm();
+      await answerWithRecaptcha();
 
-    await signUp(user);
+      await signUp(user);
 
-    expect(await screen.findByTestId("sign-up-error")).toBeInTheDocument();
-    expect(findRecaptchaScripts()).toHaveLength(1);
-    expect(reload).not.toHaveBeenCalled();
-  });
+      expect(await screen.findByTestId("sign-up-error")).toBeInTheDocument();
+      expect(findRecaptchaScripts()).toHaveLength(1);
+      expect(reload).not.toHaveBeenCalled();
+    },
+  );
 
   it.each([
     [routes.SIGN_IN, null, "sign-in"],
