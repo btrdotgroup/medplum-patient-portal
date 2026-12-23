@@ -75,6 +75,21 @@ describe("readConfiguration", () => {
     ).toThrow(/VITE_SIGN_UP_ENABLED/);
   });
 
+  it("reads the reCAPTCHA site key, and has none when its setting is blank or missing", () => {
+    const readRecaptchaSiteKey = (setting: string | undefined) =>
+      readConfiguration({
+        VITE_MEDPLUM_SERVER_ADDRESS: "http://localhost:8103/",
+        VITE_MEDPLUM_PROJECT_IDENTIFIER: "synthetic-project",
+        VITE_RECAPTCHA_SITE_KEY: setting,
+      }).recaptchaSiteKey;
+
+    expect(readRecaptchaSiteKey("synthetic-site-key")).toBe(
+      "synthetic-site-key",
+    );
+    expect(readRecaptchaSiteKey("")).toBeUndefined();
+    expect(readRecaptchaSiteKey(undefined)).toBeUndefined();
+  });
+
   it("reads every demo patient from the demo setting", () => {
     expect(readDemoPatients(JSON.stringify(DEMO_PATIENTS))).toEqual(
       DEMO_PATIENTS,

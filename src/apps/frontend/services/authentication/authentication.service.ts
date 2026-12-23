@@ -1,4 +1,9 @@
-import { OperationOutcomeError, type ProfileResource } from "@medplum/core";
+import {
+  OperationOutcomeError,
+  type MedplumRequestOptions,
+  type NewUserRequest,
+  type ProfileResource,
+} from "@medplum/core";
 
 import { configuration } from "../../configuration";
 import constant from "../../constants";
@@ -11,10 +16,22 @@ import {
 } from "../../types";
 import { replaceStorageItem } from "../../utilities";
 import MedplumService from "../medplum/medplum.service";
+import RecaptchaService from "../recaptcha/recaptcha.service";
 
+const SINGLE_USE_TOKEN_REQUEST_OPTIONS: MedplumRequestOptions = {
+  maxRetries: 0,
+};
 const SIGN_OUT_TIME_LIMIT_IN_MILLISECONDS = 5 * 1000;
 
 export default class AuthenticationService extends MedplumService {
+  private readonly recaptchaService = new RecaptchaService();
+
+  cancelRecaptchaProof = this.recaptchaService.cancelProof;
+
+  isRecaptchaInPage = this.recaptchaService.isInPage;
+
+  loadRecaptcha = this.recaptchaService.load;
+
   restoreSession = async (): Promise<void> => {
     await this.medplumClient.getInitPromise();
     try {
@@ -103,13 +120,20 @@ export default class AuthenticationService extends MedplumService {
     lastName,
     password,
   }: SignUpParameters): Promise<string> {
-    const userResponse = await this.medplumClient.startNewUser({
+    const newUser: NewUserRequest = {
       email,
       firstName,
       lastName,
       password,
       projectId: configuration.medplumProjectIdentifier,
-    });
+    };
+    const recaptchaProof = await this.recaptchaService.createProof();
+    const userResponse = await (recaptchaProof
+      ? this.medplumClient.startNewUser(
+          { ...newUser, ...recaptchaProof },
+          SINGLE_USE_TOKEN_REQUEST_OPTIONS,
+        )
+      : this.medplumClient.startNewUser(newUser));
     return userResponse.login;
   }
 

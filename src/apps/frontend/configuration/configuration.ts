@@ -13,6 +13,10 @@ const configurationSchema = z.object({
     treatBlankAsUnset,
     z.stringbool().optional(),
   ),
+  VITE_RECAPTCHA_SITE_KEY: z.preprocess(
+    treatBlankAsUnset,
+    z.string().optional(),
+  ),
   VITE_DEMO_PATIENTS: z.preprocess(
     treatBlankAsUnset,
     demoPatientListSchema.optional(),
@@ -31,6 +35,7 @@ export const readConfiguration = (environment: unknown) => {
     medplumProjectIdentifier:
       parsedEnvironment.data.VITE_MEDPLUM_PROJECT_IDENTIFIER,
     isSignUpEnabled: parsedEnvironment.data.VITE_SIGN_UP_ENABLED ?? false,
+    recaptchaSiteKey: parsedEnvironment.data.VITE_RECAPTCHA_SITE_KEY,
     demoPatients: parsedEnvironment.data.VITE_DEMO_PATIENTS ?? [],
   };
 };

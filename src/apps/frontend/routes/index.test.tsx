@@ -12,7 +12,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LightTheme } from "baseui";
 import { createMemoryRouter, type InitialEntry } from "react-router";
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ApplicationErrorBoundary } from "../components";
 import constant from "../constants";
@@ -36,10 +36,11 @@ import {
   interceptBatches,
   interceptSearches,
   networkFailure,
-  newPatient,
   oakDermatology,
 } from "../test-medplum";
+import { watchPageReload } from "../test-page-reload";
 import { TestProviders } from "../test-providers";
+import { mockSignUp, signUp } from "../test-sign-up";
 import { FIRST_PAGE_WAIT } from "../test-timeouts";
 import {
   createPatientWithUnreadableName,
@@ -97,28 +98,6 @@ const signIn = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.type(await screen.findByTestId("email"), "patient@example.com");
   await user.type(screen.getByTestId("password"), "password");
   await user.click(screen.getByTestId("sign-in"));
-};
-
-const mockSignUp = (medplum: MockClient) => {
-  vi.spyOn(medplum, "startNewUser").mockResolvedValue({
-    login: "synthetic-login",
-  });
-  vi.spyOn(medplum, "startNewPatient").mockResolvedValue({
-    login: "synthetic-login",
-    code: "synthetic-code",
-  });
-  vi.spyOn(medplum, "processCode").mockImplementation(async () => {
-    medplum.mock.setProfile(newPatient);
-    return newPatient;
-  });
-};
-
-const signUp = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.type(await screen.findByTestId("first-name"), "Riley");
-  await user.type(screen.getByTestId("last-name"), "Synthetic");
-  await user.type(screen.getByTestId("email"), "riley@example.com");
-  await user.type(screen.getByTestId("password"), "synthetic-password-91");
-  await user.click(screen.getByTestId("continue"));
 };
 
 const getNavigationLink = (container: HTMLElement, path: string) => {
@@ -264,21 +243,6 @@ const HEALTH_PROFILE_SECTION_LINKS = [
     "health-records",
   ],
 ] as const;
-
-const watchPageReload = () => {
-  const location = Object.getOwnPropertyDescriptor(window, "location");
-  const reload = vi.fn();
-  Object.defineProperty(window, "location", {
-    configurable: true,
-    value: { ...window.location, reload },
-  });
-  onTestFinished(() => {
-    if (location) {
-      Object.defineProperty(window, "location", location);
-    }
-  });
-  return reload;
-};
 
 const failPrescriptionSearchesWhileUnreachable = (medplum: MockClient) => {
   const prescriptions = { areReachable: false };

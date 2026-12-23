@@ -49,15 +49,11 @@ The patient APIs that the law requires let a patient read records. Booking and m
 - **Stack:** TypeScript in strict mode, React 18.3 ([0003](decisions/0003-react-18.md)), React Router, Vite ([0005](decisions/0005-vite-as-the-build-tool.md)), and Medplum's SDK.
 - **Structure:** the frontend layers of Better's web template, in `src/apps/frontend`: routes, pages, components, contexts, providers, hooks, services, configuration, constants, types and utilities ([0004](decisions/0004-better-frontend-conventions.md), [0009](decisions/0009-folder-structure.md)). Data flows from a service to a provider, then through a context to a page, as [AGENTS.md](../AGENTS.md) describes, and shared data behaves across pages as [0011](decisions/0011-shared-data-across-pages.md) sets out.
 - **Sign-in:** Medplum's email and password sign-in, embedded in the app ([0007](decisions/0007-authentication.md)). It returns to the page that asked for it, or opens Home ([0034](decisions/0034-page-after-sign-in.md)).
+- **reCAPTCHA:** where the portal is given a site key, the page to create an account loads Google's script, the only code the portal loads from anyone else's address. The page after it loads as a new document, so the script never runs beside a patient's records ([0036](decisions/0036-recaptcha-on-sign-up.md)).
 
 ## Configuration
 
-Two environment variables, read and checked once when the app starts:
-
-| Variable                          | What it holds                               |
-| --------------------------------- | ------------------------------------------- |
-| `VITE_MEDPLUM_SERVER_ADDRESS`     | The Medplum server's address                |
-| `VITE_MEDPLUM_PROJECT_IDENTIFIER` | The Medplum project that patients belong to |
+Environment variables, read and checked once when the app starts. The README lists them under [Getting started](../README.md#getting-started).
 
 ## Hosting
 

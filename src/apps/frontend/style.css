@@ -29,3 +29,7 @@ input::-ms-reveal {
     scroll-behavior: auto !important;
   }
 }
+
+.grecaptcha-badge {
+  visibility: hidden;
+}

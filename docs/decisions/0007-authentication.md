@@ -1,6 +1,6 @@
 # 0007. Authentication
 
-Status: Accepted
+Status: Accepted; sending no reCAPTCHA token superseded by [0036](0036-recaptcha-on-sign-up.md)
 Date: 2026-11-03
 
 ## Context

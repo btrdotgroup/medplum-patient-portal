@@ -7,7 +7,11 @@ import { ParagraphSmall } from "baseui/typography";
 import { useId, type FC } from "react";
 import { Controller } from "react-hook-form";
 
-import { createPasswordOverrides, RouterLink } from "../../components";
+import {
+  createPasswordOverrides,
+  Recaptcha,
+  RouterLink,
+} from "../../components";
 import constant from "../../constants";
 import routes from "../../constants/routes";
 import useSignUpForm from "./sign-up-form.hook";
@@ -135,6 +139,7 @@ const SignUpForm: FC = () => {
       >
         Continue
       </Button>
+      <Recaptcha />
       <Block display="flex" flexWrap alignItems="center" marginTop="scale600">
         <ParagraphSmall margin="0">Already have an account?</ParagraphSmall>
         <Button

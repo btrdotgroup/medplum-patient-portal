@@ -4,7 +4,9 @@ import { createContext, useContext } from "react";
 import type { Nullable, SignUpParameters } from "../types";
 
 type AuthenticationContextType = {
+  cancelRecaptchaProof: () => void;
   hasPatientSignedOut: boolean;
+  isRecaptchaInPage: () => boolean;
   isSessionRestoring: boolean;
   isSignInLoading: boolean;
   isSignOutLoading: boolean;
@@ -12,6 +14,7 @@ type AuthenticationContextType = {
   isUserAuthenticated: boolean;
   lastPatientIdentifier: string | undefined;
   lastRecordIdentifier: string | undefined;
+  loadRecaptcha: () => void;
   rememberLastRecordIdentifier: (recordIdentifier: string) => void;
   signIn: (
     email: string,

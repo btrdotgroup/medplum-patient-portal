@@ -1,17 +1,12 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { reloadOnMissingBuildFile } from "./missing-build-file";
+import { watchPageReload } from "./test-page-reload";
 
 const RELOADED_BUILD_STORAGE_KEY = "missing-build-file-reloaded-build";
 
 const reportMissingBuildFile = () =>
   window.dispatchEvent(new Event("vite:preloadError", { cancelable: true }));
-
-const watchPageReload = () => {
-  const reload = vi.fn();
-  vi.stubGlobal("location", { ...window.location, reload });
-  return reload;
-};
 
 describe("reloadOnMissingBuildFile", () => {
   beforeAll(() => {
@@ -21,7 +16,6 @@ describe("reloadOnMissingBuildFile", () => {
   afterEach(() => {
     sessionStorage.clear();
     vi.useRealTimers();
-    vi.unstubAllGlobals();
   });
 
   it("reloads the page when a file of the build it was loaded from is gone", () => {
