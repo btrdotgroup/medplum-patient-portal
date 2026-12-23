@@ -11,14 +11,21 @@ import {
   useCarePlanContext,
   useRecordSourceContext,
 } from "../../contexts";
-import { useRecordOwner, useRecordSourceAnswers } from "../../hooks";
+import {
+  useRecordOwner,
+  useRecordSourceAnswers,
+  useSettledStatus,
+} from "../../hooks";
 import type { Fact, Nullable } from "../../types";
 import {
   describeActiveCarePlans,
   describeCount,
+  describeLoading,
+  describeLoadStatus,
   formatVisitStart,
   summarizeCarePlan,
 } from "../../utilities";
+import { OVERVIEW_FACT_LABEL, OVERVIEW_NAME } from "./home-overview-text";
 
 const SOURCE_COUNT_WORDS = {
   none: RECORD_SOURCE_TEXT.NO_SOURCES,
@@ -108,6 +115,41 @@ const findOverviewError = ({
   carePlan.carePlanPreviewError ??
   recordSource.lastReceivedError;
 
+const useOverviewStatus = (
+  reads: HomeReads,
+  { activeCarePlans, availableSources, nextVisit }: HomeFacts,
+): string => {
+  const { appointment, carePlan, recordSource, sourceCountAnswer } = reads;
+  return useSettledStatus(
+    describeLoadStatus({
+      areaName: OVERVIEW_NAME,
+      hasOtherParts: false,
+      isErrorShown: findOverviewError(reads) !== null,
+      parts: [
+        {
+          hasFailed: activeCarePlans.hasFailed,
+          isAwaitingAnswer: carePlan.isActiveCarePlanCountRequesting,
+          title: OVERVIEW_FACT_LABEL.ACTIVE_CARE_PLANS,
+        },
+        {
+          hasFailed: availableSources.hasFailed,
+          isAwaitingAnswer: sourceCountAnswer.isRequesting,
+          isOutdated:
+            recordSource.recordSourceNamesError !== null &&
+            !availableSources.hasFailed,
+          title: OVERVIEW_FACT_LABEL.AVAILABLE_SOURCES,
+        },
+        {
+          hasFailed: nextVisit.hasFailed,
+          isAwaitingAnswer: appointment.isNextAppointmentRequesting,
+          title: OVERVIEW_FACT_LABEL.NEXT_VISIT,
+        },
+      ],
+    }),
+    describeLoading(OVERVIEW_NAME),
+  );
+};
+
 const useHomeOverview = () => {
   const { patientReference } = useRecordOwner();
   const appointment = useAppointmentContext();
@@ -145,10 +187,13 @@ const useHomeOverview = () => {
     recordSource,
     ...recordSourceAnswers,
   };
+  const facts = describeFacts(reads);
+  const status = useOverviewStatus(reads, facts);
+
   return {
     ...describeSections(reads),
     loadOverview,
-    overview: describeFacts(reads),
+    overview: { ...facts, status },
     overviewErrorMessage: findOverviewError(reads)?.message,
   };
 };

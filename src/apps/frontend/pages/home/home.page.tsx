@@ -45,6 +45,9 @@ const Home: FC = () => {
             action={{ label: "Try again", onClick: loadOverview }}
             overrides={{
               Root: { props: { "aria-label": "Home overview error" } },
+              TrailingButtonContainer: {
+                props: { "data-testid": "home-overview-retry" },
+              },
             }}
           >
             {overviewErrorMessage}

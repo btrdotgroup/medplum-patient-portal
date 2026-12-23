@@ -1,14 +1,18 @@
 import { getCodeBySystem } from "@medplum/core";
 import type { AllergyIntolerance } from "@medplum/fhirtypes";
 
-import constant from "../../constants";
 import {
   ALLERGY_INTOLERANCE_VERIFICATION_STATUS,
   CODE_SYSTEM,
 } from "../../constants/fhir";
-import type { ActiveAllergyIntolerancePreview, Nullable } from "../../types";
+import type {
+  ActiveAllergyIntolerancePreview,
+  LoadStatusPart,
+  Nullable,
+} from "../../types";
 import {
   describeCount,
+  describeLoadStatus,
   joinDetails,
   nameAllergyIntolerance,
 } from "../../utilities";
@@ -26,19 +30,11 @@ export const GLANCE_ROW_TITLE = {
   MEDICATIONS: "Medications",
 } as const;
 
-interface SectionRowState {
-  hasFailed: boolean;
-  isAwaitingAnswer: boolean;
-  title: string;
-}
-
 interface SectionStatusParameters {
   hasOtherRows: boolean;
-  rows: SectionRowState[];
+  rows: LoadStatusPart[];
   sectionTitle: string;
 }
-
-const rowTitleList = new Intl.ListFormat(constant.LOCALE);
 
 const NAME_SEPARATOR = ", ";
 const UNCONFIRMED_VERIFICATION = "Verification unconfirmed";
@@ -87,20 +83,9 @@ export const describeSectionStatus = ({
   hasOtherRows,
   rows,
   sectionTitle,
-}: SectionStatusParameters): string => {
-  const section = `The ${sectionTitle} section`;
-  const failedTitles = rows
-    .filter(({ hasFailed }) => hasFailed)
-    .map(({ title }) => title);
-  if (rows.some(({ isAwaitingAnswer }) => isAwaitingAnswer)) {
-    return failedTitles.length > 0 ? "" : `${section} is loading.`;
-  }
-  if (failedTitles.length === 0) {
-    return `${section} has loaded.`;
-  }
-  const hasWholeSectionFailed =
-    !hasOtherRows && failedTitles.length === rows.length;
-  return hasWholeSectionFailed
-    ? `${section} could not load.`
-    : `${section} could not load ${rowTitleList.format(failedTitles)}.`;
-};
+}: SectionStatusParameters): string =>
+  describeLoadStatus({
+    areaName: `The ${sectionTitle} section`,
+    hasOtherParts: hasOtherRows,
+    parts: rows,
+  });

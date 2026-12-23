@@ -5,7 +5,7 @@ import {
   useCarePlanContext,
   useMedicationRequestContext,
 } from "../../contexts";
-import { useRecordOwner } from "../../hooks";
+import { useRecordOwner, useSettledStatus } from "../../hooks";
 import type { AsynchronousOperationError, Fact, Nullable } from "../../types";
 import { describeActiveCarePlans } from "../../utilities";
 import {
@@ -16,7 +16,6 @@ import {
   GLANCE_ROW_TITLE,
 } from "./health-profile-text";
 import useRecordSourceFacts from "./record-source-facts.hook";
-import useSettledStatus from "./settled-status.hook";
 
 type RowLoad = (patientReference: string) => Promise<unknown>;
 
