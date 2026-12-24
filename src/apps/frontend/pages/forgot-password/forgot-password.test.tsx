@@ -146,6 +146,16 @@ describe("Reset your password", () => {
     expect(screen.getByTestId("email")).toHaveValue(EMAIL);
   });
 
+  it("tells a screen reader that the email is required, and does not call it wrong before the person types", () => {
+    renderForgotPassword();
+
+    expect(screen.getByTestId("email")).toBeRequired();
+    expect(screen.getByTestId("email")).toHaveAttribute(
+      "aria-invalid",
+      "false",
+    );
+  });
+
   it("leaves focus alone when the page opens", () => {
     renderForgotPassword();
 

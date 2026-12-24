@@ -66,6 +66,7 @@ const ForgotPasswordForm: FC<ForgotPasswordFormProperties> = ({
               onChange={field.onChange}
               onBlur={field.onBlur}
               inputRef={inputReference}
+              required
               readOnly={isResetRequestLoading}
               overrides={{ Input: { props: { "data-testid": "email" } } }}
             />

@@ -180,6 +180,36 @@ describe("Choose a new password", () => {
     expect(screen.queryByTestId("unusable-link")).not.toBeInTheDocument();
   });
 
+  it("tells a screen reader that the password is required, and does not call it wrong before the person types", () => {
+    renderResetPassword();
+
+    expect(screen.getByTestId("password")).toBeRequired();
+    expect(screen.getByTestId("password")).toHaveAttribute(
+      "aria-invalid",
+      "false",
+    );
+  });
+
+  it("leads to sign-in with the new password when Medplum saved it but failed before it answered", async () => {
+    const user = userEvent.setup();
+    const post = renderResetPassword();
+    post
+      .mockRejectedValueOnce(networkFailure())
+      .mockRejectedValueOnce(refuse("Already used"));
+    await savePassword(user);
+    await screen.findByTestId("reset-password-error");
+
+    await user.click(screen.getByTestId("save-password"));
+
+    expect(await screen.findByTestId("unusable-link")).toHaveTextContent(
+      "If you have just chosen a new password, sign in with it.",
+    );
+    expect(screen.getByTestId("sign-in-link")).toHaveAttribute(
+      "href",
+      routes.SIGN_IN,
+    );
+  });
+
   it("sends nothing for an empty password, and moves focus to the field", async () => {
     const user = userEvent.setup();
     const post = renderResetPassword();

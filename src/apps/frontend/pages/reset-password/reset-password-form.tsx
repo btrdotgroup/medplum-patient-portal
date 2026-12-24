@@ -65,6 +65,7 @@ const ResetPasswordForm: FC<ResetPasswordFormProperties> = ({
               onChange={field.onChange}
               onBlur={field.onBlur}
               inputRef={inputReference}
+              required
               readOnly={isPasswordResetLoading}
               overrides={PASSWORD_OVERRIDES}
             />
