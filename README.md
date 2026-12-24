@@ -136,7 +136,7 @@ When an update to the portal changes the policy file, open the policy's JSON pag
 
 ## Patient sign-up
 
-A person can create their own account from the sign-in page, with their name, their email and a password. Medplum creates the account and the person's own patient record, and gives them the `Patient` entry of `defaultAccessPolicies`, the portal's policy from [Patient access](#patient-access). They then land on Home, signed in. Sign-up needs Medplum 5.2.18 or later. As a project admin in Medplum's app:
+A person can create their own account from the sign-in page, with their name, their email and a password. Medplum creates the account and the person's own patient record, and gives them the `Patient` entry of `defaultAccessPolicies`, the portal's policy from [Patient access](#patient-access). They then land on Home, signed in, which welcomes them until their record holds something ([decision 0039](docs/decisions/0039-welcome-while-the-record-is-empty.md)). Sign-up needs Medplum 5.2.18 or later. As a project admin in Medplum's app:
 
 1. **Set up the portal's access policy** as in [Patient access](#patient-access), steps 1 and 2.
 2. **Turn on open registration.** Open `/admin/settings`, add a setting named `openPatientRegistration` with the boolean value `true`, and save ([Medplum's guide](https://www.medplum.com/docs/user-management/open-patient-registration)).
