@@ -42,6 +42,7 @@ import {
   type SearchPreview,
 } from "../../types";
 import { replaceStorageItem } from "../../utilities";
+import { replaceUnexpectedFailureResponses } from "./failure-response";
 
 interface NewestFirstSearch {
   dateParameter: string;
@@ -95,6 +96,7 @@ export default class MedplumService {
 
   constructor(medplumClient: MedplumClient) {
     this.medplumClient = medplumClient;
+    replaceUnexpectedFailureResponses(medplumClient);
   }
 
   static createMedplumClient(): MedplumClient {

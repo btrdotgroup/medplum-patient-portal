@@ -3,7 +3,9 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { PropsWithChildren } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import constant from "../constants";
 import { AuthenticationProvider } from "../providers";
+import { internalServerErrorResponse } from "../test-medplum";
 import { TestProviders } from "../test-providers";
 import type { DemoPatient } from "../types";
 import useDemoSignIn from "./demo-sign-in.hook";
@@ -47,4 +49,25 @@ describe("useDemoSignIn", () => {
       expect.objectContaining({ email: "eleanor.walsh@example.com" }),
     );
   });
+
+  it("shows the general message when Medplum fails unexpectedly", async () => {
+    const medplum = new MockClient({
+      profile: null,
+      fetch: async () => internalServerErrorResponse(),
+    });
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <TestProviders medplum={medplum}>
+        <AuthenticationProvider>{children}</AuthenticationProvider>
+      </TestProviders>
+    );
+    const { result } = renderHook(() => useDemoSignIn(), { wrapper });
+
+    await act(async () => {
+      await result.current.signInAsDemoPatient(
+        createDemoPatient("Eleanor Walsh", "eleanor.walsh@example.com"),
+      );
+    });
+
+    expect(result.current.signInError).toBe(constant.DEFAULT_ERROR_MESSAGE);
+  }, 15000);
 });
