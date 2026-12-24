@@ -46,6 +46,7 @@ import {
   addListedOrganizations,
   createRecordSources,
   interceptSearches,
+  internalServerErrorResponse,
   mapleDental,
   MINUTE_IN_MILLISECONDS,
   networkFailure,
@@ -1482,4 +1483,18 @@ describe("Appointments", () => {
       expect(dialog).toContainElement(document.activeElement as HTMLElement),
     );
   });
+
+  it("shows the general message and Try again when Medplum fails unexpectedly", async () => {
+    renderAppointments(
+      new MockClient({
+        profile: HomerSimpson,
+        fetch: async () => internalServerErrorResponse(),
+      }),
+    );
+
+    expect(
+      await screen.findByTestId("appointments-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+    expect(getRetryButton()).toBeInTheDocument();
+  }, 15000);
 });

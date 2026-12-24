@@ -235,6 +235,88 @@ describe("SignInForm", () => {
     );
   });
 
+  it("shows the general message when Medplum fails unexpectedly", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({
+      profile: null,
+      fetch: async () =>
+        new Response(JSON.stringify({ msg: "Internal Server Error" }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        }),
+    });
+
+    renderForm(medplum);
+    await submitCredentials(user, "password");
+
+    expect(
+      await screen.findByTestId("sign-in-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+  }, 15000);
+
+  it.each([
+    ["a plain text answer", "Bad gateway", 502, "text/plain"],
+    [
+      "an HTML page",
+      "<html><body>502 Bad Gateway</body></html>",
+      502,
+      "text/html",
+    ],
+    ["an empty answer", "", 503, "text/plain"],
+  ])(
+    "shows the general message when Medplum fails with %s",
+    async (_case, body, status, contentType) => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({
+        profile: null,
+        fetch: async () =>
+          new Response(body, {
+            status,
+            headers: { "content-type": contentType },
+          }),
+      });
+
+      renderForm(medplum);
+      await submitCredentials(user, "password");
+
+      expect(
+        await screen.findByTestId("sign-in-error", {}, { timeout: 5000 }),
+      ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+    },
+    15000,
+  );
+
+  it("keeps Medplum's reason when it answers the sign-in with a refusal", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({
+      profile: null,
+      fetch: async () =>
+        new Response(
+          JSON.stringify({
+            resourceType: "OperationOutcome",
+            issue: [
+              {
+                severity: "error",
+                code: "invalid",
+                details: { text: "Email or password is invalid" },
+              },
+            ],
+          }),
+          {
+            status: 400,
+            headers: { "content-type": "application/fhir+json" },
+          },
+        ),
+    });
+
+    renderForm(medplum);
+    await submitCredentials(user, "password");
+
+    expect(
+      await screen.findByTestId("sign-in-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent("Email or password is invalid");
+  }, 15000);
+
   it("says so when the account needs a sign-in step the portal does not support", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: null });

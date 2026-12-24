@@ -13,6 +13,7 @@ import {
   splitSearchOnComma,
   toPeriod,
   tryParseReference,
+  type FetchLike,
   type Filter,
   type QueryTypes,
   type SearchRequest,
@@ -136,6 +137,30 @@ export const MINUTE_IN_MILLISECONDS = 60 * 1000;
 export const DAY_IN_MILLISECONDS = 24 * 60 * MINUTE_IN_MILLISECONDS;
 
 export const networkFailure = () => new TypeError("Failed to fetch");
+
+export const internalServerErrorResponse = () =>
+  new Response(JSON.stringify({ msg: "Internal Server Error" }), {
+    status: 500,
+    headers: { "content-type": "application/json" },
+  });
+
+export const interceptFetch = (
+  medplum: MockClient,
+  intercept: (
+    fetch: FetchLike,
+    url: string,
+    options: Parameters<FetchLike>[1],
+  ) => Promise<Response>,
+): void => {
+  const clientWithFetch = medplum as unknown as { fetch: FetchLike };
+  const fetchFromMedplum = clientWithFetch.fetch.bind(medplum);
+  clientWithFetch.fetch = (url, options) =>
+    intercept(
+      (nextUrl, nextOptions) => fetchFromMedplum(nextUrl, nextOptions),
+      url,
+      options,
+    );
+};
 
 export const newPatient: Patient = {
   resourceType: RESOURCE_TYPE.PATIENT,

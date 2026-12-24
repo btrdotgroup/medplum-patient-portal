@@ -43,6 +43,7 @@ import {
   SEARCH_PARAMETER,
 } from "../../constants/fhir";
 import routes from "../../constants/routes";
+import constant from "../../constants";
 import { AuthenticationProvider } from "../../providers";
 import { ApplicationRoutes } from "../../routes";
 import { routeObjects } from "../../routes/route-objects";
@@ -51,7 +52,9 @@ import {
   assertValidResource,
   createAppointment,
   DAY_IN_MILLISECONDS,
+  interceptFetch,
   interceptSearches,
+  internalServerErrorResponse,
   networkFailure,
   readSearchRequest,
 } from "../../test-medplum";
@@ -1063,6 +1066,35 @@ describe("People & access", () => {
       ).toBeInTheDocument();
       expect(await listConsents(medplum)).toHaveLength(1);
     });
+
+    it("shows a general message when Medplum fails unexpectedly while sending the request", async () => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      answerSearches(medplum, { openPatients: [accountPatient] });
+      interceptFetch(medplum, async (fetch, url, options) =>
+        options?.method === "POST" && String(url).includes("/Consent")
+          ? internalServerErrorResponse()
+          : fetch(url, options),
+      );
+      renderRoutes(medplum);
+
+      await openDialog(user);
+      await user.click(screen.getByTestId("family-care-relationship-child"));
+      await fillRequest(user, {
+        firstName: "Milo",
+        lastName: "Synthetic",
+        birthDate: "2018-05-01",
+      });
+      await user.click(screen.getByTestId("family-care-send"));
+
+      expect(
+        await screen.findByTestId("family-care-error", {}, { timeout: 5000 }),
+      ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+      expect(screen.getByTestId("family-care-first-name")).toHaveValue("Milo");
+      expect(
+        screen.queryByTestId("family-care-request"),
+      ).not.toBeInTheDocument();
+    }, 15000);
 
     it.each([
       [

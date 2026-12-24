@@ -59,7 +59,9 @@ import { ApplicationRoutes } from "../../routes";
 import { routeObjects } from "../../routes/route-objects";
 import {
   DAY_IN_MILLISECONDS,
+  interceptFetch,
   interceptSearches,
+  internalServerErrorResponse,
   networkFailure,
   bookingPolicy,
   portalPolicy,
@@ -1018,6 +1020,28 @@ describe("Book an appointment", () => {
       FIRST_TIME,
     ]);
   });
+
+  it("shows the general message when Medplum fails unexpectedly while booking, and keeps the time chosen", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const clinic = await createClinic(medplum);
+    const { book } = answerScheduling(medplum, clinic);
+    book.mockRestore();
+    interceptFetch(medplum, async (fetch, url, options) =>
+      String(url).includes(SCHEDULING_OPERATION.BOOK)
+        ? internalServerErrorResponse()
+        : fetch(url, options),
+    );
+
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+    await reviewFirstTime(user);
+    await user.click(screen.getByTestId("booking-confirm"));
+
+    expect(await screen.findByTestId("booking-error")).toHaveTextContent(
+      constant.DEFAULT_ERROR_MESSAGE,
+    );
+    expect(screen.getByTestId("booking-review")).toBeInTheDocument();
+  }, 15000);
 
   it("keeps Confirm booking busy and the dialog open while a booking is sent, so a second press sends nothing more", async () => {
     const user = userEvent.setup();

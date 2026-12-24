@@ -58,6 +58,7 @@ import {
   createCarePlan,
   createRecordSources,
   doctor,
+  internalServerErrorResponse,
   mapleDental,
   networkFailure,
   oakDermatology,
@@ -2049,4 +2050,18 @@ describe("Care plans: goals, referrals and orders, and care team", () => {
       await listTitles(screen.getByTestId(`${CARE_TEAM}-panel`), CARE_TEAM),
     ).toEqual(["Dr. Mira Synthetic", "Dr. Lena Synthetic"]);
   });
+
+  it("shows the general message and Try again when Medplum fails unexpectedly", async () => {
+    renderCarePlans(
+      new MockClient({
+        profile: HomerSimpson,
+        fetch: async () => internalServerErrorResponse(),
+      }),
+    );
+
+    expect(
+      await screen.findByTestId("care-plans-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+    expect(getRetryButton()).toBeInTheDocument();
+  }, 15000);
 });

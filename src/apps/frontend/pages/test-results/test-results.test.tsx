@@ -58,6 +58,7 @@ import {
   harborLaboratory,
   includeListedOrganizations,
   interceptSearches,
+  internalServerErrorResponse,
   laboratory,
   networkFailure,
   oakDermatology,
@@ -1989,4 +1990,22 @@ describe("Test results, narrowed to a source or a search", () => {
       ).at(-1),
     ).toBe("vitamin");
   });
+
+  it("shows the general message and Try again when Medplum fails unexpectedly", async () => {
+    renderTestResults(
+      new MockClient({
+        profile: HomerSimpson,
+        fetch: async () => internalServerErrorResponse(),
+      }),
+    );
+
+    expect(
+      await screen.findByTestId("test-results-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+    expect(
+      within(screen.getByTestId("test-results-error-retry")).getByRole(
+        "button",
+      ),
+    ).toBeInTheDocument();
+  }, 15000);
 });

@@ -10,7 +10,11 @@ import constant from "../../constants";
 import { RESOURCE_TYPE } from "../../constants/fhir";
 import routes from "../../constants/routes";
 import { AuthenticationProvider } from "../../providers";
-import { networkFailure, newPatient } from "../../test-medplum";
+import {
+  internalServerErrorResponse,
+  networkFailure,
+  newPatient,
+} from "../../test-medplum";
 import { measureSpaceAroundEye } from "../../test-password-field";
 import { TestProviders } from "../../test-providers";
 import SignUpForm from "./sign-up-form";
@@ -258,6 +262,48 @@ describe("SignUpForm", () => {
       constant.DEFAULT_ERROR_MESSAGE,
     );
   });
+
+  it("shows a general message when Medplum fails unexpectedly while creating the account", async () => {
+    const user = userEvent.setup();
+
+    renderForm(
+      new MockClient({
+        profile: null,
+        fetch: async () => internalServerErrorResponse(),
+      }),
+    );
+    await fillIn(user);
+    await user.click(screen.getByTestId("continue"));
+
+    expect(
+      await screen.findByTestId("sign-up-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+  }, 15000);
+
+  it("keeps Medplum's reason under the email when it refuses the account through its answer", async () => {
+    const user = userEvent.setup();
+
+    renderForm(
+      new MockClient({
+        profile: null,
+        fetch: async () =>
+          new Response(
+            JSON.stringify(badRequest("Email already registered", "email")),
+            {
+              status: 400,
+              headers: { "content-type": "application/fhir+json" },
+            },
+          ),
+      }),
+    );
+    await fillIn(user);
+    await user.click(screen.getByTestId("continue"));
+
+    expect(
+      await screen.findByTestId("email-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent("Email already registered");
+    expect(screen.queryByTestId("sign-up-error")).not.toBeInTheDocument();
+  }, 15000);
 
   it("removes the previous reasons as soon as the patient submits again", async () => {
     const user = userEvent.setup();
