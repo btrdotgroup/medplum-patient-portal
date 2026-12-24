@@ -1,5 +1,4 @@
 import type { Appointment } from "@medplum/fhirtypes";
-import { useCallback, useEffect } from "react";
 
 import { RECORD_SOURCE_TEXT } from "../../constants/record-source-text";
 import routes, {
@@ -11,11 +10,7 @@ import {
   useCarePlanContext,
   useRecordSourceContext,
 } from "../../contexts";
-import {
-  useRecordOwner,
-  useRecordSourceAnswers,
-  useSettledStatus,
-} from "../../hooks";
+import { useRecordSourceAnswers, useSettledStatus } from "../../hooks";
 import type { Fact, Nullable } from "../../types";
 import {
   describeActiveCarePlans,
@@ -26,6 +21,7 @@ import {
   summarizeCarePlan,
 } from "../../utilities";
 import { OVERVIEW_FACT_LABEL, OVERVIEW_NAME } from "./home-overview-text";
+import useHomeRequests from "./home-requests.hook";
 
 const SOURCE_COUNT_WORDS = {
   none: RECORD_SOURCE_TEXT.NO_SOURCES,
@@ -48,6 +44,7 @@ const describeNextVisit = (appointment: Nullable<Appointment>) =>
 interface HomeReads extends ReturnType<typeof useRecordSourceAnswers> {
   appointment: ReturnType<typeof useAppointmentContext>;
   carePlan: ReturnType<typeof useCarePlanContext>;
+  isRetrying: boolean;
   recordSource: ReturnType<typeof useRecordSourceContext>;
 }
 
@@ -104,16 +101,49 @@ const describeSections = ({
   },
 });
 
-const findOverviewError = ({
-  appointment,
-  carePlan,
-  recordSource,
-}: HomeReads) =>
-  carePlan.activeCarePlanCountError ??
-  recordSource.recordSourceNamesError ??
-  appointment.nextAppointmentError ??
-  carePlan.carePlanPreviewError ??
-  recordSource.lastReceivedError;
+const findRecordCheckError = ({ isRetrying, recordSource }: HomeReads) =>
+  recordSource.lastReceived === null && !isRetrying
+    ? recordSource.recordCheckError
+    : null;
+
+const findOverviewError = (reads: HomeReads) => {
+  const { appointment, carePlan, recordSource } = reads;
+  return (
+    carePlan.activeCarePlanCountError ??
+    recordSource.recordSourceNamesError ??
+    appointment.nextAppointmentError ??
+    carePlan.carePlanPreviewError ??
+    recordSource.lastReceivedError ??
+    findRecordCheckError(reads)
+  );
+};
+
+const hasLoaded = (reads: HomeReads): boolean => {
+  const { appointment, carePlan, isRetrying, sourceCountAnswer } = reads;
+  return (
+    !isRetrying &&
+    findOverviewError(reads) === null &&
+    ![
+      appointment.isNextAppointmentLoading,
+      carePlan.isActiveCarePlanCountLoading,
+      carePlan.isCarePlanPreviewLoading,
+      sourceCountAnswer.isLoading,
+    ].includes(true)
+  );
+};
+
+const isRecordOnScreen = ({ appointment, carePlan }: HomeReads): boolean =>
+  Boolean(
+    appointment.nextAppointment ||
+    carePlan.activeCarePlanCount ||
+    carePlan.carePlanPreview?.length,
+  );
+
+const isRecordEmpty = (reads: HomeReads): boolean =>
+  hasLoaded(reads) &&
+  reads.recordSource.lastReceived === null &&
+  reads.recordSource.hasRecords === false &&
+  !isRecordOnScreen(reads);
 
 const useOverviewStatus = (
   reads: HomeReads,
@@ -151,50 +181,23 @@ const useOverviewStatus = (
 };
 
 const useHomeOverview = () => {
-  const { patientReference } = useRecordOwner();
-  const appointment = useAppointmentContext();
-  const carePlan = useCarePlanContext();
-  const recordSource = useRecordSourceContext();
-  const recordSourceAnswers = useRecordSourceAnswers();
-  const { countActiveCarePlans, listCarePlanPreview } = carePlan;
-  const { getNextAppointment } = appointment;
-  const { findLastReceived, listRecordSourceNames } = recordSource;
-
-  const loadOverview = useCallback(async () => {
-    await Promise.allSettled([
-      countActiveCarePlans(patientReference),
-      getNextAppointment(patientReference),
-      listRecordSourceNames({ patientReference }),
-      listCarePlanPreview({ patientReference }),
-      findLastReceived({ patientReference }),
-    ]);
-  }, [
-    countActiveCarePlans,
-    findLastReceived,
-    getNextAppointment,
-    listCarePlanPreview,
-    listRecordSourceNames,
-    patientReference,
-  ]);
-
-  useEffect(() => {
-    void loadOverview();
-  }, [loadOverview]);
-
+  const { isRetrying, retryOverview } = useHomeRequests();
   const reads: HomeReads = {
-    appointment,
-    carePlan,
-    recordSource,
-    ...recordSourceAnswers,
+    appointment: useAppointmentContext(),
+    carePlan: useCarePlanContext(),
+    isRetrying,
+    recordSource: useRecordSourceContext(),
+    ...useRecordSourceAnswers(),
   };
   const facts = describeFacts(reads);
   const status = useOverviewStatus(reads, facts);
 
   return {
     ...describeSections(reads),
-    loadOverview,
+    isRecordEmpty: isRecordEmpty(reads),
     overview: { ...facts, status },
     overviewErrorMessage: findOverviewError(reads)?.message,
+    retryOverview,
   };
 };
 

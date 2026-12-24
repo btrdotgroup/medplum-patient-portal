@@ -66,6 +66,7 @@ import {
   interceptSearches,
   mapleDental,
   networkFailure,
+  newPatient,
   oakDermatology,
   readSearchRequest,
 } from "../../test-medplum";
@@ -647,6 +648,44 @@ describe("PatientSwitcher", () => {
     expect(
       await screen.findByTestId("health-profile-active-prescriptions"),
     ).toHaveTextContent("2 active prescriptions");
+  });
+
+  it("welcomes the account on its own empty record, and not on a dependent's empty record, of which it asks only what was received", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: newPatient });
+    answerPatientSearches(medplum, [newPatient as WithId<Patient>, theo]);
+    const executeBatch = vi.spyOn(medplum, "executeBatch");
+    renderRoutes(medplum);
+    expect(await screen.findByTestId("home-welcome-text")).toHaveTextContent(
+      "Welcome, Riley.",
+    );
+
+    await choosePatient(user, "Theo Synthetic · Record you manage");
+
+    expect(await screen.findByTestId("home-record-owner")).toHaveTextContent(
+      /^Record you manage · Theo Synthetic$/,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("home-overview-status").textContent).toBe(
+        "The overview has loaded.",
+      ),
+    );
+    expect(await screen.findByTestId("current-care-empty")).toBeInTheDocument();
+    expect(await screen.findByTestId("last-received")).toHaveTextContent(
+      /^No records received yet\.$/,
+    );
+    expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+    expect(
+      executeBatch.mock.calls.filter(([bundle]) =>
+        bundle.entry?.some(({ request }) =>
+          decodeURIComponent(request?.url ?? "").includes(
+            getReferenceString(theo),
+          ),
+        ),
+      ),
+    ).toHaveLength(1);
+    await choosePatient(user, "Riley Synthetic · My record");
+    expect(await screen.findByTestId("home-welcome")).toBeInTheDocument();
   });
 
   it("counts the dependent's own sources on Health profile once the account chooses them, never the account's, and names the section for them", async () => {

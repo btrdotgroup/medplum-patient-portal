@@ -168,12 +168,13 @@ These apply to every requirement below.
 - **Description:** One page that tells the patient where they stand and what to do next.
 - **User flow:** After sign-in, Home shows, from top to bottom:
   1. A greeting with a one-line status, such as "Your skin-care review is next. One medicine needs confirmation.", and "Book appointment".
-  2. Three summaries: current care (ongoing care plans), available sources, and the next visit.
-  3. Next steps: "Prepare for visit" and "Review medication".
-  4. Current care: each care plan with its clinic, date, clinician and status.
-  5. The health profile, with a link to browse records.
-  6. "Understand your records": questions for the assistant (FR14).
-  7. Connected records: when records were last received, a note that the record may be incomplete, and "Manage connections".
+  2. While the patient has no records yet, a short welcome: their account is ready, and records appear as the clinics and hospitals they visit are connected ([decision 0039](decisions/0039-welcome-while-the-record-is-empty.md)).
+  3. Three summaries: current care (ongoing care plans), available sources, and the next visit.
+  4. Next steps: "Prepare for visit" and "Review medication".
+  5. Current care: each care plan with its clinic, date, clinician and status.
+  6. The health profile, with a link to browse records.
+  7. "Understand your records": questions for the assistant (FR14).
+  8. Connected records: when records were last received, a note that the record may be incomplete, and "Manage connections".
 - **Acceptance criteria:**
   - AC1: Eleanor sees "1 ongoing plan", "4 sources", and her next visit at Oak Dermatology.
   - AC2: Current care lists Eczema care (Oak Dermatology, Dr. Mira Chen, Active) and Dental checkup (Maple Dental, Dr. Lena Park, Completed).

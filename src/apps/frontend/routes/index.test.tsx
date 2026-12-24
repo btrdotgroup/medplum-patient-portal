@@ -563,7 +563,7 @@ describe("ApplicationRoutes", () => {
     expect(router.state.location.pathname).toBe(routes.HOME);
   });
 
-  it("takes a new patient from creating an account to an empty Home without adding a history entry", async () => {
+  it("takes a new patient from creating an account to an empty Home that welcomes them by the name they gave, without adding a history entry", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: null });
     mockSignUp(medplum);
@@ -582,6 +582,12 @@ describe("ApplicationRoutes", () => {
     );
     expect(await screen.findByTestId("next-visit")).toHaveTextContent(
       "None booked",
+    );
+    expect(await screen.findByTestId("home-welcome-heading")).toHaveTextContent(
+      /^Your account is ready$/,
+    );
+    expect(screen.getByTestId("home-welcome-text")).toHaveTextContent(
+      /^Welcome, Riley\. Your records appear here as the clinics and hospitals you visit are connected\. Each record names its source\.$/,
     );
     expect(router.state.location.pathname).toBe(routes.HOME);
     expect(router.state.historyAction).toBe("REPLACE");

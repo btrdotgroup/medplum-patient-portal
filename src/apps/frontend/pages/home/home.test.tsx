@@ -7,11 +7,13 @@ import {
   parseSearchRequest,
 } from "@medplum/core";
 import type {
+  Bundle,
   CarePlan,
   Condition,
   HumanName,
   List,
   MedicationRequest,
+  Resource,
 } from "@medplum/fhirtypes";
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import {
@@ -23,24 +25,36 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import constant from "../../constants";
 import { DATE_FORMAT } from "../../constants/date-format";
 import {
+  ALLERGY_INTOLERANCE_CLINICAL_STATUS,
+  APPOINTMENT_PARTICIPANT_STATUS,
   APPOINTMENT_STATUS,
   CARE_PLAN_INTENT,
   CARE_PLAN_STATUS,
+  CARE_TEAM_STATUS,
+  CODE_SYSTEM,
+  CONDITION_CLINICAL_STATUS,
+  DIAGNOSTIC_REPORT_STATUS,
+  GOAL_LIFECYCLE_STATUS,
   HUMAN_NAME_USE,
+  IMMUNIZATION_STATUS,
   LIST_MODE,
   LIST_STATUS,
   MEDICATION_REQUEST_INTENT,
   MEDICATION_REQUEST_STATUS,
+  OBSERVATION_STATUS,
   PATIENT_RECORD_SEARCHES,
+  PROCEDURE_STATUS,
   RESOURCE_TYPE,
   SEARCH_PARAMETER,
   SEARCH_TOTAL,
   SEARCH_VALUE_SEPARATOR,
+  SERVICE_REQUEST_INTENT,
+  SERVICE_REQUEST_STATUS,
 } from "../../constants/fhir";
 import routes, {
   APPOINTMENTS_TAB,
@@ -68,6 +82,8 @@ import {
 } from "../../test-load-status";
 import {
   addListedOrganizations,
+  assertValidResource,
+  codeFrom,
   createAppointment,
   createCarePlan,
   createRecordSources,
@@ -78,6 +94,7 @@ import {
   leaveOutReceivedRecords,
   mapleDental,
   networkFailure,
+  newPatient,
   oakDermatology,
   RECEIVED_AT,
   receiveRecordsAt,
@@ -181,6 +198,18 @@ const OVERVIEW_TEST_IDENTIFIERS = [
   "next-visit",
 ];
 
+const HOME_PART_TEST_IDENTIFIERS = [
+  ...OVERVIEW_TEST_IDENTIFIERS,
+  "current-care",
+  "last-received",
+];
+
+const waitUntilEveryPartHasLoaded = async () => {
+  for (const testIdentifier of HOME_PART_TEST_IDENTIFIERS) {
+    await screen.findByTestId(testIdentifier);
+  }
+};
+
 const nameHomeSearch = (resourceType: string, query: unknown): string => {
   if (resourceType === RESOURCE_TYPE.CARE_PLAN) {
     const isPreview = readSearchFilters(resourceType, query).some(
@@ -209,6 +238,29 @@ const controlHomeAnswers = (medplum: MockClient) => {
   return answers;
 };
 
+const RECORD_TYPES_WITH_PATIENT_PARAMETER = [
+  [RESOURCE_TYPE.ALLERGY_INTOLERANCE, SEARCH_PARAMETER.PATIENT],
+  [RESOURCE_TYPE.APPOINTMENT, SEARCH_PARAMETER.PATIENT],
+  [RESOURCE_TYPE.CARE_PLAN, SEARCH_PARAMETER.SUBJECT],
+  [RESOURCE_TYPE.CARE_TEAM, SEARCH_PARAMETER.PATIENT],
+  [RESOURCE_TYPE.CONDITION, SEARCH_PARAMETER.PATIENT],
+  [RESOURCE_TYPE.DIAGNOSTIC_REPORT, SEARCH_PARAMETER.PATIENT],
+  [RESOURCE_TYPE.GOAL, SEARCH_PARAMETER.PATIENT],
+  [RESOURCE_TYPE.IMMUNIZATION, SEARCH_PARAMETER.PATIENT],
+  [RESOURCE_TYPE.MEDICATION_REQUEST, SEARCH_PARAMETER.PATIENT],
+  [RESOURCE_TYPE.OBSERVATION, SEARCH_PARAMETER.PATIENT],
+  [RESOURCE_TYPE.PROCEDURE, SEARCH_PARAMETER.PATIENT],
+  [RESOURCE_TYPE.SERVICE_REQUEST, SEARCH_PARAMETER.PATIENT],
+] as const;
+
+const listBatchSearches = (bundle: Bundle) =>
+  (bundle.entry ?? []).map(({ request }) => {
+    const { filters, sortRules, count, resourceType } = parseSearchRequest(
+      request?.url ?? "",
+    );
+    return { count, filters, resourceType, sortRules };
+  });
+
 const createOverviewRecord = async (medplum: MockClient) => {
   await createCarePlan(medplum, CARE_PLAN_STATUS.ACTIVE);
   await createRecordSources(medplum, [oakDermatology]);
@@ -221,13 +273,7 @@ const createOverviewRecord = async (medplum: MockClient) => {
 
 const returnToHome = async (medplum: MockClient, whileAway: () => void) => {
   const { rerender } = render(homeInsideProviders(medplum));
-  for (const testIdentifier of [
-    ...OVERVIEW_TEST_IDENTIFIERS,
-    "current-care",
-    "last-received",
-  ]) {
-    await screen.findByTestId(testIdentifier);
-  }
+  await waitUntilEveryPartHasLoaded();
   rerender(homeInsideProviders(medplum, false));
   whileAway();
   rerender(homeInsideProviders(medplum));
@@ -919,6 +965,7 @@ describe("Home", () => {
 
   it("asks for the newest record of each type the patient may read, in one batch, limited to the patient", async () => {
     const medplum = new MockClient({ profile: HomerSimpson });
+    await createPlan(medplum, { meta: { source: oakDermatology.address } });
     const executeBatch = vi.spyOn(medplum, "executeBatch");
 
     renderHome(medplum);
@@ -926,28 +973,8 @@ describe("Home", () => {
 
     expect(executeBatch).toHaveBeenCalledTimes(1);
     const [[bundle]] = executeBatch.mock.calls;
-    expect(
-      (bundle.entry ?? []).map(({ request }) => {
-        const { filters, sortRules, count, resourceType } = parseSearchRequest(
-          request?.url ?? "",
-        );
-        return { count, filters, resourceType, sortRules };
-      }),
-    ).toEqual(
-      [
-        [RESOURCE_TYPE.ALLERGY_INTOLERANCE, SEARCH_PARAMETER.PATIENT],
-        [RESOURCE_TYPE.APPOINTMENT, SEARCH_PARAMETER.PATIENT],
-        [RESOURCE_TYPE.CARE_PLAN, SEARCH_PARAMETER.SUBJECT],
-        [RESOURCE_TYPE.CARE_TEAM, SEARCH_PARAMETER.PATIENT],
-        [RESOURCE_TYPE.CONDITION, SEARCH_PARAMETER.PATIENT],
-        [RESOURCE_TYPE.DIAGNOSTIC_REPORT, SEARCH_PARAMETER.PATIENT],
-        [RESOURCE_TYPE.GOAL, SEARCH_PARAMETER.PATIENT],
-        [RESOURCE_TYPE.IMMUNIZATION, SEARCH_PARAMETER.PATIENT],
-        [RESOURCE_TYPE.MEDICATION_REQUEST, SEARCH_PARAMETER.PATIENT],
-        [RESOURCE_TYPE.OBSERVATION, SEARCH_PARAMETER.PATIENT],
-        [RESOURCE_TYPE.PROCEDURE, SEARCH_PARAMETER.PATIENT],
-        [RESOURCE_TYPE.SERVICE_REQUEST, SEARCH_PARAMETER.PATIENT],
-      ].map(([resourceType, code]) => ({
+    expect(listBatchSearches(bundle)).toEqual(
+      RECORD_TYPES_WITH_PATIENT_PARAMETER.map(([resourceType, code]) => ({
         count: 1,
         filters: [
           {
@@ -1820,6 +1847,484 @@ describe("Home, the status of the overview", () => {
       ).toBeInTheDocument();
       await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
       expect(statuses).toEqual([LOADING_STATUS, LOADED_STATUS]);
+    },
+  );
+});
+
+describe("Home, the welcome while the record is empty", () => {
+  type PatientRecordType =
+    (typeof PATIENT_RECORD_SEARCHES)[number]["resourceType"];
+
+  const riley = createReference(newPatient);
+
+  const RECORD_NOT_SHOWN_ON_HOME: Record<PatientRecordType, Resource> = {
+    [RESOURCE_TYPE.ALLERGY_INTOLERANCE]: {
+      resourceType: RESOURCE_TYPE.ALLERGY_INTOLERANCE,
+      patient: riley,
+      clinicalStatus: codeFrom(
+        CODE_SYSTEM.ALLERGY_INTOLERANCE_CLINICAL,
+        ALLERGY_INTOLERANCE_CLINICAL_STATUS.ACTIVE,
+      ),
+      code: { text: "Penicillin" },
+    },
+    [RESOURCE_TYPE.APPOINTMENT]: {
+      resourceType: RESOURCE_TYPE.APPOINTMENT,
+      status: APPOINTMENT_STATUS.CANCELLED,
+      participant: [
+        { actor: riley, status: APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED },
+      ],
+    },
+    [RESOURCE_TYPE.CARE_PLAN]: {
+      resourceType: RESOURCE_TYPE.CARE_PLAN,
+      status: CARE_PLAN_STATUS.DRAFT,
+      intent: CARE_PLAN_INTENT.PLAN,
+      subject: riley,
+    },
+    [RESOURCE_TYPE.CARE_TEAM]: {
+      resourceType: RESOURCE_TYPE.CARE_TEAM,
+      status: CARE_TEAM_STATUS.ACTIVE,
+      subject: riley,
+      participant: [{ member: doctor }],
+    },
+    [RESOURCE_TYPE.CONDITION]: {
+      resourceType: RESOURCE_TYPE.CONDITION,
+      subject: riley,
+      clinicalStatus: codeFrom(
+        CODE_SYSTEM.CONDITION_CLINICAL,
+        CONDITION_CLINICAL_STATUS.ACTIVE,
+      ),
+      code: { text: "Eczema" },
+    },
+    [RESOURCE_TYPE.DIAGNOSTIC_REPORT]: {
+      resourceType: RESOURCE_TYPE.DIAGNOSTIC_REPORT,
+      status: DIAGNOSTIC_REPORT_STATUS.FINAL,
+      code: { text: "Vitamin D" },
+      subject: riley,
+    },
+    [RESOURCE_TYPE.GOAL]: {
+      resourceType: RESOURCE_TYPE.GOAL,
+      lifecycleStatus: GOAL_LIFECYCLE_STATUS.ACTIVE,
+      description: { text: "Fewer eczema flare-ups" },
+      subject: riley,
+    },
+    [RESOURCE_TYPE.IMMUNIZATION]: {
+      resourceType: RESOURCE_TYPE.IMMUNIZATION,
+      status: IMMUNIZATION_STATUS.COMPLETED,
+      vaccineCode: { text: "Influenza vaccine" },
+      patient: riley,
+      occurrenceDateTime: "2025-10-06",
+    },
+    [RESOURCE_TYPE.MEDICATION_REQUEST]: {
+      resourceType: RESOURCE_TYPE.MEDICATION_REQUEST,
+      status: MEDICATION_REQUEST_STATUS.ACTIVE,
+      intent: MEDICATION_REQUEST_INTENT.ORDER,
+      medicationCodeableConcept: { text: "Triamcinolone 0.1% cream" },
+      subject: riley,
+    },
+    [RESOURCE_TYPE.OBSERVATION]: {
+      resourceType: RESOURCE_TYPE.OBSERVATION,
+      status: OBSERVATION_STATUS.FINAL,
+      code: { text: "Body weight" },
+      subject: riley,
+    },
+    [RESOURCE_TYPE.PROCEDURE]: {
+      resourceType: RESOURCE_TYPE.PROCEDURE,
+      status: PROCEDURE_STATUS.COMPLETED,
+      code: { text: "Skin biopsy" },
+      subject: riley,
+    },
+    [RESOURCE_TYPE.SERVICE_REQUEST]: {
+      resourceType: RESOURCE_TYPE.SERVICE_REQUEST,
+      status: SERVICE_REQUEST_STATUS.ACTIVE,
+      intent: SERVICE_REQUEST_INTENT.ORDER,
+      code: { text: "Patch testing" },
+      subject: riley,
+    },
+  };
+
+  const WHAT_COMES_NEXT =
+    "Your records appear here as the clinics and hospitals you visit are connected. Each record names its source.";
+
+  const bookVisit = (medplum: MockClient) =>
+    createAppointment(
+      medplum,
+      APPOINTMENT_STATUS.BOOKED,
+      daysFromNow(3, 10, 30),
+      {
+        participant: [
+          { actor: riley, status: APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED },
+        ],
+      },
+    );
+
+  const expectNoWelcomeOnceLoaded = async () => {
+    await waitUntilEveryPartHasLoaded();
+    expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+  };
+
+  beforeAll(() => {
+    Object.values(RECORD_NOT_SHOWN_ON_HOME).forEach(assertValidResource);
+  });
+
+  it("opens with a heading and a text that welcome the patient by name and say what comes next, read after the greeting and before the overview, outside every live region", async () => {
+    renderHome(new MockClient({ profile: newPatient }));
+
+    const welcome = await screen.findByTestId("home-welcome");
+    expect(welcome).toHaveRole("region");
+    expect(welcome).toHaveAccessibleName("Your account is ready");
+    expect(screen.getByTestId("home-welcome-heading").tagName).toBe("H2");
+    expect(screen.getByTestId("home-welcome-text").textContent).toBe(
+      `Welcome, Riley. ${WHAT_COMES_NEXT}`,
+    );
+    expect(
+      within(screen.getByTestId("home"))
+        .getAllByRole("heading")
+        .map(({ textContent }) => textContent),
+    ).toEqual([
+      "Hello, Riley",
+      "Your account is ready",
+      "Current care",
+      "Your health profile",
+      "Connected records",
+    ]);
+    expect(
+      welcome.compareDocumentPosition(screen.getByTestId("home-overview")),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expectOutsideEveryLiveRegion(welcome);
+  });
+
+  it("leaves what Home says of an empty record as it is below the welcome", async () => {
+    renderHome(new MockClient({ profile: newPatient }));
+
+    await screen.findByTestId("home-welcome");
+    expect(
+      HOME_PART_TEST_IDENTIFIERS.map(
+        (testIdentifier) => screen.getByTestId(testIdentifier).textContent,
+      ),
+    ).toEqual([
+      "No ongoing plans",
+      "No sources",
+      "None booked",
+      "No care plans available",
+      "No records received yet.",
+    ]);
+  });
+
+  it("welcomes a patient whose record has no name without one", async () => {
+    renderHome(new MockClient({ profile: { ...newPatient, name: undefined } }));
+
+    expect((await screen.findByTestId("home-welcome-text")).textContent).toBe(
+      `Welcome. ${WHAT_COMES_NEXT}`,
+    );
+  });
+
+  it.each(
+    PATIENT_RECORD_SEARCHES.flatMap(({ resourceType }) => [
+      { origin: "with no source", resourceType, source: undefined },
+      {
+        origin: "from a clinic",
+        resourceType,
+        source: oakDermatology.address,
+      },
+    ]),
+  )(
+    "shows no welcome to a patient whose only record is of type $resourceType, $origin",
+    async ({ resourceType, source }) => {
+      const medplum = new MockClient({ profile: newPatient });
+      await medplum.createResource<Resource>({
+        ...RECORD_NOT_SHOWN_ON_HOME[resourceType],
+        meta: { source },
+      });
+
+      renderHome(medplum);
+
+      await expectNoWelcomeOnceLoaded();
+    },
+  );
+
+  it("shows no welcome to a patient whose only record is a visit they booked, though no clinic has sent a record yet", async () => {
+    const medplum = new MockClient({ profile: newPatient });
+    await bookVisit(medplum);
+
+    renderHome(medplum);
+
+    await expectNoWelcomeOnceLoaded();
+    expect(screen.getByTestId("last-received")).toHaveTextContent(
+      /^No records received yet\.$/,
+    );
+  });
+
+  it("welcomes a patient with a connected source and no record yet, though another patient has one", async () => {
+    const medplum = new MockClient({ profile: newPatient });
+    await createRecordSources(medplum, [oakDermatology], riley);
+    includeListedOrganizations(medplum);
+    await createPlan(medplum, { subject: createReference(HomerSimpson) });
+
+    renderHome(medplum);
+
+    expect(await screen.findByTestId("home-welcome")).toBeInTheDocument();
+    expect(screen.getByTestId("available-sources")).toHaveTextContent(
+      /^1 source$/,
+    );
+  });
+
+  it("asks for the newest record of each type again, whatever its source, only once it finds that no source sent one", async () => {
+    const medplum = new MockClient({ profile: newPatient });
+    const executeBatch = vi.spyOn(medplum, "executeBatch");
+
+    renderHome(medplum);
+    await screen.findByTestId("home-welcome");
+
+    expect(executeBatch).toHaveBeenCalledTimes(2);
+    const [, [bundle]] = executeBatch.mock.calls;
+    expect(listBatchSearches(bundle)).toEqual(
+      RECORD_TYPES_WITH_PATIENT_PARAMETER.map(([resourceType, code]) => ({
+        count: 1,
+        filters: [
+          {
+            code,
+            operator: Operator.EQUALS,
+            value: getReferenceString(newPatient),
+          },
+        ],
+        resourceType,
+        sortRules: [{ code: SEARCH_PARAMETER.LAST_UPDATED, descending: true }],
+      })),
+    );
+  });
+
+  it.each(HOME_PART_TEST_IDENTIFIERS)(
+    "shows no welcome while only %s is still loading, and welcomes the patient once it has loaded",
+    async (lastTestIdentifier) => {
+      const medplum = new MockClient({ profile: newPatient });
+      const { holdAnswers, releaseAnswers } = controlHomeAnswers(medplum);
+      holdAnswers(lastTestIdentifier);
+
+      renderHome(medplum);
+      for (const testIdentifier of HOME_PART_TEST_IDENTIFIERS) {
+        await screen.findByTestId(
+          testIdentifier === lastTestIdentifier
+            ? `${testIdentifier}-loading`
+            : testIdentifier,
+        );
+      }
+
+      expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+      await releaseAnswers(lastTestIdentifier);
+      expect(await screen.findByTestId("home-welcome")).toBeInTheDocument();
+    },
+  );
+
+  it.each(HOME_PART_TEST_IDENTIFIERS)(
+    "shows no welcome when only %s cannot be read, and welcomes the patient once a retry reads it",
+    async (failingTestIdentifier) => {
+      const medplum = new MockClient({ profile: newPatient });
+      const { failingNames, holdAnswers, releaseAnswers } =
+        controlHomeAnswers(medplum);
+      failingNames.add(failingTestIdentifier);
+
+      renderHome(medplum);
+      for (const testIdentifier of HOME_PART_TEST_IDENTIFIERS) {
+        await screen.findByTestId(
+          testIdentifier === failingTestIdentifier
+            ? `${testIdentifier}-unavailable`
+            : testIdentifier,
+        );
+      }
+
+      expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+      failingNames.clear();
+      holdAnswers(failingTestIdentifier);
+      await tryAgain();
+      await waitUntilStatusMayChange();
+      expect(
+        screen.queryByTestId("home-overview-error"),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+      await releaseAnswers(failingTestIdentifier);
+      expect(await screen.findByTestId("home-welcome")).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("home-overview-error"),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("shows an error and no welcome, and still says that no records were received, when Home cannot learn whether there is any other record, until a retry tells it", async () => {
+    const medplum = new MockClient({ profile: newPatient });
+    const { answer, failingNames, holdAnswers, releaseAnswers } =
+      controlAnswers<string>();
+    let batchCount = 0;
+    interceptBatches(medplum, (executeBatch) => {
+      batchCount += 1;
+      return answer(
+        batchCount % 2 === 0 ? "record-check" : "last-received",
+        executeBatch,
+      );
+    });
+    failingNames.add("record-check");
+
+    renderHome(medplum);
+
+    expect(await screen.findByTestId("home-overview-error")).toHaveTextContent(
+      constant.DEFAULT_ERROR_MESSAGE,
+    );
+    expect(screen.getByTestId("last-received")).toHaveTextContent(
+      /^No records received yet\.$/,
+    );
+    expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+    failingNames.clear();
+    holdAnswers("last-received", "record-check");
+    await tryAgain();
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("home-overview-error"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+    await releaseAnswers("last-received");
+    expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+    await releaseAnswers("record-check");
+    expect(await screen.findByTestId("home-welcome")).toBeInTheDocument();
+  });
+
+  it("shows no error from asking whether there is any other record once a retry finds that a clinic has sent one", async () => {
+    const medplum = new MockClient({ profile: newPatient });
+    let batchCount = 0;
+    interceptBatches(medplum, (executeBatch) => {
+      batchCount += 1;
+      return batchCount === 2
+        ? Promise.reject(networkFailure())
+        : executeBatch();
+    });
+
+    renderHome(medplum);
+    await screen.findByTestId("home-overview-error");
+    await medplum.createResource<Resource>({
+      ...RECORD_NOT_SHOWN_ON_HOME[RESOURCE_TYPE.OBSERVATION],
+      meta: { source: oakDermatology.address },
+    });
+    await tryAgain();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("last-received")).toHaveTextContent("Received"),
+    );
+    await waitUntilStatusMayChange();
+    expect(screen.queryByTestId("home-overview-error")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+  });
+
+  it("shows no welcome until the last of two retries under way has answered", async () => {
+    const medplum = new MockClient({ profile: newPatient });
+    const { failingNames, holdAnswers, releaseAnswers } =
+      controlHomeAnswers(medplum);
+    await returnToHome(medplum, () => failingNames.add("active-care-plans"));
+    await screen.findByTestId("home-overview-error");
+    holdAnswers("next-visit");
+    await tryAgain();
+    await screen.findByTestId("home-overview-error");
+    failingNames.clear();
+    holdAnswers("current-care");
+    await tryAgain();
+    await releaseAnswers("next-visit");
+    await waitUntilStatusMayChange();
+
+    expect(screen.queryByTestId("home-overview-error")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+    await releaseAnswers("current-care");
+    expect(await screen.findByTestId("home-welcome")).toBeInTheDocument();
+  });
+
+  it("keeps the welcome on a return to Home until the patient's first record arrives", async () => {
+    const medplum = new MockClient({ profile: newPatient });
+    const { holdAnswers, releaseAnswers } = controlHomeAnswers(medplum);
+    const { rerender } = render(homeInsideProviders(medplum));
+    await screen.findByTestId("home-welcome");
+    rerender(homeInsideProviders(medplum, false));
+    await medplum.createResource<Resource>({
+      ...RECORD_NOT_SHOWN_ON_HOME[RESOURCE_TYPE.OBSERVATION],
+      meta: { source: oakDermatology.address },
+    });
+    holdAnswers("last-received");
+    rerender(homeInsideProviders(medplum));
+
+    expect(screen.getByTestId("home-welcome")).toBeInTheDocument();
+    await releaseAnswers("last-received");
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("last-received")).toHaveTextContent("Received");
+  });
+
+  it.each([
+    {
+      heldTestIdentifiers: ["active-care-plans", "current-care"],
+      recordName: "a booked visit",
+      createShownRecord: bookVisit,
+    },
+    {
+      heldTestIdentifiers: ["next-visit", "current-care"],
+      recordName: "a count of ongoing plans",
+      createShownRecord: (medplum: MockClient) =>
+        createCarePlan(medplum, CARE_PLAN_STATUS.ACTIVE, { subject: riley }),
+    },
+    {
+      heldTestIdentifiers: ["next-visit", "active-care-plans"],
+      recordName: "a plan under Current care",
+      createShownRecord: (medplum: MockClient) =>
+        createCarePlan(medplum, CARE_PLAN_STATUS.COMPLETED, { subject: riley }),
+    },
+  ])(
+    "takes the welcome away on a return to Home as soon as Home shows $recordName, before the other answers arrive",
+    async ({ createShownRecord, heldTestIdentifiers }) => {
+      const medplum = new MockClient({ profile: newPatient });
+      const { holdAnswers } = controlHomeAnswers(medplum);
+      const { rerender } = render(homeInsideProviders(medplum));
+      await screen.findByTestId("home-welcome");
+      rerender(homeInsideProviders(medplum, false));
+      await createShownRecord(medplum);
+      holdAnswers("last-received", ...heldTestIdentifiers);
+      rerender(homeInsideProviders(medplum));
+
+      expect(screen.getByTestId("home-welcome")).toBeInTheDocument();
+      await waitFor(() =>
+        expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument(),
+      );
+      expect(screen.getByTestId("last-received")).toHaveTextContent(
+        /^No records received yet\.$/,
+      );
+    },
+  );
+
+  it.each(HOME_PART_TEST_IDENTIFIERS)(
+    "takes the welcome away on a return to Home when %s cannot be read again, and brings it back once a retry reads it",
+    async (failingTestIdentifier) => {
+      const medplum = new MockClient({ profile: newPatient });
+      const { failingNames, holdAnswers, releaseAnswers } =
+        controlHomeAnswers(medplum);
+
+      await returnToHome(medplum, () =>
+        failingNames.add(failingTestIdentifier),
+      );
+
+      expect(screen.getByTestId("home-welcome")).toBeInTheDocument();
+      expect(
+        await screen.findByTestId("home-overview-error"),
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+      failingNames.clear();
+      holdAnswers(failingTestIdentifier);
+      await tryAgain();
+      await waitUntilStatusMayChange();
+      expect(
+        screen.queryByTestId("home-overview-error"),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+      await releaseAnswers(failingTestIdentifier);
+      expect(await screen.findByTestId("home-welcome")).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("home-overview-error"),
+      ).not.toBeInTheDocument();
     },
   );
 });

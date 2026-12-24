@@ -1,4 +1,3 @@
-import { Banner, KIND } from "baseui/banner";
 import { Block } from "baseui/block";
 import { StyledDivider } from "baseui/divider";
 import { ParagraphSmall } from "baseui/typography";
@@ -9,8 +8,10 @@ import ConnectedRecords from "./connected-records";
 import CurrentCare from "./current-care";
 import HealthProfileSection from "./health-profile-section";
 import HomeOverview from "./home-overview";
+import HomeOverviewError from "./home-overview-error";
 import useHomeOverview from "./home-overview.hook";
 import HomeTitle from "./home-title";
+import HomeWelcome from "./home-welcome";
 
 const Home: FC = () => {
   const {
@@ -20,9 +21,10 @@ const Home: FC = () => {
   const {
     connectedRecords,
     currentCare,
-    loadOverview,
+    isRecordEmpty,
     overview,
     overviewErrorMessage,
+    retryOverview,
   } = useHomeOverview();
 
   const greeting = givenName ? `Hello, ${givenName}` : "Hello";
@@ -39,21 +41,12 @@ const Home: FC = () => {
       </ParagraphSmall>
       <HomeTitle greeting={greeting} />
       {overviewErrorMessage ? (
-        <Block role="alert" data-testid="home-overview-error">
-          <Banner
-            kind={KIND.negative}
-            action={{ label: "Try again", onClick: loadOverview }}
-            overrides={{
-              Root: { props: { "aria-label": "Home overview error" } },
-              TrailingButtonContainer: {
-                props: { "data-testid": "home-overview-retry" },
-              },
-            }}
-          >
-            {overviewErrorMessage}
-          </Banner>
-        </Block>
+        <HomeOverviewError
+          message={overviewErrorMessage}
+          onRetry={retryOverview}
+        />
       ) : null}
+      {isRecordEmpty ? <HomeWelcome givenName={givenName} /> : null}
       <Block as={StyledDivider} margin="0" />
       <HomeOverview {...overview} />
       <Block as={StyledDivider} margin="0" />

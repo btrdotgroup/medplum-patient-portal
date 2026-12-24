@@ -11,6 +11,8 @@ export const RecordSourceProvider: FC<PropsWithChildren> = ({ children }) => {
     () => new RecordSourceService(medplum),
     [medplum],
   );
+  const { load: checkForRecords, state: recordCheckState } =
+    useAsynchronousResultState(recordSourceService.checkForRecords);
   const { load: listRecordSourceNames, state: recordSourceNamesState } =
     useAsynchronousResultState(recordSourceService.listRecordSourceNames);
   const { load: findLastReceived, state: lastReceivedState } =
@@ -18,15 +20,19 @@ export const RecordSourceProvider: FC<PropsWithChildren> = ({ children }) => {
 
   const value = useMemo(
     () => ({
+      checkForRecords,
       findLastReceived,
       lastReceivedState,
       listRecordSourceNames,
+      recordCheckState,
       recordSourceNamesState,
     }),
     [
+      checkForRecords,
       findLastReceived,
       lastReceivedState,
       listRecordSourceNames,
+      recordCheckState,
       recordSourceNamesState,
     ],
   );
