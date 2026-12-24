@@ -462,6 +462,7 @@ describe("Landing", () => {
     ["Pacific/Kiritimati", "2027-01-10T10:30:00Z", "Jan 25", "Jan 11, 2027"],
     ["Pacific/Pago_Pago", "2027-01-10T10:30:00Z", "Jan 23", "Jan 9, 2027"],
     ["America/Chicago", "2028-01-10T10:30:00Z", "Jan 24", "Jan 10, 2028"],
+    ["America/Chicago", "2026-12-24T18:00:00Z", "Jan 7, 2027", "Dec 24, 2026"],
   ])(
     "draws Home for a visitor in %s at %s with the day they are on as Last received",
     async (timeZone, now, nextVisitDay, lastReceived) => {

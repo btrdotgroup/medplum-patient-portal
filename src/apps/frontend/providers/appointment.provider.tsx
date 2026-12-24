@@ -1,10 +1,20 @@
 import { useMedplumContext } from "@medplum/react-hooks";
-import { useMemo, type FC, type PropsWithChildren } from "react";
+import {
+  useCallback,
+  useMemo,
+  useState,
+  type FC,
+  type PropsWithChildren,
+} from "react";
 
 import { AppointmentContext, AppointmentListContext } from "../contexts";
 import { useAsynchronousResult, useRecordSearch } from "../hooks";
 import { AppointmentService } from "../services";
-import type { AppointmentSearch } from "../types";
+import type {
+  AppointmentPage,
+  AppointmentSearch,
+  ListRecordsParameters,
+} from "../types";
 
 export const AppointmentProvider: FC<PropsWithChildren> = ({ children }) => {
   const { medplum } = useMedplumContext();
@@ -45,12 +55,22 @@ export const AppointmentListProvider: FC<PropsWithChildren> = ({
     () => new AppointmentService(medplum),
     [medplum],
   );
+  const [asOf] = useState(() => new Date().toISOString());
+  const listUpcomingAppointments = useCallback(
+    (parameters: ListRecordsParameters<AppointmentPage>) =>
+      appointmentService.listUpcomingAppointments({ ...parameters, asOf }),
+    [appointmentService, asOf],
+  );
+  const listPastAppointments = useCallback(
+    (parameters: ListRecordsParameters<AppointmentPage>) =>
+      appointmentService.listPastAppointments({ ...parameters, asOf }),
+    [appointmentService, asOf],
+  );
   const upcomingAppointments: AppointmentSearch = useRecordSearch(
-    appointmentService.listUpcomingAppointments,
+    listUpcomingAppointments,
   );
-  const pastAppointments: AppointmentSearch = useRecordSearch(
-    appointmentService.listPastAppointments,
-  );
+  const pastAppointments: AppointmentSearch =
+    useRecordSearch(listPastAppointments);
 
   const value = useMemo(
     () => ({ pastAppointments, upcomingAppointments }),

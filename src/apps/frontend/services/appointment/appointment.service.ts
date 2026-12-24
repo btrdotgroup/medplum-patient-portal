@@ -64,18 +64,15 @@ export default class AppointmentService extends MedplumService {
   listUpcomingAppointments = async (
     parameters: ListAppointmentsParameters,
   ): Promise<ServiceResponse<AppointmentPage>> => {
-    const askedAt = new Date().toISOString();
     const { includedResources, page } = await this.readAllPages(
       RESOURCE_TYPE.APPOINTMENT,
       AppointmentService.toVisitSearch(
         parameters,
         Operator.GREATER_THAN_OR_EQUALS,
-        askedAt,
       ),
     );
     return new ServiceResponse({
       ...page,
-      askedAt,
       locations: await this.addSites(
         page.resources,
         AppointmentService.mapLocations(includedResources),
@@ -87,16 +84,13 @@ export default class AppointmentService extends MedplumService {
   listPastAppointments = async (
     parameters: ListAppointmentsParameters,
   ): Promise<ServiceResponse<AppointmentPage>> => {
-    const askedAt =
-      parameters.previousPage?.askedAt ?? new Date().toISOString();
     const { includedResources, page } = await this.readNextPage(
       RESOURCE_TYPE.APPOINTMENT,
-      AppointmentService.toVisitSearch(parameters, Operator.LESS_THAN, askedAt),
+      AppointmentService.toVisitSearch(parameters, Operator.LESS_THAN),
       parameters.previousPage,
     );
     return new ServiceResponse({
       ...page,
-      askedAt,
       locations: await this.addSites(
         page.resources,
         new Map([
@@ -135,9 +129,8 @@ export default class AppointmentService extends MedplumService {
   }
 
   private static toVisitSearch(
-    { patientReference, recordFilter }: ListAppointmentsParameters,
+    { asOf, patientReference, recordFilter }: ListAppointmentsParameters,
     endOperator: Operator,
-    askedAt: string,
   ) {
     return {
       dateParameter: SEARCH_PARAMETER.DATE,
@@ -145,7 +138,7 @@ export default class AppointmentService extends MedplumService {
         ...AppointmentService.toVisitFilters(
           patientReference,
           endOperator,
-          askedAt,
+          asOf,
         ),
         ...MedplumService.toRecordFilters(recordFilter),
       ],
@@ -157,7 +150,7 @@ export default class AppointmentService extends MedplumService {
   private static toVisitFilters(
     patientReference: string,
     endOperator: Operator,
-    askedAt: string,
+    asOf: string,
   ): Filter[] {
     return [
       {
@@ -173,7 +166,7 @@ export default class AppointmentService extends MedplumService {
       {
         code: SEARCH_PARAMETER.END,
         operator: endOperator,
-        value: askedAt,
+        value: asOf,
       },
     ];
   }

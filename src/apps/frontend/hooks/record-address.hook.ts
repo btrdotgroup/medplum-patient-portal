@@ -1,15 +1,17 @@
 import { useMemo } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
-import { ROUTE_SEARCH_PARAMETER } from "../constants/routes";
+import {
+  OPENED_RECORD_SEARCH_PARAMETERS,
+  ROUTE_SEARCH_PARAMETER,
+} from "../constants/routes";
 import { usePatientContext } from "../contexts";
 import { addRecordIdentifier, readRecordIdentifier } from "../utilities";
 
 const RECORD_CHOICE_SEARCH_PARAMETERS = [
-  ROUTE_SEARCH_PARAMETER.PLAN,
+  ...OPENED_RECORD_SEARCH_PARAMETERS,
   ROUTE_SEARCH_PARAMETER.SEARCH,
   ROUTE_SEARCH_PARAMETER.SOURCE,
-  ROUTE_SEARCH_PARAMETER.VISIT,
 ];
 
 const removeRecordChoices = (searchParameters: URLSearchParams) => {

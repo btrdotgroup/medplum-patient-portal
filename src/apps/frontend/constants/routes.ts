@@ -37,6 +37,11 @@ export const ROUTE_SEARCH_PARAMETER = {
   VISIT: "visit",
 } as const;
 
+export const OPENED_RECORD_SEARCH_PARAMETERS = [
+  ROUTE_SEARCH_PARAMETER.PLAN,
+  ROUTE_SEARCH_PARAMETER.VISIT,
+] as const;
+
 export const APPOINTMENTS_TAB = {
   UPCOMING: { key: "upcoming", title: "Upcoming" },
   PAST: { key: "past-visits", title: "Past visits" },

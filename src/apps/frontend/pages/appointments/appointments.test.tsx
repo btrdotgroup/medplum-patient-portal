@@ -17,7 +17,14 @@ import type {
   ResourceType,
 } from "@medplum/fhirtypes";
 import { HomerSimpson, MockClient } from "@medplum/mock";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LightTheme } from "baseui";
 import {
@@ -35,16 +42,18 @@ import {
   SEARCH_ENTRY_MODE,
   SEARCH_PARAMETER,
 } from "../../constants/fhir";
-import routes from "../../constants/routes";
+import routes, { ROUTE_SEARCH_PARAMETER } from "../../constants/routes";
 import {
   AppointmentListProvider,
   BookingAccessProvider,
   PatientProvider,
   RecordSourceProvider,
 } from "../../providers";
+import { answerJustAfter, holdAnswer } from "../../test-late-answer";
 import {
   addListedOrganizations,
   createRecordSources,
+  harborLaboratory,
   interceptSearches,
   mapleDental,
   MINUTE_IN_MILLISECONDS,
@@ -57,7 +66,16 @@ import {
   searchAsServer,
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
-import { ALL_SOURCES, chooseRecordSource } from "../../test-record-filter";
+import {
+  buildRecordListSearch,
+  readShownAddressSearch,
+} from "../../test-record-address";
+import {
+  ALL_SOURCES,
+  chooseRecordSource,
+  isSearchOfEverySource,
+} from "../../test-record-filter";
+import { ShownAddressSearch } from "../../test-shown-address";
 import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
 import {
   EVERY_PAGE_TEST_TIME_LIMIT,
@@ -168,7 +186,7 @@ const createVisit = (
   description: string,
   start: string | undefined,
   overrides: Partial<Appointment> = {},
-): Promise<Appointment> =>
+): Promise<WithId<Appointment>> =>
   medplum.createResource<Appointment>({
     resourceType: RESOURCE_TYPE.APPOINTMENT,
     status: APPOINTMENT_STATUS.BOOKED,
@@ -182,6 +200,21 @@ const createVisit = (
     participant: [takePart(homer)],
     ...overrides,
   });
+
+const createDailyVisits = async (
+  medplum: MockClient,
+  visitCount: number,
+  overrides: Partial<Appointment> = {},
+) => {
+  for (let index = 0; index < visitCount; index += 1) {
+    await createVisit(
+      medplum,
+      `Visit ${index + 1}`,
+      new Date(Date.UTC(2020, 0, 1 + index, 15)).toISOString(),
+      { status: APPOINTMENT_STATUS.FULFILLED, ...overrides },
+    );
+  }
+};
 
 const createEleanorsVisits = async (medplum: MockClient) => {
   await createRecordSources(medplum, [oakDermatology, mapleDental]);
@@ -252,6 +285,7 @@ const renderAppointments = (
         element: (
           <AppointmentListProvider>
             <Appointments />
+            <ShownAddressSearch />
           </AppointmentListProvider>
         ),
       },
@@ -328,6 +362,19 @@ const findVisitSearch = (
         ({ code, operator }) =>
           code === SEARCH_PARAMETER.END && operator === endOperator,
       ),
+    );
+
+const listVisitSearchMoments = (
+  medplum: MockClient,
+  calls: Parameters<MockClient["search"]>[],
+) =>
+  calls
+    .filter(([resourceType]) => resourceType === RESOURCE_TYPE.APPOINTMENT)
+    .map(
+      ([resourceType, query]) =>
+        readSearchRequest(medplum, resourceType, query).filters?.find(
+          ({ code }) => code === SEARCH_PARAMETER.END,
+        )?.value,
     );
 
 describe("Appointments", () => {
@@ -481,6 +528,55 @@ describe("Appointments", () => {
     ]);
   });
 
+  it("sets apart the places of a visit at two of them, and names a place listed twice once, on its card and in its details", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [oakDermatology]);
+    const oakOffice = await createPlace(
+      medplum,
+      oakDermatology.name,
+      "120 Example Lane",
+    );
+    const laboratoryOffice = await createPlace(
+      medplum,
+      harborLaboratory.name,
+      "45 Sample Street",
+    );
+    await createVisit(medplum, "Care review", "2026-11-03T16:30:00.000Z", {
+      meta: { source: oakDermatology.address },
+      participant: [
+        takePart(homer),
+        takePart(doctor),
+        takePart(createReference(oakOffice)),
+        takePart(createReference(laboratoryOffice)),
+        takePart(createReference(oakOffice)),
+      ],
+    });
+    answerVisitsAsServer(medplum);
+    renderAppointments(medplum);
+    const places =
+      "120 Example Lane, Austin, TX · 45 Sample Street, Austin, TX";
+
+    const [card] = await listVisitCards(
+      screen.getByTestId(`${UPCOMING}-panel`),
+      UPCOMING,
+    );
+    await waitFor(() =>
+      expect(readCard(card, UPCOMING).place).toBe(
+        `Dr. Mira Synthetic · ${oakDermatology.name} · ${places}`,
+      ),
+    );
+    await user.click(within(card).getByTestId(`${UPCOMING}-record-view`));
+
+    const details = within(
+      await screen.findByTestId("appointment-dialog"),
+    ).getByTestId("appointment-details");
+    expect(
+      Array.from(details.children, ({ textContent }) => textContent).slice(-2),
+    ).toEqual(["Location", places]);
+  });
+
   it("lists upcoming visits soonest first, and past visits newest first on their own tab", async () => {
     receiveRecordsAt(RECEIVED_AT);
     const user = userEvent.setup();
@@ -576,6 +672,101 @@ describe("Appointments", () => {
         await readTabVisitTitles(await openTab(user, PAST_VISITS), PAST_VISITS),
       ).toEqual(pastTitles);
     },
+  );
+
+  it.each(
+    [
+      {
+        firstOpenedAt: "2026-11-03T15:55:00.000Z",
+        laterOpenedAt: "2026-11-03T16:05:00.000Z",
+        moment: "starts",
+      },
+      {
+        firstOpenedAt: "2026-11-03T16:29:00.000Z",
+        laterOpenedAt: "2026-11-03T16:31:00.000Z",
+        moment: "ends",
+      },
+    ].flatMap((openedAt) =>
+      [
+        { firstOpened: UPCOMING, laterOpened: PAST_VISITS },
+        { firstOpened: PAST_VISITS, laterOpened: UPCOMING },
+      ].map((opened) => ({ ...openedAt, ...opened })),
+    ),
+  )(
+    "lists a visit from 10:00 to 10:30 under Upcoming only, however often the patient changes tab or source, when $firstOpened is opened just before the visit $moment and $laterOpened just after",
+    async ({ firstOpened, firstOpenedAt, laterOpened, laterOpenedAt }) => {
+      receiveRecordsAt(firstOpenedAt);
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createRecordSources(medplum, [oakDermatology, mapleDental]);
+      await createVisit(medplum, "Care review", "2026-11-03T16:00:00.000Z", {
+        meta: { source: oakDermatology.address },
+      });
+      answerVisitsAsServer(medplum);
+      renderAppointments(
+        medplum,
+        `${routes.APPOINTMENTS}${buildRecordListSearch(firstOpened)}`,
+      );
+      const expectVisitUnderUpcomingOnly = async (tabKey: string) =>
+        expect(
+          await readTabVisitTitles(await openTab(user, tabKey), tabKey),
+        ).toEqual(tabKey === UPCOMING ? ["Care review"] : []);
+      await expectVisitUnderUpcomingOnly(firstOpened);
+      vi.setSystemTime(laterOpenedAt);
+
+      await expectVisitUnderUpcomingOnly(laterOpened);
+      await expectVisitUnderUpcomingOnly(firstOpened);
+      await chooseRecordSource(user, mapleDental.name);
+      await screen.findByTestId(`${firstOpened}-no-match`);
+      await chooseRecordSource(user, ALL_SOURCES);
+
+      await expectVisitUnderUpcomingOnly(firstOpened);
+      await expectVisitUnderUpcomingOnly(laterOpened);
+    },
+  );
+
+  it(
+    "splits both tabs, and every further page of past visits, at the moment the page opened, and at a new moment when the patient opens the page again",
+    async () => {
+      receiveRecordsAt(RECEIVED_AT);
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createDailyVisits(medplum, constant.SEARCH_PAGE_SIZE + 1);
+      const search = answerVisitsAsServer(medplum);
+      renderAppointments(medplum);
+      await screen.findByTestId(`${UPCOMING}-empty`);
+      vi.setSystemTime(Date.parse(RECEIVED_AT) + 30 * MINUTE_IN_MILLISECONDS);
+      await openTab(user, PAST_VISITS);
+      const moreButton = await screen.findByTestId(
+        `${PAST_VISITS}-more`,
+        {},
+        FIRST_PAGE_WAIT,
+      );
+      const openedAgainAt = new Date(
+        Date.parse(RECEIVED_AT) + 60 * MINUTE_IN_MILLISECONDS,
+      ).toISOString();
+      vi.setSystemTime(openedAgainAt);
+      await user.click(moreButton);
+      await waitFor(
+        () => expect(moreButton).not.toBeInTheDocument(),
+        FIRST_PAGE_WAIT,
+      );
+      expect(listVisitSearchMoments(medplum, search.mock.calls)).toEqual([
+        RECEIVED_AT,
+        RECEIVED_AT,
+        RECEIVED_AT,
+      ]);
+      cleanup();
+      search.mockClear();
+
+      renderAppointments(medplum);
+
+      await screen.findByTestId(`${UPCOMING}-empty`);
+      expect(listVisitSearchMoments(medplum, search.mock.calls)).toEqual([
+        openedAgainAt,
+      ]);
+    },
+    EVERY_PAGE_TEST_TIME_LIMIT,
   );
 
   it("orders both tabs by when each visit starts, not by when it ends", async () => {
@@ -723,13 +914,7 @@ describe("Appointments", () => {
         end: "2026-10-28T21:09:59.999Z",
       });
       await createVisit(medplum, "Visit going on", "2026-10-28T21:05:00.000Z");
-      for (let index = 0; index < constant.SEARCH_PAGE_SIZE; index += 1) {
-        await createVisit(
-          medplum,
-          `Visit ${index + 1}`,
-          new Date(Date.UTC(2020, 0, 1 + index, 15)).toISOString(),
-        );
-      }
+      await createDailyVisits(medplum, constant.SEARCH_PAGE_SIZE);
       answerVisitsAsServer(medplum);
       renderAppointments(medplum, `${routes.APPOINTMENTS}?tab=${PAST_VISITS}`);
       const panel = screen.getByTestId(`${PAST_VISITS}-panel`);
@@ -794,7 +979,7 @@ describe("Appointments", () => {
     ).toEqual(["Eczema visit"]);
   });
 
-  it("asks Medplum for the patient's own visits, other than those entered in error, split by when each visit ends, at the moment it asks, with each visit's place, and without its cache", async () => {
+  it("asks Medplum for the patient's own visits, other than those entered in error, split by when each visit ends, at the moment the page opened, with each visit's place, and without its cache", async () => {
     receiveRecordsAt(RECEIVED_AT);
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
@@ -1013,16 +1198,7 @@ describe("Appointments", () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
     const visitCount = constant.SEARCH_PAGE_SIZE + 1;
-    for (let index = 0; index < visitCount; index += 1) {
-      await createVisit(
-        medplum,
-        `Visit ${index + 1}`,
-        new Date(Date.UTC(2020, 0, 1 + index, 15)).toISOString(),
-        {
-          status: APPOINTMENT_STATUS.FULFILLED,
-        },
-      );
-    }
+    await createDailyVisits(medplum, visitCount);
     let areVisitsReachable = true;
     answerVisitsAsServer(medplum, async (resourceType) => {
       if (resourceType === RESOURCE_TYPE.APPOINTMENT && !areVisitsReachable) {
@@ -1056,21 +1232,12 @@ describe("Appointments", () => {
     expect(screen.queryByTestId("appointments-error")).not.toBeInTheDocument();
   });
 
-  it("lists the past visits as they were when the tab first asked, on every page, when a visit ends between two pages", async () => {
+  it("lists the past visits as they were when the page opened, on every page, when a visit ends between two pages", async () => {
     receiveRecordsAt(RECEIVED_AT);
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
     const visitCount = constant.SEARCH_PAGE_SIZE + 1;
-    for (let index = 0; index < visitCount; index += 1) {
-      await createVisit(
-        medplum,
-        `Visit ${index + 1}`,
-        new Date(Date.UTC(2020, 0, 1 + index, 15)).toISOString(),
-        {
-          status: APPOINTMENT_STATUS.FULFILLED,
-        },
-      );
-    }
+    await createDailyVisits(medplum, visitCount);
     await createVisit(medplum, "Hospital stay", "2019-12-01T15:00:00.000Z", {
       end: new Date(
         Date.parse(RECEIVED_AT) + 30 * MINUTE_IN_MILLISECONDS,
@@ -1284,7 +1451,7 @@ describe("Appointments", () => {
     expect(router.state.location.search).toBe(`?tab=${PAST_VISITS}`);
   });
 
-  it("opens nothing for a visit the address names that is not on the open tab, and drops it from the address when the patient changes tab", async () => {
+  it("opens nothing for a visit the address names that is not on the open tab, drops it from the address once the tab has loaded, and lists it unopened on its own tab", async () => {
     receiveRecordsAt(RECEIVED_AT);
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
@@ -1296,6 +1463,9 @@ describe("Appointments", () => {
     );
     await listVisitCards(screen.getByTestId(`${UPCOMING}-panel`), UPCOMING);
     expect(screen.queryByTestId("appointment-dialog")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(readShownAddressSearch()).toBe(buildRecordListSearch(UPCOMING)),
+    );
 
     const pastPanel = await openTab(user, PAST_VISITS);
 
@@ -1303,6 +1473,256 @@ describe("Appointments", () => {
       "Eczema visit",
     );
     expect(router.state.location.search).toBe(`?tab=${PAST_VISITS}`);
+    expect(screen.queryByTestId("appointment-dialog")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      event: "asks for more past visits",
+      lookForVisit: async (user: User) =>
+        user.click(screen.getByTestId(`${PAST_VISITS}-more`)),
+    },
+    {
+      event: "chooses the visit's source",
+      lookForVisit: async (user: User) =>
+        chooseRecordSource(user, mapleDental.name),
+    },
+  ])(
+    "forgets a visit from a later page of past visits once a reload has listed the first page, and opens nothing when the patient $event",
+    async ({ lookForVisit }) => {
+      receiveRecordsAt(RECEIVED_AT);
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createRecordSources(medplum, [oakDermatology, mapleDental]);
+      const dentalCheckup = await createVisit(
+        medplum,
+        "Dental checkup",
+        "2019-04-08T19:00:00.000Z",
+        { meta: { source: mapleDental.address } },
+      );
+      await createDailyVisits(medplum, constant.SEARCH_PAGE_SIZE, {
+        meta: { source: oakDermatology.address },
+      });
+      answerVisitsAsServer(medplum);
+      const router = renderAppointments(
+        medplum,
+        `${routes.APPOINTMENTS}${buildRecordListSearch(PAST_VISITS)}`,
+      );
+      await user.click(
+        await screen.findByTestId(`${PAST_VISITS}-more`, {}, FIRST_PAGE_WAIT),
+      );
+      const panel = screen.getByTestId(`${PAST_VISITS}-panel`);
+      await waitFor(
+        async () =>
+          expect((await listVisitTitles(panel, PAST_VISITS)).at(-1)).toBe(
+            "Dental checkup",
+          ),
+        FIRST_PAGE_WAIT,
+      );
+      const oldestCard = (await listVisitCards(panel, PAST_VISITS)).at(-1);
+      await user.click(
+        within(oldestCard as HTMLElement).getByTestId(
+          `${PAST_VISITS}-record-view`,
+        ),
+      );
+      await screen.findByTestId("appointment-dialog", {}, FIRST_PAGE_WAIT);
+      const openedAddress = router.state.location;
+      expect(openedAddress.search).toBe(
+        buildRecordListSearch(PAST_VISITS, {
+          [ROUTE_SEARCH_PARAMETER.VISIT]: dentalCheckup.id,
+        }),
+      );
+      cleanup();
+
+      renderAppointments(medplum, openedAddress);
+
+      await screen.findByTestId(`${PAST_VISITS}-more`, {}, FIRST_PAGE_WAIT);
+      await waitFor(
+        () =>
+          expect(readShownAddressSearch()).toBe(
+            buildRecordListSearch(PAST_VISITS),
+          ),
+        FIRST_PAGE_WAIT,
+      );
+      await lookForVisit(user);
+      await waitFor(
+        async () =>
+          expect(
+            (
+              await listVisitTitles(
+                screen.getByTestId(`${PAST_VISITS}-panel`),
+                PAST_VISITS,
+              )
+            ).at(-1),
+          ).toBe("Dental checkup"),
+        FIRST_PAGE_WAIT,
+      );
+      expect(
+        screen.queryByTestId("appointment-dialog"),
+      ).not.toBeInTheDocument();
+      expect(
+        new URLSearchParams(readShownAddressSearch() ?? "").has(
+          ROUTE_SEARCH_PARAMETER.VISIT,
+        ),
+      ).toBe(false);
+    },
+    2 * EVERY_PAGE_TEST_TIME_LIMIT,
+  );
+
+  it.each([
+    { answer: () => new Promise<void>(() => {}), notice: "loading" },
+    { answer: () => Promise.reject(networkFailure()), notice: "unavailable" },
+  ])(
+    "opens nothing when the patient chooses the source of a visit the address names while the list of every source is $notice",
+    async ({ answer, notice }) => {
+      receiveRecordsAt(RECEIVED_AT);
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { dentalCheckup } = await createEleanorsVisits(medplum);
+      answerVisitsAsServer(medplum, async (_, searchRequest) => {
+        if (isSearchOfEverySource(searchRequest, RESOURCE_TYPE.APPOINTMENT)) {
+          await answer();
+        }
+      });
+      const router = renderAppointments(
+        medplum,
+        `${routes.APPOINTMENTS}${buildRecordListSearch(PAST_VISITS, {
+          [ROUTE_SEARCH_PARAMETER.VISIT]: dentalCheckup.id,
+        })}`,
+      );
+      await screen.findByTestId(`${PAST_VISITS}-${notice}`);
+
+      await chooseRecordSource(user, mapleDental.name);
+
+      expect(
+        await listVisitTitles(
+          screen.getByTestId(`${PAST_VISITS}-panel`),
+          PAST_VISITS,
+        ),
+      ).toEqual(["Dental checkup"]);
+      expect(
+        screen.queryByTestId("appointment-dialog"),
+      ).not.toBeInTheDocument();
+      expect(
+        new URLSearchParams(router.state.location.search).has(
+          ROUTE_SEARCH_PARAMETER.VISIT,
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it("keeps a visit in the address while its list cannot be read, and opens it once the patient tries again", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { dentalCheckup } = await createEleanorsVisits(medplum);
+    let areVisitsReachable = false;
+    answerVisitsAsServer(medplum, async (resourceType) => {
+      if (resourceType === RESOURCE_TYPE.APPOINTMENT && !areVisitsReachable) {
+        throw networkFailure();
+      }
+    });
+    const address = buildRecordListSearch(PAST_VISITS, {
+      [ROUTE_SEARCH_PARAMETER.VISIT]: dentalCheckup.id,
+    });
+    const router = renderAppointments(
+      medplum,
+      `${routes.APPOINTMENTS}${address}`,
+    );
+    await screen.findByTestId(`${PAST_VISITS}-unavailable`);
+    expect(router.state.location.search).toBe(address);
+    areVisitsReachable = true;
+
+    await user.click(getRetryButton());
+
+    const dialog = await screen.findByTestId("appointment-dialog");
+    expect(within(dialog).getByTestId("appointment-details")).toHaveTextContent(
+      "VisitDental checkup",
+    );
+    expect(router.state.location.search).toBe(address);
+  });
+
+  it("opens a visit the address names with its source, though the sources are read after the page opens", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { dentalCheckup } = await createEleanorsVisits(medplum);
+    let releaseSources = () => {};
+    const sourcesReleased = new Promise<void>((resolve) => {
+      releaseSources = resolve;
+    });
+    let areSourcesHeld = false;
+    answerVisitsAsServer(medplum, async (resourceType) => {
+      if (resourceType === RESOURCE_TYPE.LIST && areSourcesHeld) {
+        await sourcesReleased;
+      }
+    });
+    renderAppointments(
+      medplum,
+      `${routes.APPOINTMENTS}${buildRecordListSearch(PAST_VISITS)}`,
+    );
+    await listVisitCards(
+      screen.getByTestId(`${PAST_VISITS}-panel`),
+      PAST_VISITS,
+    );
+    await chooseRecordSource(user, mapleDental.name);
+    const search = await waitFor(() => {
+      const sourceSearch = new URLSearchParams(readShownAddressSearch() ?? "");
+      expect(sourceSearch.has(ROUTE_SEARCH_PARAMETER.SOURCE)).toBe(true);
+      return sourceSearch;
+    });
+    search.set(ROUTE_SEARCH_PARAMETER.VISIT, dentalCheckup.id);
+    const address = `?${search}`;
+    cleanup();
+    areSourcesHeld = true;
+    const reloadedRouter = renderAppointments(
+      medplum,
+      `${routes.APPOINTMENTS}${address}`,
+    );
+    await screen.findByTestId(`${PAST_VISITS}-loading`);
+
+    releaseSources();
+
+    const dialog = await screen.findByTestId("appointment-dialog");
+    expect(within(dialog).getByTestId("appointment-details")).toHaveTextContent(
+      "VisitDental checkup",
+    );
+    expect(reloadedRouter.state.location.search).toBe(address);
+  });
+
+  it("keeps the tab the patient chooses just as the open tab's list arrives without the visit the address names", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { eczemaVisit } = await createEleanorsVisits(medplum);
+    const { release, released } = holdAnswer();
+    const search = answerVisitsAsServer(medplum, async (resourceType) => {
+      if (resourceType === RESOURCE_TYPE.APPOINTMENT) {
+        await released;
+      }
+    });
+    renderAppointments(
+      medplum,
+      `${routes.APPOINTMENTS}${buildRecordListSearch(UPCOMING, { [ROUTE_SEARCH_PARAMETER.VISIT]: eczemaVisit.id })}`,
+    );
+    await screen.findByTestId(`${UPCOMING}-loading`);
+
+    await answerJustAfter(
+      () => fireEvent.click(screen.getByTestId(`${PAST_VISITS}-tab`)),
+      release,
+      search,
+    );
+
+    expect(screen.getByTestId(`${PAST_VISITS}-tab`)).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(readShownAddressSearch()).toBe(buildRecordListSearch(PAST_VISITS));
+    expect(
+      await listVisitTitles(
+        screen.getByTestId(`${PAST_VISITS}-panel`),
+        PAST_VISITS,
+      ),
+    ).toContain("Eczema visit");
     expect(screen.queryByTestId("appointment-dialog")).not.toBeInTheDocument();
   });
 

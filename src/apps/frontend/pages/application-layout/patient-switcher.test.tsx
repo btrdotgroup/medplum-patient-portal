@@ -1012,11 +1012,15 @@ describe("PatientSwitcher", () => {
       { [ROUTE_SEARCH_PARAMETER.VISIT]: "synthetic-visit" },
     ],
   ])(
-    "leaves %s chosen on one record out of the address when the account chooses another, keeping the page and its tab",
+    "leaves %s chosen on one record out of the address when the account chooses another while the page's list loads, keeping the page and its tab",
     async (_choice, path, tabKey, recordChoices) => {
       const user = userEvent.setup();
       const medplum = new MockClient({ profile: HomerSimpson });
-      answerPatientSearches(medplum, [accountPatient, theo]);
+      interceptSearches(medplum, async (_search, resourceType, query) =>
+        resourceType === RESOURCE_TYPE.PATIENT
+          ? answerPatientPage(medplum, query, [accountPatient, theo], 2)
+          : new Promise(() => {}),
+      );
       const router = renderRoutes(medplum);
       await screen.findByTestId("patient-switcher");
       const tabSearch = new URLSearchParams({

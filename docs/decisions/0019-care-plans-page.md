@@ -1,6 +1,6 @@
 # 0019. The Care plans page
 
-Status: Accepted
+Status: Accepted; plans the address names superseded by [0038](0038-one-moment-and-address-in-step.md)
 Date: 2026-11-24
 
 ## Context
