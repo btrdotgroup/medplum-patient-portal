@@ -17,6 +17,7 @@ import type {
 } from "@medplum/fhirtypes";
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -1957,8 +1958,15 @@ describe("Home, the welcome while the record is empty", () => {
       },
     );
 
-  const expectNoWelcomeOnceLoaded = async () => {
+  const expectNoWelcomeOnceRecordsAreChecked = async (
+    executeBatch: ReturnType<typeof interceptBatches>,
+    expectedBatchCount: number,
+  ) => {
     await waitUntilEveryPartHasLoaded();
+    expect(executeBatch).toHaveBeenCalledTimes(expectedBatchCount);
+    await act(async () => {
+      await Promise.all(executeBatch.mock.results.map(({ value }) => value));
+    });
     expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
   };
 
@@ -2035,20 +2043,22 @@ describe("Home, the welcome while the record is empty", () => {
         ...RECORD_NOT_SHOWN_ON_HOME[resourceType],
         meta: { source },
       });
+      const executeBatch = vi.spyOn(medplum, "executeBatch");
 
       renderHome(medplum);
 
-      await expectNoWelcomeOnceLoaded();
+      await expectNoWelcomeOnceRecordsAreChecked(executeBatch, source ? 1 : 2);
     },
   );
 
   it("shows no welcome to a patient whose only record is a visit they booked, though no clinic has sent a record yet", async () => {
     const medplum = new MockClient({ profile: newPatient });
     await bookVisit(medplum);
+    const executeBatch = vi.spyOn(medplum, "executeBatch");
 
     renderHome(medplum);
 
-    await expectNoWelcomeOnceLoaded();
+    await expectNoWelcomeOnceRecordsAreChecked(executeBatch, 2);
     expect(screen.getByTestId("last-received")).toHaveTextContent(
       /^No records received yet\.$/,
     );
@@ -2108,6 +2118,7 @@ describe("Home, the welcome while the record is empty", () => {
             : testIdentifier,
         );
       }
+      await waitUntilStatusMayChange();
 
       expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
       await releaseAnswers(lastTestIdentifier);
@@ -2131,6 +2142,7 @@ describe("Home, the welcome while the record is empty", () => {
             : testIdentifier,
         );
       }
+      await waitUntilStatusMayChange();
 
       expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
       failingNames.clear();
@@ -2303,9 +2315,11 @@ describe("Home, the welcome while the record is empty", () => {
       const { failingNames, holdAnswers, releaseAnswers } =
         controlHomeAnswers(medplum);
 
-      await returnToHome(medplum, () =>
-        failingNames.add(failingTestIdentifier),
-      );
+      const { rerender } = render(homeInsideProviders(medplum));
+      await screen.findByTestId("home-welcome");
+      rerender(homeInsideProviders(medplum, false));
+      failingNames.add(failingTestIdentifier);
+      rerender(homeInsideProviders(medplum));
 
       expect(screen.getByTestId("home-welcome")).toBeInTheDocument();
       expect(

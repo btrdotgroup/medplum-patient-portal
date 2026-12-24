@@ -674,6 +674,7 @@ describe("PatientSwitcher", () => {
     expect(await screen.findByTestId("last-received")).toHaveTextContent(
       /^No records received yet\.$/,
     );
+    await waitUntilStatusMayChange();
     expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
     expect(
       executeBatch.mock.calls.filter(([bundle]) =>
