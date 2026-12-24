@@ -12,6 +12,7 @@ import ImmunizationService from "./immunization/immunization.service";
 import MedicationRequestService from "./medication-request/medication-request.service";
 import MedplumService from "./medplum/medplum.service";
 import ObservationService from "./observation/observation.service";
+import PasswordResetService from "./password-reset/password-reset.service";
 import PatientService from "./patient/patient.service";
 import ProcedureService from "./procedure/procedure.service";
 import RecordSourceService from "./record-source/record-source.service";
@@ -32,6 +33,7 @@ export {
   MedicationRequestService,
   MedplumService,
   ObservationService,
+  PasswordResetService,
   PatientService,
   ProcedureService,
   RecordSourceService,

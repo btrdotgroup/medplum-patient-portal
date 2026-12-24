@@ -87,6 +87,10 @@ export default class MedplumService {
     cache: "reload",
   };
 
+  static readonly sentOnceRequestOptions: MedplumRequestOptions = {
+    maxRetries: 0,
+  };
+
   medplumClient: MedplumClient;
 
   constructor(medplumClient: MedplumClient) {

@@ -110,10 +110,10 @@ const useSignOutAfterInactivity = () => {
     if (isUserAuthenticated || !isNoticeDueReference.current) {
       return;
     }
-    if (
+    const isNoticeShown =
       pathname === routes.SIGN_IN &&
-      hasRouteState(state, INACTIVITY_SIGN_OUT_STATE)
-    ) {
+      hasRouteState(state, INACTIVITY_SIGN_OUT_STATE);
+    if (isNoticeShown || pathname === routes.RESET_PASSWORD) {
       isNoticeDueReference.current = false;
       return;
     }

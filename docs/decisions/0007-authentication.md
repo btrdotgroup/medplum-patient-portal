@@ -1,6 +1,6 @@
 # 0007. Authentication
 
-Status: Accepted; sending no reCAPTCHA token superseded by [0036](0036-recaptcha-on-sign-up.md)
+Status: Accepted; sending no reCAPTCHA token superseded by [0036](0036-recaptcha-on-sign-up.md); extended by [0037](0037-password-reset.md), which decides password recovery
 Date: 2026-11-03
 
 ## Context

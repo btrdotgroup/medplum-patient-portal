@@ -1,6 +1,5 @@
 import {
   OperationOutcomeError,
-  type MedplumRequestOptions,
   type NewUserRequest,
   type ProfileResource,
 } from "@medplum/core";
@@ -18,9 +17,6 @@ import { replaceStorageItem } from "../../utilities";
 import MedplumService from "../medplum/medplum.service";
 import RecaptchaService from "../recaptcha/recaptcha.service";
 
-const SINGLE_USE_TOKEN_REQUEST_OPTIONS: MedplumRequestOptions = {
-  maxRetries: 0,
-};
 const SIGN_OUT_TIME_LIMIT_IN_MILLISECONDS = 5 * 1000;
 
 export default class AuthenticationService extends MedplumService {
@@ -131,7 +127,7 @@ export default class AuthenticationService extends MedplumService {
     const userResponse = await (recaptchaProof
       ? this.medplumClient.startNewUser(
           { ...newUser, ...recaptchaProof },
-          SINGLE_USE_TOKEN_REQUEST_OPTIONS,
+          MedplumService.sentOnceRequestOptions,
         )
       : this.medplumClient.startNewUser(newUser));
     return userResponse.login;

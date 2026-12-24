@@ -9,6 +9,7 @@ import "../pages/landing/landing.page";
 import { AuthenticationProvider } from "../providers";
 import { networkFailure } from "../test-medplum";
 import { watchPageReload } from "../test-page-reload";
+import { answerPosts } from "../test-password-reset";
 import { TestProviders } from "../test-providers";
 import {
   answerWithFirstFileOnly,
@@ -27,6 +28,7 @@ vi.mock("../configuration", () => ({
   configuration: {
     medplumServerAddress: "http://localhost:8103/",
     medplumProjectIdentifier: "test-project",
+    isPasswordResetEnabled: true,
     isSignUpEnabled: true,
     recaptchaSiteKey: "synthetic-site-key",
     demoPatients: [],
@@ -58,7 +60,7 @@ const expectNoPageContent = () => {
   expect(screen.queryByTestId("landing")).not.toBeInTheDocument();
 };
 
-describe("Google's reCAPTCHA outside the page to create an account", () => {
+describe("Google's reCAPTCHA outside the pages that need it", () => {
   let reload: ReturnType<typeof watchPageReload>;
 
   beforeEach(() => {
@@ -116,6 +118,77 @@ describe("Google's reCAPTCHA outside the page to create an account", () => {
     await waitFor(() => expect(reload).toHaveBeenCalledOnce());
     expect(router.state.location.pathname).toBe(routes.SIGN_IN);
     expectNoPageContent();
+  });
+
+  it.each([
+    ["sign-in-link", routes.SIGN_IN],
+    ["authentication-brand", routes.HOME],
+  ])(
+    "opens the next page afresh from the link %s of the page that asks for a reset",
+    async (testIdentifier, path) => {
+      const user = userEvent.setup();
+      const router = renderRoutes([routes.FORGOT_PASSWORD]);
+      await screen.findByTestId("send-link", {}, FIRST_PAGE_WAIT);
+      expect(findRecaptchaScripts()).toHaveLength(1);
+
+      await user.click(screen.getByTestId(testIdentifier));
+
+      await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      expect(router.state.location.pathname).toBe(path);
+      expectNoPageContent();
+    },
+  );
+
+  it("keeps the page that asks for a reset open when it is drawn again with Google's script in it", async () => {
+    const router = renderRoutes([routes.FORGOT_PASSWORD]);
+    await screen.findByTestId("send-link", {}, FIRST_PAGE_WAIT);
+    await answerWithRecaptcha();
+
+    await act(() => router.navigate(routes.FORGOT_PASSWORD));
+
+    expect(screen.getByTestId("send-link")).toBeInTheDocument();
+    expect(findRecaptchaScripts()).toHaveLength(1);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("asks Medplum for no link when the person leaves before Google gives a token", async () => {
+    silenceRecaptchaErrors();
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    const post = answerPosts(medplum);
+    let finishToken = (_token: string) => {};
+    renderRoutes([routes.FORGOT_PASSWORD], medplum);
+    await screen.findByTestId("send-link", {}, FIRST_PAGE_WAIT);
+    const recaptcha = await answerWithRecaptcha();
+    recaptcha.execute.mockReturnValue(
+      new Promise((resolve) => {
+        finishToken = resolve;
+      }),
+    );
+    await user.type(screen.getByTestId("email"), "riley@example.com{Enter}");
+    await waitFor(() => expect(recaptcha.execute).toHaveBeenCalledOnce());
+
+    await user.click(screen.getByTestId("sign-in-link"));
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    await act(async () => finishToken("synthetic-token"));
+
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("never leaves Google's script on the page that holds the link's secret", async () => {
+    const router = renderRoutes([
+      routes.RESET_PASSWORD,
+      routes.FORGOT_PASSWORD,
+    ]);
+    await screen.findByTestId("send-link", {}, FIRST_PAGE_WAIT);
+
+    await act(() => router.navigate(-1));
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expect(router.state.location.pathname).toBe(routes.RESET_PASSWORD);
+    expectNoPageContent();
+    expect(screen.queryByTestId("unusable-link")).not.toBeInTheDocument();
   });
 
   it("finishes creating the account before it opens afresh the page the person left for", async () => {
@@ -234,6 +307,13 @@ describe("Google's reCAPTCHA outside the page to create an account", () => {
     [routes.HOME, null, "landing"],
     [routes.HOME, HomerSimpson, "home-greeting"],
     [routes.SIGN_UP, HomerSimpson, "home-greeting"],
+    [routes.FORGOT_PASSWORD, HomerSimpson, "home-greeting"],
+    [routes.RESET_PASSWORD, null, "unusable-link"],
+    [
+      `${routes.RESET_PASSWORD}#request=synthetic-request&secret=synthetic-secret`,
+      null,
+      "save-password",
+    ],
   ])(
     "loads nothing from Google at %s for the profile %o",
     async (path, profile, testIdentifier) => {

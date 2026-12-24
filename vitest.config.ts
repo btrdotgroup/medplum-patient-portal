@@ -15,6 +15,7 @@ export default mergeConfig(
         VITE_MEDPLUM_PROJECT_IDENTIFIER: "test-project",
         VITE_SIGN_UP_ENABLED: "true",
         VITE_RECAPTCHA_SITE_KEY: "",
+        VITE_PASSWORD_RESET_ENABLED: "true",
       },
     },
   }),

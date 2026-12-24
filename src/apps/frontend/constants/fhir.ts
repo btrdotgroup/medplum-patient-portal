@@ -34,6 +34,7 @@ import type {
   SubscriptionChannel,
   TimingRepeat,
   User,
+  UserSecurityRequest,
 } from "@medplum/fhirtypes";
 
 export const RESOURCE_TYPE = {
@@ -600,6 +601,7 @@ export const SEARCH_PARAMETER = {
   ORGANIZATION: "organization",
   PATIENT: "patient",
   PROFILE: "profile",
+  PROFILE_TYPE: "profile-type",
   PROJECT: "project",
   RECORDED_DATE: "recorded-date",
   SCOPE: "scope",
@@ -607,6 +609,7 @@ export const SEARCH_PARAMETER = {
   START_DATE: "start-date",
   STATUS: "status",
   SUBJECT: "subject",
+  USER: "user",
   VACCINE_CODE: "vaccine-code",
   VERIFICATION_STATUS: "verification-status",
 } as const;
@@ -745,6 +748,12 @@ export const SUBSCRIPTION_INTERACTION = {
   DELETE: "delete",
   UPDATE: "update",
 } as const satisfies Record<string, BackgroundJobInteraction>;
+
+export const USER_SECURITY_REQUEST_TYPE = {
+  INVITE: "invite",
+  RESET: "reset",
+  VERIFY_EMAIL: "verify-email",
+} as const satisfies Record<string, UserSecurityRequest["type"]>;
 
 export const USER_MULTI_FACTOR_AUTHENTICATION_METHOD = {
   EMAIL: "email",

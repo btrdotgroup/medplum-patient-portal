@@ -2,14 +2,42 @@ import { Block } from "baseui/block";
 import { Card } from "baseui/card";
 import { StyledLink } from "baseui/link";
 import { HeadingMedium, LabelLarge } from "baseui/typography";
-import type { FC, PropsWithChildren } from "react";
+import { useEffect, useRef, type FC, type PropsWithChildren } from "react";
 
 import routes from "../../constants/routes";
+import { useHeadingFocus } from "../../hooks";
 import RouterLink from "../router-link/router-link";
 
 interface AuthenticationPageLayoutProperties {
   title: string;
 }
+
+const AuthenticationPageTitle: FC<AuthenticationPageLayoutProperties> = ({
+  title,
+}) => {
+  const headingReference = useHeadingFocus();
+  const shownTitleReference = useRef(title);
+
+  useEffect(() => {
+    if (shownTitleReference.current !== title) {
+      shownTitleReference.current = title;
+      headingReference.current?.focus();
+    }
+  }, [headingReference, title]);
+
+  return (
+    <HeadingMedium
+      ref={headingReference}
+      tabIndex={-1}
+      as="h1"
+      marginTop="0"
+      marginBottom="scale800"
+      data-testid="authentication-heading"
+    >
+      {title}
+    </HeadingMedium>
+  );
+};
 
 const AuthenticationPageLayout: FC<
   PropsWithChildren<AuthenticationPageLayoutProperties>
@@ -41,9 +69,7 @@ const AuthenticationPageLayout: FC<
         </StyledLink>
       </Block>
       <Card>
-        <HeadingMedium as="h1" marginTop="0" marginBottom="scale800">
-          {title}
-        </HeadingMedium>
+        <AuthenticationPageTitle title={title} />
         {children}
       </Card>
     </Block>

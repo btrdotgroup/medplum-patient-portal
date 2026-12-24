@@ -15,6 +15,7 @@ import { ImmunizationProvider } from "./immunization.provider";
 import { InactivityProvider } from "./inactivity.provider";
 import { MedicationRequestProvider } from "./medication-request.provider";
 import { ObservationProvider } from "./observation.provider";
+import { PasswordResetProvider } from "./password-reset.provider";
 import { PatientProvider } from "./patient.provider";
 import { ProcedureProvider } from "./procedure.provider";
 import { RecordSourceProvider } from "./record-source.provider";
@@ -38,6 +39,7 @@ export {
   InactivityProvider,
   MedicationRequestProvider,
   ObservationProvider,
+  PasswordResetProvider,
   PatientProvider,
   ProcedureProvider,
   RecordSourceProvider,

@@ -7,6 +7,7 @@ import {
   Appointments,
   BookAppointment,
   CarePlans,
+  ForgotPassword,
   HealthProfile,
   HealthRecords,
   Home,
@@ -15,6 +16,7 @@ import {
   PageError,
   PeopleAndAccess,
   RecordChoiceOutlet,
+  ResetPassword,
   SignIn,
   SignUp,
   TestResults,
@@ -36,6 +38,7 @@ import {
   InactivityProvider,
   MedicationRequestProvider,
   ObservationProvider,
+  PasswordResetProvider,
   PatientProvider,
   ProcedureProvider,
   RecordSourceProvider,
@@ -44,6 +47,28 @@ import {
 import { FreshPageAfterRecaptcha } from "./guards/fresh-page-after-recaptcha";
 import { ProtectedRoute } from "./guards/protected-route";
 import { PublicRoute } from "./guards/public-route";
+
+const FORGOT_PASSWORD_ROUTES = [
+  {
+    path: routes.FORGOT_PASSWORD,
+    element: (
+      <PasswordResetProvider>
+        <ForgotPassword />
+      </PasswordResetProvider>
+    ),
+  },
+];
+
+const RESET_PASSWORD_ROUTES = [
+  {
+    path: routes.RESET_PASSWORD,
+    element: (
+      <PasswordResetProvider>
+        <ResetPassword />
+      </PasswordResetProvider>
+    ),
+  },
+];
 
 export const routeObjects = [
   {
@@ -65,8 +90,14 @@ export const routeObjects = [
               ...(configuration.isSignUpEnabled
                 ? [{ path: routes.SIGN_UP, element: <SignUp /> }]
                 : []),
+              ...(configuration.isPasswordResetEnabled
+                ? FORGOT_PASSWORD_ROUTES
+                : []),
             ],
           },
+          ...(configuration.isPasswordResetEnabled
+            ? RESET_PASSWORD_ROUTES
+            : []),
           {
             element: <ProtectedRoute />,
             children: [

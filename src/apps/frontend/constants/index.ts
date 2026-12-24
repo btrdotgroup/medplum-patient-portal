@@ -22,7 +22,10 @@ const constant = {
   MEDPLUM_ACTIVE_LOGIN_STORAGE_KEY: "activeLogin",
   MEDPLUM_OTHER_STORAGE_KEYS: ["codeVerifier", "logins", "pkceState"],
   MEDPLUM_STORAGE_PREFIX: "medplum:",
+  NEW_PASSWORD_VALIDATION_ERROR: "Please enter a new password",
   PASSWORD_VALIDATION_ERROR: "Please enter your password",
+  PASSWORD_RESET_UNAVAILABLE_ERROR:
+    "We can't reset the password for this email here. Please contact your clinic.",
   PATIENT_SIGN_OUT_STORAGE_KEY: "patient-sign-out",
   RECAPTCHA_UNAVAILABLE_ERROR:
     "Google's reCAPTCHA, the check that you are a person, could not finish, so nothing was sent. Check your internet connection and any content blocker, then try again or reload the page.",
