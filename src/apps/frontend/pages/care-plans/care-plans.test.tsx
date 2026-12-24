@@ -7,6 +7,7 @@ import type {
 } from "@medplum/fhirtypes";
 import { MockClient, HomerSimpson } from "@medplum/mock";
 import {
+  cleanup,
   fireEvent,
   render,
   screen,
@@ -53,6 +54,7 @@ import {
   RecordSourceProvider,
   ServiceRequestProvider,
 } from "../../providers";
+import { answerJustAfter, holdAnswer } from "../../test-late-answer";
 import {
   assertValidResource,
   createCarePlan,
@@ -67,11 +69,21 @@ import {
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
 import {
+  buildRecordListSearch,
+  readShownAddressSearch,
+} from "../../test-record-address";
+import {
   ALL_SOURCES,
   answerAsServer,
   chooseRecordSource,
+  isSearchOfEverySource,
 } from "../../test-record-filter";
+import { ShownAddressSearch } from "../../test-shown-address";
 import { showDatesInChicago } from "../../test-time-zone";
+import {
+  EVERY_PAGE_TEST_TIME_LIMIT,
+  FIRST_PAGE_WAIT,
+} from "../../test-timeouts";
 import CarePlans from "./care-plans.page";
 
 const CURRENT_PLANS = CARE_PLANS_TAB.CURRENT.key;
@@ -98,6 +110,7 @@ const renderCarePlans = (
               <ServiceRequestProvider>
                 <CareTeamProvider>
                   <CarePlans />
+                  <ShownAddressSearch />
                 </CareTeamProvider>
               </ServiceRequestProvider>
             </GoalProvider>
@@ -630,7 +643,7 @@ describe("Care plans", () => {
     );
   });
 
-  it("opens nothing for a plan the address names that is not on the open tab, and drops it from the address when the patient changes tab", async () => {
+  it("opens nothing for a plan the address names that is not on the open tab, drops it from the address once the tab has loaded, and lists it unopened on its own tab", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
     const { dentalCheckup } = await createEleanorsPlans(medplum);
@@ -644,6 +657,11 @@ describe("Care plans", () => {
       CURRENT_PLANS,
     );
     expect(screen.queryByTestId("care-plan-dialog")).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(readShownAddressSearch()).toBe(
+        buildRecordListSearch(CURRENT_PLANS),
+      ),
+    );
 
     const pastPanel = await openTab(user, PAST_PLANS);
 
@@ -653,6 +671,201 @@ describe("Care plans", () => {
       ),
     ).toEqual(["Dental checkup"]);
     expect(router.state.location.search).toBe(`?tab=${PAST_PLANS}`);
+    expect(screen.queryByTestId("care-plan-dialog")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      event: "asks for more plans",
+      lookForPlan: async (user: ReturnType<typeof userEvent.setup>) =>
+        user.click(screen.getByTestId(`${CURRENT_PLANS}-more`)),
+    },
+    {
+      event: "chooses the plan's source",
+      lookForPlan: async (user: ReturnType<typeof userEvent.setup>) =>
+        chooseRecordSource(user, mapleDental.name),
+    },
+  ])(
+    "forgets a plan from a later page once a reload has listed the first page, and opens nothing when the patient $event",
+    async ({ lookForPlan }) => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createRecordSources(medplum, [oakDermatology, mapleDental]);
+      const cleaningSchedule = await createCarePlan(
+        medplum,
+        CARE_PLAN_STATUS.ACTIVE,
+        {
+          title: "Cleaning schedule",
+          period: { start: "2019-06-01" },
+          meta: { source: mapleDental.address },
+        },
+      );
+      for (let index = 0; index < constant.SEARCH_PAGE_SIZE; index += 1) {
+        await createCarePlan(medplum, CARE_PLAN_STATUS.ACTIVE, {
+          title: `Skin plan ${index + 1}`,
+          period: {
+            start: new Date(Date.UTC(2020, 0, 1 + index))
+              .toISOString()
+              .slice(0, 10),
+          },
+          meta: { source: oakDermatology.address },
+        });
+      }
+      answerAsServer(medplum);
+      const listLastTitle = async () => {
+        const cards = await listPlanCards(
+          screen.getByTestId(`${CURRENT_PLANS}-panel`),
+          CURRENT_PLANS,
+        );
+        return readCard(cards[cards.length - 1], CURRENT_PLANS).title;
+      };
+      const router = renderCarePlans(
+        medplum,
+        `${routes.CARE_PLANS}${buildRecordListSearch(CURRENT_PLANS)}`,
+      );
+      await user.click(
+        await screen.findByTestId(`${CURRENT_PLANS}-more`, {}, FIRST_PAGE_WAIT),
+      );
+      await waitFor(
+        async () => expect(await listLastTitle()).toBe("Cleaning schedule"),
+        FIRST_PAGE_WAIT,
+      );
+      const oldestCard = (
+        await listPlanCards(
+          screen.getByTestId(`${CURRENT_PLANS}-panel`),
+          CURRENT_PLANS,
+        )
+      )[constant.SEARCH_PAGE_SIZE];
+      await user.click(getViewButton(oldestCard, CURRENT_PLANS));
+      await screen.findByTestId("care-plan-dialog", {}, FIRST_PAGE_WAIT);
+      const openedAddress = router.state.location;
+      expect(openedAddress.search).toBe(
+        buildRecordListSearch(CURRENT_PLANS, {
+          [ROUTE_SEARCH_PARAMETER.PLAN]: cleaningSchedule.id,
+        }),
+      );
+      cleanup();
+
+      renderCarePlans(medplum, openedAddress);
+
+      await screen.findByTestId(`${CURRENT_PLANS}-more`, {}, FIRST_PAGE_WAIT);
+      await waitFor(
+        () =>
+          expect(readShownAddressSearch()).toBe(
+            buildRecordListSearch(CURRENT_PLANS),
+          ),
+        FIRST_PAGE_WAIT,
+      );
+      await lookForPlan(user);
+      await waitFor(
+        async () => expect(await listLastTitle()).toBe("Cleaning schedule"),
+        FIRST_PAGE_WAIT,
+      );
+      expect(screen.queryByTestId("care-plan-dialog")).not.toBeInTheDocument();
+      expect(
+        new URLSearchParams(readShownAddressSearch() ?? "").has(
+          ROUTE_SEARCH_PARAMETER.PLAN,
+        ),
+      ).toBe(false);
+    },
+    2 * EVERY_PAGE_TEST_TIME_LIMIT,
+  );
+
+  it.each([
+    { answer: () => new Promise<void>(() => {}), notice: "loading" },
+    { answer: () => Promise.reject(networkFailure()), notice: "unavailable" },
+  ])(
+    "opens nothing when the patient chooses the source of a plan the address names while the list of every source is $notice",
+    async ({ answer, notice }) => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { dentalCheckup } = await createEleanorsPlans(medplum);
+      answerAsServer(medplum, async (_, searchRequest) => {
+        if (isSearchOfEverySource(searchRequest, RESOURCE_TYPE.CARE_PLAN)) {
+          await answer();
+        }
+      });
+      const router = renderCarePlans(
+        medplum,
+        `${routes.CARE_PLANS}${buildRecordListSearch(PAST_PLANS, {
+          [ROUTE_SEARCH_PARAMETER.PLAN]: dentalCheckup.id,
+        })}`,
+      );
+      await screen.findByTestId(`${PAST_PLANS}-${notice}`);
+
+      await chooseRecordSource(user, mapleDental.name);
+
+      const [card] = await listPlanCards(
+        screen.getByTestId(`${PAST_PLANS}-panel`),
+        PAST_PLANS,
+      );
+      expect(readCard(card, PAST_PLANS).title).toBe("Dental checkup");
+      expect(screen.queryByTestId("care-plan-dialog")).not.toBeInTheDocument();
+      expect(
+        new URLSearchParams(router.state.location.search).has(
+          ROUTE_SEARCH_PARAMETER.PLAN,
+        ),
+      ).toBe(false);
+    },
+  );
+
+  it("keeps a plan in the address while its list cannot be read, and opens it once the patient tries again", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { dentalCheckup } = await createEleanorsPlans(medplum);
+    let arePlansReachable = false;
+    answerAsServer(medplum, async (resourceType) => {
+      if (resourceType === RESOURCE_TYPE.CARE_PLAN && !arePlansReachable) {
+        throw networkFailure();
+      }
+    });
+    const address = buildRecordListSearch(PAST_PLANS, {
+      [ROUTE_SEARCH_PARAMETER.PLAN]: dentalCheckup.id,
+    });
+    const router = renderCarePlans(medplum, `${routes.CARE_PLANS}${address}`);
+    await screen.findByTestId(`${PAST_PLANS}-unavailable`);
+    expect(router.state.location.search).toBe(address);
+    arePlansReachable = true;
+
+    await user.click(getRetryButton());
+
+    expect(await screen.findByTestId("care-plan-dialog")).toHaveAccessibleName(
+      "Dental checkup",
+    );
+    expect(router.state.location.search).toBe(address);
+  });
+
+  it("keeps the tab the patient chooses just as the open tab's list arrives without the plan the address names", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { dentalCheckup } = await createEleanorsPlans(medplum);
+    const { release, released } = holdAnswer();
+    const search = answerAsServer(medplum, async (resourceType) => {
+      if (resourceType === RESOURCE_TYPE.CARE_PLAN) {
+        await released;
+      }
+    });
+    renderCarePlans(
+      medplum,
+      `${routes.CARE_PLANS}${buildRecordListSearch(CURRENT_PLANS, { [ROUTE_SEARCH_PARAMETER.PLAN]: dentalCheckup.id })}`,
+    );
+    await screen.findByTestId(`${CURRENT_PLANS}-loading`);
+
+    await answerJustAfter(
+      () => fireEvent.click(screen.getByTestId(`${PAST_PLANS}-tab`)),
+      release,
+      search,
+    );
+
+    expect(screen.getByTestId(`${PAST_PLANS}-tab`)).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(readShownAddressSearch()).toBe(buildRecordListSearch(PAST_PLANS));
+    const [card] = await listPlanCards(
+      screen.getByTestId(`${PAST_PLANS}-panel`),
+      PAST_PLANS,
+    );
+    expect(readCard(card, PAST_PLANS).title).toBe("Dental checkup");
     expect(screen.queryByTestId("care-plan-dialog")).not.toBeInTheDocument();
   });
 

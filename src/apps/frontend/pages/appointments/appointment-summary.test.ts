@@ -18,7 +18,7 @@ import {
   REFERENCE_HISTORY_SEGMENT,
   RESOURCE_TYPE,
 } from "../../constants/fhir";
-import { oakDermatology } from "../../test-medplum";
+import { harborLaboratory, oakDermatology } from "../../test-medplum";
 import { showDatesInChicago } from "../../test-time-zone";
 import { RecordSourceNames } from "../../types";
 import { summarizeAppointment } from "./appointment-summary";
@@ -32,6 +32,13 @@ const oakOffice: WithId<Location> = {
   id: "oak-office",
   name: "Oak Synthetic Dermatology office",
   address: { line: ["120 Example Lane"], city: "Austin", state: "TX" },
+};
+
+const laboratoryOffice: WithId<Location> = {
+  resourceType: RESOURCE_TYPE.LOCATION,
+  id: "laboratory-office",
+  name: harborLaboratory.name,
+  address: { line: ["45 Sample Street"], city: "Austin", state: "TX" },
 };
 
 const takePart = (
@@ -63,7 +70,6 @@ const summarize = (
       ...overrides,
     },
     {
-      askedAt: "2026-11-03T15:00:00Z",
       locations: new Map(locations.map((location) => [location.id, location])),
       nextPosition: null,
       resources: [],
@@ -148,6 +154,21 @@ describe("summarizeAppointment", () => {
     ).toBe("120 Example Lane, Austin, TX");
   });
 
+  it("sets apart the addresses of a visit at two places, and gives a place listed twice once", () => {
+    expect(
+      summarize(
+        {
+          participant: [
+            takePartAsPlace(oakOffice.id),
+            takePartAsPlace(laboratoryOffice.id),
+            takePartAsPlace(oakOffice.id),
+          ],
+        },
+        [oakOffice, laboratoryOffice],
+      ).address,
+    ).toBe("120 Example Lane, Austin, TX · 45 Sample Street, Austin, TX");
+  });
+
   it("gives an address written only as text as it is written", () => {
     expect(
       summarize({ participant: [takePartAsPlace("annex")] }, [
@@ -171,7 +192,7 @@ describe("summarizeAppointment", () => {
         },
         [{ ...oakOffice, id: "annex", address: undefined }],
       ).address,
-    ).toBe("Oak Synthetic Dermatology office, Old office");
+    ).toBe("Oak Synthetic Dermatology office · Old office");
   });
 
   it("gives the address of a place the visit names by one of its versions", () => {

@@ -42,7 +42,7 @@ const buildUpcomingVisitPath = (identifier: string): string => {
 
 const describeNextVisit = (appointment: Nullable<Appointment>) =>
   appointment?.start
-    ? formatVisitStart(new Date(appointment.start))
+    ? formatVisitStart(new Date(appointment.start), new Date())
     : "None booked";
 
 interface HomeReads extends ReturnType<typeof useRecordSourceAnswers> {

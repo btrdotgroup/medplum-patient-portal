@@ -4,6 +4,7 @@ import useAsynchronous from "./asynchronous.hook";
 import useDemoSignIn from "./demo-sign-in.hook";
 import useFocusAfterRetry from "./focus-after-retry.hook";
 import useHeadingFocus from "./heading-focus.hook";
+import useOpenedRecord from "./opened-record.hook";
 import useReader from "./reader.hook";
 import useRecordAddress from "./record-address.hook";
 import useRecordDetailColumns from "./record-detail-columns.hook";
@@ -24,6 +25,7 @@ export {
   useDemoSignIn,
   useFocusAfterRetry,
   useHeadingFocus,
+  useOpenedRecord,
   useReader,
   useRecordAddress,
   useRecordDetailColumns,

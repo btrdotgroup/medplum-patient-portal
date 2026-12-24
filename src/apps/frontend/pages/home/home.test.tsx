@@ -26,6 +26,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
 import constant from "../../constants";
+import { DATE_FORMAT } from "../../constants/date-format";
 import {
   APPOINTMENT_STATUS,
   CARE_PLAN_INTENT,
@@ -154,7 +155,12 @@ const daysFromNow = (days: number, hours: number, minutes: number) => {
 };
 
 const formatVisitDay = (start: Date) =>
-  start.toLocaleDateString(constant.LOCALE, { month: "short", day: "numeric" });
+  start.toLocaleDateString(
+    constant.LOCALE,
+    start.getFullYear() === new Date().getFullYear()
+      ? DATE_FORMAT.MONTH_DAY
+      : DATE_FORMAT.SHORT_DAY,
+  );
 
 const failSearches = (
   medplum: MockClient,
@@ -1182,7 +1188,7 @@ describe("Home", () => {
 
   it.each(VISIT_TIME_CASES)(
     "shows a visit $visitTime.description in $visitTime.timeZone as the next visit until it ends, in the patient's time zone, seen $moment",
-    async ({ hasEnded, now, visitTime }) => {
+    async ({ hasEnded, nextVisitText, now, visitTime }) => {
       receiveRecordsAt(now);
       showDatesInTimeZone(visitTime.timeZone);
       const medplum = new MockClient({ profile: HomerSimpson });
@@ -1196,7 +1202,48 @@ describe("Home", () => {
       renderHome(medplum);
 
       expect(await screen.findByTestId("next-visit")).toHaveTextContent(
-        hasEnded ? "None booked" : `${visitTime.nextVisitText}View`,
+        hasEnded ? "None booked" : `${nextVisitText}View`,
+      );
+    },
+  );
+
+  it.each([
+    {
+      nextVisitText: "Mar 5, 2027 · 9:00 AM",
+      now: "2026-03-02T16:00:00.000Z",
+      start: "2027-03-05T15:00:00.000Z",
+      timeZone: "America/Chicago",
+      visit: "more than a year away",
+    },
+    ...[
+      ["America/Chicago", "Jan 2, 2027 · 10:30 AM"],
+      ["Asia/Kolkata", "Jan 2, 2027 · 10:00 PM"],
+      ["Pacific/Auckland", "Jan 3 · 5:30 AM"],
+      ["Pacific/Kiritimati", "Jan 3 · 6:30 AM"],
+      ["Pacific/Pago_Pago", "Jan 2, 2027 · 5:30 AM"],
+    ].map(([timeZone, nextVisitText]) => ({
+      nextVisitText,
+      now: "2026-12-31T18:00:00.000Z",
+      start: "2027-01-02T16:30:00.000Z",
+      timeZone,
+      visit: "two days away around New Year",
+    })),
+  ])(
+    "gives the year of a next visit $visit only when it is not the year the patient is in, in $timeZone",
+    async ({ nextVisitText, now, start, timeZone }) => {
+      receiveRecordsAt(now);
+      showDatesInTimeZone(timeZone);
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createAppointment(
+        medplum,
+        APPOINTMENT_STATUS.BOOKED,
+        new Date(start),
+      );
+
+      renderHome(medplum);
+
+      expect((await screen.findByTestId("next-visit")).textContent).toBe(
+        `${nextVisitText}View`,
       );
     },
   );

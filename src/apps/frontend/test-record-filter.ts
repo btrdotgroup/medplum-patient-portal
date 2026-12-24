@@ -30,6 +30,11 @@ export const ALL_SOURCES = "All sources";
 export const isSourceFilter = ({ code }: Filter) =>
   code === SEARCH_PARAMETER.SOURCE;
 
+export const isSearchOfEverySource = (
+  { filters, resourceType }: SearchRequest,
+  searchedResourceType: ResourceType,
+) => resourceType === searchedResourceType && !filters?.some(isSourceFilter);
+
 export const isTextFilter = ({ code, operator }: Filter) =>
   code === SEARCH_PARAMETER.CODE && operator === Operator.TEXT;
 
