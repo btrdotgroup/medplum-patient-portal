@@ -832,6 +832,66 @@ describe("Appointments", () => {
 
   it.each(
     [
+      ["America/Chicago", "December 23, 2026 · 2:16 PM Central Time"],
+      ["Asia/Kolkata", "December 24, 2026 · 1:46 AM India Standard Time"],
+      ["Pacific/Auckland", "December 24, 2026 · 9:16 AM New Zealand Time"],
+      ["Pacific/Kiritimati", "December 24, 2026 · 10:16 AM Line Islands Time"],
+      [
+        "Pacific/Pago_Pago",
+        "December 23, 2026 · 9:16 AM American Samoa Standard Time",
+      ],
+    ].flatMap(([timeZone, when]) =>
+      [
+        {
+          hasEnded: false,
+          moment: "three days after it began",
+          now: "2026-12-26T18:00:00.000Z",
+        },
+        {
+          hasEnded: false,
+          moment: "the moment it ends",
+          now: "2027-01-06T20:16:00.000Z",
+        },
+        {
+          hasEnded: true,
+          moment: "a millisecond after it ends",
+          now: "2027-01-06T20:16:00.001Z",
+        },
+      ].map((stayMoment) => ({ ...stayMoment, timeZone, when })),
+    ),
+  )(
+    "lists a booked stay of 14 days first under Upcoming until it ends and under Past visits after, beside a later visit, in $timeZone, seen $moment",
+    async ({ hasEnded, now, timeZone, when }) => {
+      receiveRecordsAt(now);
+      showDatesInTimeZone(timeZone);
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createVisit(medplum, "Skin check", "2027-01-20T15:00:00.000Z");
+      await createVisit(medplum, "Hospital stay", "2026-12-23T20:16:00.000Z", {
+        end: "2027-01-06T20:16:00.000Z",
+      });
+      answerVisitsAsServer(medplum);
+      renderAppointments(medplum);
+      const stay = { status: "Scheduled", title: "Hospital stay", when };
+
+      const upcomingVisits = await readTabVisits(
+        screen.getByTestId(`${UPCOMING}-panel`),
+        UPCOMING,
+      );
+      const pastVisits = await readTabVisits(
+        await openTab(user, PAST_VISITS),
+        PAST_VISITS,
+      );
+      expect(upcomingVisits.map(({ title }) => title)).toEqual(
+        hasEnded ? ["Skin check"] : ["Hospital stay", "Skin check"],
+      );
+      expect(pastVisits).toEqual(hasEnded ? [stay] : []);
+      expect([...upcomingVisits, ...pastVisits]).toContainEqual(stay);
+    },
+  );
+
+  it.each(
+    [
       { label: "Canceled", status: APPOINTMENT_STATUS.CANCELLED },
       { label: "Completed", status: APPOINTMENT_STATUS.FULFILLED },
       { label: "Missed", status: APPOINTMENT_STATUS.NO_SHOW },

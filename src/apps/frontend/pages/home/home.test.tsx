@@ -7,6 +7,7 @@ import {
   parseSearchRequest,
 } from "@medplum/core";
 import type {
+  Appointment,
   Bundle,
   CarePlan,
   Condition,
@@ -88,15 +89,19 @@ import {
   createAppointment,
   createCarePlan,
   createRecordSources,
+  DAY_IN_MILLISECONDS,
   doctor,
+  failSearches as failSearchRequests,
   includeListedOrganizations,
   interceptBatches,
   interceptSearches,
   leaveOutReceivedRecords,
   mapleDental,
+  MINUTE_IN_MILLISECONDS,
   networkFailure,
   newPatient,
   oakDermatology,
+  readSearchRequest,
   RECEIVED_AT,
   receiveRecordsAt,
 } from "../../test-medplum";
@@ -291,6 +296,28 @@ const listUnavailableFacts = () =>
   OVERVIEW_TEST_IDENTIFIERS.filter((testIdentifier) =>
     screen.queryByTestId(`${testIdentifier}-unavailable`),
   );
+
+const buildVisitAddress = (visit: Appointment | undefined): string => {
+  const search = new URLSearchParams();
+  search.set(ROUTE_SEARCH_PARAMETER.TAB, APPOINTMENTS_TAB.UPCOMING.key);
+  search.set(ROUTE_SEARCH_PARAMETER.VISIT, visit?.id ?? "");
+  return `${routes.APPOINTMENTS}?${search}`;
+};
+
+const expectNextVisit = async (
+  nextVisitText: string,
+  visit: Appointment | undefined,
+) => {
+  await waitFor(() =>
+    expect(screen.getByTestId("next-visit").textContent).toBe(
+      `${nextVisitText}View`,
+    ),
+  );
+  expect(screen.getByTestId("next-visit-link")).toHaveAttribute(
+    "href",
+    buildVisitAddress(visit),
+  );
+};
 
 describe("Home", () => {
   it("shows the patient's health profile in a section of its own, worded as in the prototype, with a link to each page", async () => {
@@ -1195,22 +1222,10 @@ describe("Home", () => {
       const nextVisit = visits.find(
         ({ description }) => description === nextVisitDescription,
       );
-      const visitAddress = new URLSearchParams();
-      visitAddress.set(
-        ROUTE_SEARCH_PARAMETER.TAB,
-        APPOINTMENTS_TAB.UPCOMING.key,
-      );
-      visitAddress.set(ROUTE_SEARCH_PARAMETER.VISIT, nextVisit?.id ?? "");
 
       renderHome(medplum);
 
-      expect(await screen.findByTestId("next-visit")).toHaveTextContent(
-        `${nextVisitText}View`,
-      );
-      expect(screen.getByTestId("next-visit-link")).toHaveAttribute(
-        "href",
-        `${routes.APPOINTMENTS}?${visitAddress}`,
-      );
+      await expectNextVisit(nextVisitText, nextVisit);
     },
   );
 
@@ -1490,6 +1505,424 @@ describe("Home", () => {
         `${formatVisitDay(nextVisitStart)} · 10:30 AM`,
       ),
     );
+  });
+});
+
+describe("Home, the next visit beside a stay of several days", () => {
+  const NOW = "2026-12-26T18:00:00.000Z";
+  const DAY_BEFORE = "2026-12-25T18:00:00.000Z";
+  const STAY = {
+    end: "2027-01-06T20:16:00.000Z",
+    start: "2026-12-23T20:16:00.000Z",
+  };
+  const RUNNING_VISIT_START = "2026-12-26T17:45:00.000Z";
+  const TOMORROW_VISIT_START = "2026-12-27T15:00:00.000Z";
+  const VISIT_TEXTS = [
+    {
+      midnightVisitStart: "2026-12-27T05:50:00.000Z",
+      runningVisitText: "Dec 26 · 11:45 AM",
+      stayText: "Dec 23 · 2:16 PM",
+      stayTextAsItEnds: "Dec 23, 2026 · 2:16 PM",
+      timeZone: "America/Chicago",
+      tomorrowVisitText: "Dec 27 · 9:00 AM",
+    },
+    {
+      midnightVisitStart: "2026-12-26T18:20:00.000Z",
+      runningVisitText: "Dec 26 · 11:15 PM",
+      stayText: "Dec 24 · 1:46 AM",
+      stayTextAsItEnds: "Dec 24, 2026 · 1:46 AM",
+      timeZone: "Asia/Kolkata",
+      tomorrowVisitText: "Dec 27 · 8:30 PM",
+    },
+    {
+      midnightVisitStart: "2026-12-26T10:50:00.000Z",
+      runningVisitText: "Dec 27 · 6:45 AM",
+      stayText: "Dec 24 · 9:16 AM",
+      stayTextAsItEnds: "Dec 24, 2026 · 9:16 AM",
+      timeZone: "Pacific/Auckland",
+      tomorrowVisitText: "Dec 28 · 4:00 AM",
+    },
+    {
+      midnightVisitStart: "2026-12-26T09:50:00.000Z",
+      runningVisitText: "Dec 27 · 7:45 AM",
+      stayText: "Dec 24 · 10:16 AM",
+      stayTextAsItEnds: "Dec 24, 2026 · 10:16 AM",
+      timeZone: "Pacific/Kiritimati",
+      tomorrowVisitText: "Dec 28 · 5:00 AM",
+    },
+    {
+      midnightVisitStart: "2026-12-27T10:50:00.000Z",
+      runningVisitText: "Dec 26 · 6:45 AM",
+      stayText: "Dec 23 · 9:16 AM",
+      stayTextAsItEnds: "Dec 23, 2026 · 9:16 AM",
+      timeZone: "Pacific/Pago_Pago",
+      tomorrowVisitText: "Dec 27 · 4:00 AM",
+    },
+  ];
+
+  const createStay = (
+    medplum: MockClient,
+    overrides: Partial<Appointment> = {},
+  ) =>
+    createAppointment(
+      medplum,
+      APPOINTMENT_STATUS.BOOKED,
+      new Date(STAY.start),
+      { end: STAY.end, ...overrides },
+    );
+
+  const createVisit = (medplum: MockClient, start: string) =>
+    createAppointment(medplum, APPOINTMENT_STATUS.BOOKED, new Date(start));
+
+  const listVisitSearches = (
+    medplum: MockClient,
+    calls: Parameters<MockClient["search"]>[],
+  ) =>
+    calls
+      .filter(([resourceType]) => resourceType === RESOURCE_TYPE.APPOINTMENT)
+      .map(([resourceType, query, options]) => ({
+        filters: readSearchRequest(medplum, resourceType, query).filters,
+        options,
+      }));
+
+  it.each(VISIT_TEXTS)(
+    "shows tomorrow's visit, not the booked stay that began three days ago, in $timeZone",
+    async ({ timeZone, tomorrowVisitText }) => {
+      receiveRecordsAt(NOW);
+      showDatesInTimeZone(timeZone);
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createStay(medplum);
+      const tomorrowVisit = await createVisit(medplum, TOMORROW_VISIT_START);
+
+      renderHome(medplum);
+
+      await expectNextVisit(tomorrowVisitText, tomorrowVisit);
+    },
+  );
+
+  it.each(VISIT_TEXTS)(
+    "shows the visit running now, not the booked stay that began three days ago or tomorrow's visit, in $timeZone",
+    async ({ runningVisitText, timeZone }) => {
+      receiveRecordsAt(NOW);
+      showDatesInTimeZone(timeZone);
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createStay(medplum);
+      await createVisit(medplum, TOMORROW_VISIT_START);
+      const runningVisit = await createVisit(medplum, RUNNING_VISIT_START);
+
+      renderHome(medplum);
+
+      await expectNextVisit(runningVisitText, runningVisit);
+    },
+  );
+
+  it.each(VISIT_TEXTS)(
+    "still shows a visit from 11:50 PM to 12:20 AM at 12:05 AM, not the booked stay or the visit after it, in $timeZone",
+    async ({ midnightVisitStart, timeZone }) => {
+      receiveRecordsAt(
+        new Date(
+          Date.parse(midnightVisitStart) + 15 * MINUTE_IN_MILLISECONDS,
+        ).toISOString(),
+      );
+      showDatesInTimeZone(timeZone);
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createStay(medplum);
+      await createVisit(medplum, "2026-12-28T15:00:00.000Z");
+      const midnightVisit = await createVisit(medplum, midnightVisitStart);
+
+      renderHome(medplum);
+
+      await expectNextVisit("Dec 26 · 11:50 PM", midnightVisit);
+    },
+  );
+
+  it.each(VISIT_TEXTS)(
+    "shows the stay that began three days ago when it is the only booked visit, in $timeZone",
+    async ({ stayText, timeZone }) => {
+      receiveRecordsAt(NOW);
+      showDatesInTimeZone(timeZone);
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const stay = await createStay(medplum);
+
+      renderHome(medplum);
+
+      await expectNextVisit(stayText, stay);
+    },
+  );
+
+  it.each(VISIT_TEXTS)(
+    "shows a stay that is the only booked visit until it ends, with the year it began once that is last year, in $timeZone",
+    async ({ stayTextAsItEnds, timeZone }) => {
+      receiveRecordsAt(STAY.end);
+      showDatesInTimeZone(timeZone);
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const stay = await createStay(medplum);
+
+      const { rerender } = render(homeInsideProviders(medplum));
+      await expectNextVisit(stayTextAsItEnds, stay);
+      rerender(homeInsideProviders(medplum, false));
+      vi.setSystemTime(Date.parse(STAY.end) + 1);
+      rerender(homeInsideProviders(medplum));
+
+      await waitFor(() =>
+        expect(screen.getByTestId("next-visit").textContent).toBe(
+          "None booked",
+        ),
+      );
+      expect(screen.queryByTestId("next-visit-link")).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(
+    [
+      {
+        clocks: "as the clocks go back an hour",
+        start: "2026-10-31T15:00:00.000Z",
+        stayText: "Oct 31 · 10:00 AM",
+        timeZone: "America/Chicago",
+        visitText: "Nov 5 · 9:00 AM",
+        visitStart: "2026-11-05T15:00:00.000Z",
+      },
+      {
+        clocks: "as the clocks go forward an hour",
+        start: "2026-03-07T16:00:00.000Z",
+        stayText: "Mar 7 · 10:00 AM",
+        timeZone: "America/Chicago",
+        visitText: "Mar 12 · 10:00 AM",
+        visitStart: "2026-03-12T15:00:00.000Z",
+      },
+      {
+        clocks: "with no change of the clocks",
+        start: "2026-10-31T15:00:00.000Z",
+        stayText: "Oct 31 · 8:30 PM",
+        timeZone: "Asia/Kolkata",
+        visitText: "Nov 5 · 8:30 PM",
+        visitStart: "2026-11-05T15:00:00.000Z",
+      },
+      {
+        clocks: "as the clocks go forward an hour",
+        start: "2026-09-25T22:00:00.000Z",
+        stayText: "Sep 26 · 10:00 AM",
+        timeZone: "Pacific/Auckland",
+        visitText: "Oct 1 · 11:00 AM",
+        visitStart: "2026-09-30T22:00:00.000Z",
+      },
+      {
+        clocks: "with no change of the clocks",
+        start: "2026-10-31T15:00:00.000Z",
+        stayText: "Nov 1 · 5:00 AM",
+        timeZone: "Pacific/Kiritimati",
+        visitText: "Nov 6 · 5:00 AM",
+        visitStart: "2026-11-05T15:00:00.000Z",
+      },
+      {
+        clocks: "with no change of the clocks",
+        start: "2026-10-31T15:00:00.000Z",
+        stayText: "Oct 31 · 4:00 AM",
+        timeZone: "Pacific/Pago_Pago",
+        visitText: "Nov 5 · 4:00 AM",
+        visitStart: "2026-11-05T15:00:00.000Z",
+      },
+    ].flatMap((stayTime) =>
+      [
+        { isStayNext: true, length: "just under", offsetInMilliseconds: -1 },
+        { isStayNext: true, length: "exactly", offsetInMilliseconds: 0 },
+        { isStayNext: false, length: "just over", offsetInMilliseconds: 1 },
+      ].map((stayLength) => ({ ...stayTime, ...stayLength })),
+    ),
+  )(
+    "counts 24 hours from the start of a stay of $length 24 hours, seen as it ends beside a later visit, $clocks, in $timeZone",
+    async ({
+      isStayNext,
+      offsetInMilliseconds,
+      start,
+      stayText,
+      timeZone,
+      visitStart,
+      visitText,
+    }) => {
+      const end = new Date(
+        Date.parse(start) + DAY_IN_MILLISECONDS + offsetInMilliseconds,
+      ).toISOString();
+      receiveRecordsAt(end);
+      showDatesInTimeZone(timeZone);
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const stay = await createStay(medplum, { end, start });
+      const laterVisit = await createVisit(medplum, visitStart);
+
+      renderHome(medplum);
+
+      await expectNextVisit(
+        isStayNext ? stayText : visitText,
+        isStayNext ? stay : laterVisit,
+      );
+    },
+  );
+
+  it("shows the booking that began last when each one still running began more than a day ago", async () => {
+    receiveRecordsAt(NOW);
+    showDatesInChicago();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createStay(medplum, {
+      end: "2036-11-03T16:30:00.000Z",
+      start: "2026-11-03T16:00:00.000Z",
+    });
+    const stay = await createStay(medplum);
+    await createStay(medplum, { start: "2026-12-20T16:00:00.000Z" });
+
+    renderHome(medplum);
+
+    await expectNextVisit("Dec 23 · 2:16 PM", stay);
+  });
+
+  it("shows no visit for a stay that is canceled, that the clinic marked as arrived, or that is another patient's", async () => {
+    receiveRecordsAt(NOW);
+    showDatesInChicago();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createStay(medplum, { status: APPOINTMENT_STATUS.CANCELLED });
+    await createStay(medplum, { status: APPOINTMENT_STATUS.ARRIVED });
+    await createStay(medplum, {
+      participant: [
+        {
+          actor: createReference(newPatient),
+          status: APPOINTMENT_PARTICIPANT_STATUS.ACCEPTED,
+        },
+      ],
+    });
+
+    renderHome(medplum);
+
+    expect((await screen.findByTestId("next-visit")).textContent).toBe(
+      "None booked",
+    );
+  });
+
+  it("gives way to the following visit on a return to Home once the stay began more than a day ago", async () => {
+    receiveRecordsAt("2026-12-24T20:15:00.000Z");
+    showDatesInChicago();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const stay = await createStay(medplum);
+    const tomorrowVisit = await createVisit(medplum, TOMORROW_VISIT_START);
+
+    const { rerender } = render(homeInsideProviders(medplum));
+    await expectNextVisit("Dec 23 · 2:16 PM", stay);
+    rerender(homeInsideProviders(medplum, false));
+    vi.setSystemTime("2026-12-24T20:17:00.000Z");
+    rerender(homeInsideProviders(medplum));
+
+    await expectNextVisit("Dec 27 · 9:00 AM", tomorrowVisit);
+  });
+
+  it("asks for a visit that began more than a day ago only when there is no other, for the patient's booked visits, and without Medplum's cache", async () => {
+    receiveRecordsAt(NOW);
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createStay(medplum);
+    const search = vi.spyOn(medplum, "search");
+    const describeSearch = (startOperator: Operator) => ({
+      filters: [
+        {
+          code: SEARCH_PARAMETER.DATE,
+          operator: startOperator,
+          value: DAY_BEFORE,
+        },
+        {
+          code: SEARCH_PARAMETER.END,
+          operator: Operator.GREATER_THAN_OR_EQUALS,
+          value: NOW,
+        },
+        {
+          code: SEARCH_PARAMETER.PATIENT,
+          operator: Operator.EQUALS,
+          value: getReferenceString(HomerSimpson),
+        },
+        {
+          code: SEARCH_PARAMETER.STATUS,
+          operator: Operator.EQUALS,
+          value: APPOINTMENT_STATUS.BOOKED,
+        },
+      ],
+      options: expect.objectContaining({ cache: "reload" }),
+    });
+
+    const { rerender } = render(homeInsideProviders(medplum));
+    await screen.findByTestId("next-visit-link");
+    expect(listVisitSearches(medplum, search.mock.calls)).toEqual([
+      describeSearch(Operator.GREATER_THAN_OR_EQUALS),
+      describeSearch(Operator.LESS_THAN),
+    ]);
+    rerender(homeInsideProviders(medplum, false));
+    const tomorrowVisit = await createVisit(medplum, TOMORROW_VISIT_START);
+    search.mockClear();
+    rerender(homeInsideProviders(medplum));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("next-visit-link")).toHaveAttribute(
+        "href",
+        buildVisitAddress(tomorrowVisit),
+      ),
+    );
+    expect(listVisitSearches(medplum, search.mock.calls)).toEqual([
+      describeSearch(Operator.GREATER_THAN_OR_EQUALS),
+    ]);
+  });
+
+  it("asks both questions as of the moment Home asked the first, though the clock moves on before the second", async () => {
+    receiveRecordsAt(NOW);
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createStay(medplum);
+    const search = interceptSearches(medplum, async (answer) => {
+      const bundle = await answer();
+      vi.setSystemTime(Date.now() + MINUTE_IN_MILLISECONDS);
+      return bundle;
+    });
+
+    renderHome(medplum);
+
+    await screen.findByTestId("next-visit-link");
+    const moments = [
+      expect.objectContaining({
+        code: SEARCH_PARAMETER.DATE,
+        value: DAY_BEFORE,
+      }),
+      expect.objectContaining({ code: SEARCH_PARAMETER.END, value: NOW }),
+    ];
+    expect(
+      listVisitSearches(medplum, search.mock.calls).map(
+        ({ filters }) => filters,
+      ),
+    ).toEqual([
+      expect.arrayContaining(moments),
+      expect.arrayContaining(moments),
+    ]);
+  });
+
+  it("says the next visit could not load, not that none is booked, when Home cannot learn whether an older stay is booked, until the patient tries again", async () => {
+    receiveRecordsAt(NOW);
+    showDatesInChicago();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const stay = await createStay(medplum);
+    let isOlderVisitReadable = false;
+    failSearchRequests(
+      medplum,
+      ({ filters = [], resourceType }) =>
+        !isOlderVisitReadable &&
+        resourceType === RESOURCE_TYPE.APPOINTMENT &&
+        filters.some(
+          ({ code, operator }) =>
+            code === SEARCH_PARAMETER.DATE && operator === Operator.LESS_THAN,
+        ),
+    );
+    renderHome(medplum);
+    await screen.findByTestId("home-overview-error");
+    expect(listUnavailableFacts()).toEqual(["next-visit"]);
+    expect(screen.queryByTestId("next-visit")).not.toBeInTheDocument();
+    isOlderVisitReadable = true;
+
+    await tryAgain();
+
+    await screen.findByTestId("next-visit");
+    await expectNextVisit("Dec 23 · 2:16 PM", stay);
+    expect(screen.queryByTestId("home-overview-error")).not.toBeInTheDocument();
   });
 });
 

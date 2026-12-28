@@ -5,7 +5,7 @@ import {
   tryParseReference,
   type Filter,
   type IncludeTarget,
-  type SearchRequest,
+  type SortRule,
   type WithId,
 } from "@medplum/core";
 import type { Appointment, Location, Resource } from "@medplum/fhirtypes";
@@ -23,6 +23,8 @@ import {
 } from "../../types";
 import MedplumService from "../medplum/medplum.service";
 
+const RECENT_START_LIMIT_IN_MILLISECONDS = 24 * 60 * 60 * 1000;
+
 export default class AppointmentService extends MedplumService {
   private static readonly visitLocation: IncludeTarget = {
     resourceType: RESOURCE_TYPE.APPOINTMENT,
@@ -32,32 +34,24 @@ export default class AppointmentService extends MedplumService {
   getNextAppointment = async (
     patientReference: string,
   ): Promise<ServiceResponse<Appointment>> => {
-    const searchRequest: SearchRequest<Appointment> = {
-      resourceType: RESOURCE_TYPE.APPOINTMENT,
-      filters: [
-        {
-          code: SEARCH_PARAMETER.PATIENT,
-          operator: Operator.EQUALS,
-          value: patientReference,
-        },
-        {
-          code: SEARCH_PARAMETER.STATUS,
-          operator: Operator.EQUALS,
-          value: APPOINTMENT_STATUS.BOOKED,
-        },
-        {
-          code: SEARCH_PARAMETER.END,
-          operator: Operator.GREATER_THAN_OR_EQUALS,
-          value: new Date().toISOString(),
-        },
-      ],
-      sortRules: [{ code: SEARCH_PARAMETER.DATE }],
-    };
-    const appointment = await this.medplumClient.searchOne(
-      searchRequest.resourceType,
-      formatSearchQuery(searchRequest),
-      MedplumService.freshRequestOptions,
-    );
+    const now = new Date();
+    const appointment =
+      (await this.findFirstAppointment(
+        AppointmentService.toNextVisitFilters(
+          patientReference,
+          Operator.GREATER_THAN_OR_EQUALS,
+          now,
+        ),
+        { code: SEARCH_PARAMETER.DATE },
+      )) ??
+      (await this.findFirstAppointment(
+        AppointmentService.toNextVisitFilters(
+          patientReference,
+          Operator.LESS_THAN,
+          now,
+        ),
+        { code: SEARCH_PARAMETER.DATE, descending: true },
+      ));
     return new ServiceResponse(appointment);
   };
 
@@ -101,6 +95,21 @@ export default class AppointmentService extends MedplumService {
     });
   };
 
+  private findFirstAppointment(
+    filters: Filter[],
+    sortRule: SortRule,
+  ): Promise<WithId<Appointment> | undefined> {
+    return this.medplumClient.searchOne(
+      RESOURCE_TYPE.APPOINTMENT,
+      formatSearchQuery({
+        resourceType: RESOURCE_TYPE.APPOINTMENT,
+        filters,
+        sortRules: [sortRule],
+      }),
+      MedplumService.freshRequestOptions,
+    );
+  }
+
   private async addSites(
     appointments: Appointment[],
     locations: LocationsByIdentifier,
@@ -126,6 +135,37 @@ export default class AppointmentService extends MedplumService {
         site.id ? [[site.id, site] as const] : [],
       ),
     ]);
+  }
+
+  private static toNextVisitFilters(
+    patientReference: string,
+    startOperator: Operator,
+    now: Date,
+  ): Filter[] {
+    return [
+      {
+        code: SEARCH_PARAMETER.PATIENT,
+        operator: Operator.EQUALS,
+        value: patientReference,
+      },
+      {
+        code: SEARCH_PARAMETER.STATUS,
+        operator: Operator.EQUALS,
+        value: APPOINTMENT_STATUS.BOOKED,
+      },
+      {
+        code: SEARCH_PARAMETER.END,
+        operator: Operator.GREATER_THAN_OR_EQUALS,
+        value: now.toISOString(),
+      },
+      {
+        code: SEARCH_PARAMETER.DATE,
+        operator: startOperator,
+        value: new Date(
+          now.getTime() - RECENT_START_LIMIT_IN_MILLISECONDS,
+        ).toISOString(),
+      },
+    ];
   }
 
   private static toVisitSearch(
