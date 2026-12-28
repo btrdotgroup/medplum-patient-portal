@@ -47,11 +47,12 @@ import {
   readReturnLocation,
   removeReturnLocation,
 } from "./return-location";
-import { hasRouteState } from "./route-state";
+import { addRouteState, hasRouteState } from "./route-state";
 import { formatVisitStart } from "./visit-start";
 
 export {
   addRecordIdentifier,
+  addRouteState,
   buildHealthRecordsTabPath,
   buildHealthRecordsTabSearch,
   chooseNameInUse,

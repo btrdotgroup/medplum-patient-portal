@@ -20,6 +20,7 @@ import routes, {
   APPOINTMENTS_TAB,
   HEADING_FOCUS_STATE,
   HEALTH_RECORDS_TAB,
+  INACTIVITY_SIGN_OUT_STATE,
   ROUTE_SEARCH_PARAMETER,
 } from "../constants/routes";
 import "../pages/landing/landing.page";
@@ -1075,9 +1076,11 @@ describe("What a patient had chosen on the page they return to", () => {
       await signIn(user, medplum, newPatient);
 
       await waitFor(() => expect(readAddress(portal.router)).toBe(path));
-      expect(portal.router.state.location.state).toEqual({
-        recordIdentifier: newPatient.id,
-      });
+      await waitFor(() =>
+        expect(portal.router.state.location.state).toEqual({
+          recordIdentifier: newPatient.id,
+        }),
+      );
       expect(
         search.mock.calls.filter(([, query]) =>
           String(query).includes("synthetic-choice"),
@@ -1148,13 +1151,13 @@ describe("What a patient had chosen on the page they return to", () => {
       {
         pathname: routes.HEALTH_RECORDS,
         search: ECZEMA_SEARCH,
-        state: HEADING_FOCUS_STATE,
+        state: INACTIVITY_SIGN_OUT_STATE,
       },
     ]);
 
     await waitFor(() =>
       expect(router.state.location.state).toEqual({
-        ...HEADING_FOCUS_STATE,
+        ...INACTIVITY_SIGN_OUT_STATE,
         recordIdentifier: HomerSimpson.id,
       }),
     );

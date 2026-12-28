@@ -3,11 +3,15 @@ import { HeadingMedium, ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
 import { RecordFilterControls, RecordListTabs } from "../../components";
-import { useRecordOwner } from "../../hooks";
+import { useHeadingFocus, usePageTitle, useRecordOwner } from "../../hooks";
 import TestReportList from "./test-report-list";
 import useTestResults from "./test-results.hook";
 
+const TITLE = "Test results";
+
 const TestResults: FC = () => {
+  const headingReference = useHeadingFocus();
+  usePageTitle(TITLE);
   const { recordOwner } = useRecordOwner();
   const {
     activeTabKey,
@@ -27,8 +31,15 @@ const TestResults: FC = () => {
       >
         {recordOwner}
       </ParagraphSmall>
-      <HeadingMedium as="h1" marginTop="0" marginBottom="scale300">
-        Test results
+      <HeadingMedium
+        ref={headingReference}
+        tabIndex={-1}
+        as="h1"
+        marginTop="0"
+        marginBottom="scale300"
+        data-testid="test-results-title"
+      >
+        {TITLE}
       </HeadingMedium>
       <ParagraphSmall
         marginTop="0"

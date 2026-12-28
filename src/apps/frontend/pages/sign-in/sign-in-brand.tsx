@@ -2,6 +2,7 @@ import { Block } from "baseui/block";
 import type { FC } from "react";
 
 import { BrandMark } from "../../components";
+import constant from "../../constants";
 
 const SignInBrand: FC = () => (
   <Block
@@ -13,7 +14,7 @@ const SignInBrand: FC = () => (
     data-testid="sign-in-brand"
   >
     <BrandMark size="scale700" />
-    Patient portal
+    {constant.PORTAL_NAME}
   </Block>
 );
 

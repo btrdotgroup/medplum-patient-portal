@@ -6,7 +6,7 @@ import {
   unauthorized,
   type LoginState,
 } from "@medplum/core";
-import type { Bundle, Dosage, Patient } from "@medplum/fhirtypes";
+import type { Bundle, Patient } from "@medplum/fhirtypes";
 import { DrAliceSmith, HomerSimpson, MockClient } from "@medplum/mock";
 import {
   act,
@@ -59,8 +59,10 @@ import { mockSignUp, signUp } from "../test-sign-up";
 import { FIRST_PAGE_WAIT } from "../test-timeouts";
 import {
   createPatientWithUnreadableName,
+  createPrescriptionThatCannotBeDrawn,
   silenceExpectedRenderError,
   UNREADABLE_NAME_FAILURE,
+  UNREADABLE_PRESCRIPTION_FAILURE,
 } from "../test-render-error";
 import { ApplicationRoutes } from "./index";
 import { routeObjects } from "./route-objects";
@@ -188,15 +190,6 @@ const recordWhetherNextClickIsLeftToTheBrowser = () => {
   );
   return record;
 };
-
-const UNREADABLE_PRESCRIPTION_FAILURE = "toSorted is not a function";
-
-const createPrescriptionThatCannotBeDrawn = (medplum: MockClient) =>
-  createMedicationRequest(medplum, "Synthetic amoxicillin", "2026-11-01", {
-    dosageInstruction: {
-      text: "Take one tablet by mouth",
-    } as unknown as Dosage[],
-  });
 
 const correctPrescription = (
   medplum: MockClient,
@@ -1899,6 +1892,23 @@ describe("ApplicationRoutes", () => {
     expect(router.state.location.pathname).toBe(routes.MEDICATIONS);
     expect(router.state.location.state).toEqual(historyState);
     expect(router.state.historyAction).toBe("REPLACE");
+  });
+
+  it("puts focus on the page's heading when the page is drawn again after the patient tries again, and moves it once", async () => {
+    silenceExpectedRenderError(UNREADABLE_PRESCRIPTION_FAILURE);
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const prescription = await createPrescriptionThatCannotBeDrawn(medplum);
+    const router = renderRoutes(medplum, routes.MEDICATIONS);
+    await screen.findByTestId("page-error");
+
+    await correctPrescription(medplum, prescription);
+    await user.click(screen.getByTestId("page-error-retry"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("medications-title")).toHaveFocus(),
+    );
+    await waitFor(() => expect(router.state.location.state).toEqual({}));
   });
 
   it("shows a page that failed once the patient comes back to it and it can be drawn", async () => {

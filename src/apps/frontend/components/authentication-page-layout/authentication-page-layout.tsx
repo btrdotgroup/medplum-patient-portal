@@ -4,9 +4,10 @@ import { StyledLink } from "baseui/link";
 import { HeadingMedium, LabelLarge } from "baseui/typography";
 import { useEffect, useRef, type FC, type PropsWithChildren } from "react";
 
+import constant from "../../constants";
 import routes from "../../constants/routes";
 import { useAuthenticationContext } from "../../contexts";
-import { useHeadingFocus } from "../../hooks";
+import { useHeadingFocus, usePageTitle } from "../../hooks";
 import RouterLink from "../router-link/router-link";
 
 interface AuthenticationPageLayoutProperties {
@@ -20,6 +21,7 @@ const AuthenticationPageTitle: FC<AuthenticationPageLayoutProperties> = ({
     useAuthenticationContext();
   const headingReference = useHeadingFocus();
   const shownTitleReference = useRef(title);
+  usePageTitle(title);
 
   useEffect(() => {
     if (shownTitleReference.current !== title) {
@@ -73,7 +75,7 @@ const AuthenticationPageLayout: FC<
           href={routes.HOME}
           data-testid="authentication-brand"
         >
-          <LabelLarge as="span">Patient portal</LabelLarge>
+          <LabelLarge as="span">{constant.PORTAL_NAME}</LabelLarge>
           <span className="visually-hidden">, first page</span>
         </StyledLink>
       </Block>
