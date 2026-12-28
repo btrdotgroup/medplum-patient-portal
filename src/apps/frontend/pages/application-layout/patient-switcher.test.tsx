@@ -34,6 +34,7 @@ import {
   RESOURCE_TYPE,
   SEARCH_PARAMETER,
 } from "../../constants/fhir";
+import { RECORD_SOURCE_TEXT } from "../../constants/record-source-text";
 import routes, {
   ALL_HEALTH_RECORDS_TAB,
   APPOINTMENTS_TAB,
@@ -69,9 +70,12 @@ import {
   newPatient,
   oakDermatology,
   readSearchRequest,
+  RECEIVED_AT,
+  receiveRecordsAt,
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
 import { getSearchBox, searchRecords } from "../../test-record-filter";
+import { showDatesInChicago } from "../../test-time-zone";
 import "../landing/landing.page";
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -719,6 +723,42 @@ describe("PatientSwitcher", () => {
         "The About the patient section has loaded.",
       ),
     );
+  });
+
+  it("says on Health profile that a record may be incomplete when records were received for it, and not when none were, whether the account or the dependent has them", async () => {
+    const user = userEvent.setup();
+    showDatesInChicago();
+    receiveRecordsAt(RECEIVED_AT);
+    const medplum = new MockClient({ profile: HomerSimpson });
+    answerPatientSearches(medplum, [accountPatient, mia, theo]);
+    const receivePlanFor = (patient: Patient) =>
+      createCarePlan(medplum, CARE_PLAN_STATUS.ACTIVE, {
+        meta: { source: oakDermatology.address },
+        subject: createReference(patient),
+      });
+    const expectRecordFreshness = (recordFreshness: string) =>
+      waitFor(() =>
+        expect(
+          screen.getByTestId("health-profile-record-freshness").textContent,
+        ).toBe(recordFreshness),
+      );
+    await receivePlanFor(mia);
+    renderRoutes(medplum, routes.HEALTH_PROFILE);
+    await expectRecordFreshness(RECORD_SOURCE_TEXT.NO_RECORDS_RECEIVED);
+
+    await choosePatient(user, "Mia Synthetic · Record you manage");
+
+    await expectRecordFreshness(
+      `Last received October 28, 2026. ${RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE}`,
+    );
+    vi.setSystemTime("2026-11-05T15:00:00.000Z");
+    await receivePlanFor(accountPatient);
+    await choosePatient(user, "Homer Simpson · My record");
+    await expectRecordFreshness(
+      `Last received November 5, 2026. ${RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE}`,
+    );
+    await choosePatient(user, "Theo Synthetic · Record you manage");
+    await expectRecordFreshness(RECORD_SOURCE_TEXT.NO_RECORDS_RECEIVED);
   });
 
   it("says that the overview of the record the account chooses is loading, until it has loaded, and nothing of what failed on the record before it", async () => {

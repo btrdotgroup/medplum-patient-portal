@@ -51,6 +51,7 @@ import {
   SEARCH_TOTAL,
   SEARCH_VALUE_SEPARATOR,
 } from "../../constants/fhir";
+import { RECORD_SOURCE_TEXT } from "../../constants/record-source-text";
 import routes from "../../constants/routes";
 import { STATUS_CHANGE_DELAY_MILLISECONDS } from "../../hooks/settled-status.hook";
 import {
@@ -406,6 +407,8 @@ const controlRecordSourceReads = (medplum: MockClient) => {
     },
   };
 };
+
+const RECEIVED_ON_OCTOBER_28 = `Last received October 28, 2026. ${RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE}`;
 
 const createReceivedCondition = (medplum: MockClient) =>
   medplum.createResource<Condition>({
@@ -1370,6 +1373,30 @@ describe("Health profile, where the record comes from", () => {
     expect(clinicalSources.textContent).toBe(homeSources);
     expect(recordFreshness).toHaveTextContent(/^No records received yet\.$/);
     expect(recordFreshness.textContent).toBe(homeLastReceived);
+    expect(screen.getByTestId("health-profile")).not.toHaveTextContent(
+      RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE,
+    );
+  });
+
+  it("says that no records were received yet, and not that the record may be incomplete, when a clinic is connected but has sent nothing", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [oakDermatology]);
+    includeListedOrganizations(medplum);
+    interceptBatches(medplum, async (executeBatch) =>
+      leaveOutReceivedRecords(await executeBatch()),
+    );
+
+    renderHealthProfile(medplum);
+
+    expect(
+      await screen.findByTestId(CLINICAL_SOURCES_TEST_IDENTIFIER),
+    ).toHaveTextContent(/^1 available source$/);
+    expect(
+      await screen.findByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER),
+    ).toHaveTextContent(/^No records received yet\.$/);
+    expect(screen.getByTestId("health-profile")).not.toHaveTextContent(
+      RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE,
+    );
   });
 
   it.each([
@@ -1379,7 +1406,7 @@ describe("Health profile, where the record comes from", () => {
     ["Pacific/Kiritimati", "October 30, 2026", "Oct 30, 2026"],
     ["Pacific/Pago_Pago", "October 28, 2026", "Oct 28, 2026"],
   ])(
-    "says when records were last received on the calendar of a patient in %s, the day Home shows",
+    "says when records were last received on the calendar of a patient in %s, the day Home shows, and that the record may be incomplete, in the words Home uses",
     async (timeZone, profileDay, homeDay) => {
       receiveRecordsAt("2026-10-29T10:30:00.000Z");
       showDatesInTimeZone(timeZone);
@@ -1395,7 +1422,9 @@ describe("Health profile, where the record comes from", () => {
       expect(
         (await screen.findByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER))
           .textContent,
-      ).toBe(`Last received ${profileDay}`);
+      ).toBe(
+        `Last received ${profileDay}. This may not be a complete or current record.`,
+      );
     },
   );
 
@@ -1416,13 +1445,16 @@ describe("Health profile, where the record comes from", () => {
       expect(loading).toHaveTextContent(/^Loading…$/);
       expect(loading).toHaveRole("definition");
     }
+    expect(screen.getByTestId("health-profile")).not.toHaveTextContent(
+      RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE,
+    );
     await answerHeldReads();
     expect(
       await screen.findByTestId(CLINICAL_SOURCES_TEST_IDENTIFIER),
     ).toHaveTextContent(/^2 available sources$/);
     expect(
-      await screen.findByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER),
-    ).toHaveTextContent(/^Last received October 28, 2026$/);
+      (await screen.findByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER)).textContent,
+    ).toBe(RECEIVED_ON_OCTOBER_28);
     expect(countReads()).toEqual({
       [CLINICAL_SOURCES_TEST_IDENTIFIER]: 1,
       [RECORD_FRESHNESS_TEST_IDENTIFIER]: 1,
@@ -1442,8 +1474,8 @@ describe("Health profile, where the record comes from", () => {
         screen.getByTestId(CLINICAL_SOURCES_TEST_IDENTIFIER),
       ).toHaveTextContent(/^1 available source$/);
       expect(
-        screen.getByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER),
-      ).toHaveTextContent(/^Last received October 28, 2026$/);
+        screen.getByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER).textContent,
+      ).toBe(RECEIVED_ON_OCTOBER_28);
     };
 
     const router = renderHomeBesideHealthProfile(medplum);
@@ -1472,6 +1504,7 @@ describe("Health profile, where the record comes from", () => {
 
   it("says that both rows could not load when neither can be read, still shows the rest of the page, and reads both when the patient tries again", async () => {
     const medplum = new MockClient({ profile: HomerSimpson });
+    await createReceivedCondition(medplum);
     const { failingTestIdentifiers } = controlRecordSourceReads(medplum);
     RECORD_SOURCE_TEST_IDENTIFIERS.forEach((testIdentifier) =>
       failingTestIdentifiers.add(testIdentifier),
@@ -1492,11 +1525,17 @@ describe("Health profile, where the record comes from", () => {
     for (const testIdentifier of ROW_TEST_IDENTIFIERS) {
       expect(await screen.findByTestId(testIdentifier)).toBeInTheDocument();
     }
+    expect(screen.getByTestId("health-profile")).not.toHaveTextContent(
+      RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE,
+    );
     failingTestIdentifiers.clear();
     await tryAgain();
     for (const testIdentifier of RECORD_SOURCE_TEST_IDENTIFIERS) {
       expect(await screen.findByTestId(testIdentifier)).toBeInTheDocument();
     }
+    expect(
+      screen.getByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER),
+    ).toHaveTextContent(RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE);
     expect(
       screen.queryByTestId("health-profile-error"),
     ).not.toBeInTheDocument();
@@ -1831,7 +1870,7 @@ describe("Health profile, the status of About you", () => {
   const BOTH_FAILED_STATUS =
     "The About you section could not load Clinical sources and Record freshness.";
 
-  it("holds the loading status from the first, then says once that the section has loaded, outside the list, and names no count or date", async () => {
+  it("holds the loading status from the first, then says once that the section has loaded, outside the list, and names no count or date, nor that the record may be incomplete", async () => {
     const medplum = new MockClient({ profile: HomerSimpson });
     await createRecordSources(medplum, [oakDermatology]);
     await createReceivedCondition(medplum);
@@ -1850,6 +1889,9 @@ describe("Health profile, the status of About you", () => {
     await answerHeldReads();
 
     await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
+    expect(
+      screen.getByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER),
+    ).toHaveTextContent(RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE);
     expect(statuses).toEqual([LOADING_STATUS, LOADED_STATUS]);
     expectOutsideEveryLiveRegion(screen.getByTestId("about-you"));
   });

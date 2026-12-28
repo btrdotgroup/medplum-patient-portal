@@ -20,7 +20,7 @@ const describeLastReceived = (lastReceived: Nullable<string>): string => {
     lastReceived &&
     formatDateTime(lastReceived, constant.LOCALE, DATE_FORMAT.SHORT_DAY);
   return day
-    ? `Received ${day}. This may not be a complete or current record.`
+    ? `Received ${day}. ${RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE}`
     : RECORD_SOURCE_TEXT.NO_RECORDS_RECEIVED;
 };
 
