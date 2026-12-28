@@ -1,6 +1,6 @@
 # 0032. Sign-out after a period without activity
 
-Status: Accepted
+Status: Accepted; extended by [0041](0041-focus-when-a-session-ends.md)
 Date: 2026-12-16
 
 ## Context

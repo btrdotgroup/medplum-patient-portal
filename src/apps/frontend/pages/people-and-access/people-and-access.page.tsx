@@ -4,14 +4,18 @@ import { HeadingMedium, ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
 import { useFamilyCareContext } from "../../contexts";
-import { useRecordOwner } from "../../hooks";
+import { useHeadingFocus, usePageTitle, useRecordOwner } from "../../hooks";
 import AccessRules from "./access-rules";
 import AccountOwnerCard from "./account-owner-card";
 import FamilyCareRequestControls from "./family-care-request-controls";
 import { UNNAMED_PERSON } from "./family-member-summary";
 import FamilyMembersSection from "./family-members-section";
 
+const TITLE = "People & access";
+
 const PeopleAndAccess: FC = () => {
+  const headingReference = useHeadingFocus();
+  usePageTitle(TITLE);
   const { accountOwner } = useRecordOwner();
   const { isRequestAllowed } = useFamilyCareContext();
 
@@ -28,12 +32,14 @@ const PeopleAndAccess: FC = () => {
           : "Your account"}
       </ParagraphSmall>
       <HeadingMedium
+        ref={headingReference}
+        tabIndex={-1}
         as="h1"
         marginTop="0"
         marginBottom="scale300"
         data-testid="people-and-access-title"
       >
-        People & access
+        {TITLE}
       </HeadingMedium>
       <ParagraphSmall
         marginTop="0"

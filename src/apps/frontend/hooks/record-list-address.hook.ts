@@ -1,8 +1,13 @@
-import type { Key } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { useContext, type Key } from "react";
+import {
+  UNSAFE_DataRouterContext as DataRouterContext,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router";
 
 import { ROUTE_SEARCH_PARAMETER } from "../constants/routes";
-import type { Nullable, RecordListTab, RecordSummary } from "../types";
+import type { Nullable } from "../types";
 import useRecordAddress from "./record-address.hook";
 
 type RouteSearchParameter =
@@ -14,6 +19,20 @@ interface RecordListAddressSource<TabKey extends string> {
   tabKeys: readonly TabKey[];
 }
 
+const useShownAddress = () => {
+  const dataRouter = useContext(DataRouterContext);
+  const { pathname, search } = useLocation();
+  return {
+    isShownAddressCurrent: () => {
+      const currentLocation = dataRouter?.router.state.location;
+      return (
+        currentLocation?.pathname === pathname &&
+        currentLocation.search === search
+      );
+    },
+  };
+};
+
 const useRecordListAddress = <TabKey extends string>({
   defaultTabKey,
   recordParameter,
@@ -23,10 +42,10 @@ const useRecordListAddress = <TabKey extends string>({
   const navigate = useNavigate();
   const [searchParameters] = useSearchParams();
   const { entryState } = useRecordAddress();
+  const { isShownAddressCurrent } = useShownAddress();
   const requestedTabKey = searchParameters.get(ROUTE_SEARCH_PARAMETER.TAB);
   const activeTabKey =
     tabKeys.find((tabKey) => tabKey === requestedTabKey) ?? defaultTabKey;
-  const openedRecordIdentifier = searchParameters.get(recordParameter);
 
   const changeAddress = (change: Record<string, Nullable<string>>) => {
     const search = new URLSearchParams(searchParameters);
@@ -42,18 +61,16 @@ const useRecordListAddress = <TabKey extends string>({
       { replace: true, state: entryState },
     );
   };
+  const closeRecord = () => changeAddress({ [recordParameter]: null });
 
   return {
     activeTabKey,
-    closeRecord: () => changeAddress({ [recordParameter]: null }),
-    findOpenedRecord: <Summary extends RecordSummary>(
-      tabs: RecordListTab<Summary>[],
-    ): Nullable<Summary> =>
-      tabs
-        .find(({ key }) => key === activeTabKey)
-        ?.records.find(
-          ({ identifier }) => identifier === openedRecordIdentifier,
-        ) ?? null,
+    closeRecord,
+    forgetRecord: () => {
+      if (isShownAddressCurrent()) {
+        closeRecord();
+      }
+    },
     openRecord: (identifier: string) =>
       changeAddress({ [recordParameter]: identifier }),
     openTab: (tabKey: Key) =>
@@ -61,6 +78,7 @@ const useRecordListAddress = <TabKey extends string>({
         [recordParameter]: null,
         [ROUTE_SEARCH_PARAMETER.TAB]: String(tabKey),
       }),
+    openedRecordIdentifier: searchParameters.get(recordParameter),
   };
 };
 

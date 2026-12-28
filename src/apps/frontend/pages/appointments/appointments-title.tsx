@@ -6,12 +6,15 @@ import type { FC } from "react";
 import { RouterLink } from "../../components";
 import routes from "../../constants/routes";
 import { useBookingAccessContext } from "../../contexts";
-import { useHeadingFocus, useRecordOwner } from "../../hooks";
+import { useHeadingFocus, usePageTitle, useRecordOwner } from "../../hooks";
+
+const TITLE = "Appointments";
 
 const AppointmentsTitle: FC = () => {
   const { isAccountRecord } = useRecordOwner();
   const { isBookingAllowed } = useBookingAccessContext();
   const headingReference = useHeadingFocus();
+  usePageTitle(TITLE);
 
   return (
     <Block
@@ -31,7 +34,7 @@ const AppointmentsTitle: FC = () => {
           marginBottom="scale300"
           data-testid="appointments-title"
         >
-          Appointments
+          {TITLE}
         </HeadingMedium>
         <ParagraphSmall margin="0" color="contentSecondary">
           Upcoming visits and past visits.

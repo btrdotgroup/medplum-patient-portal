@@ -1,3 +1,7 @@
+export interface CheckForRecordsParameters {
+  patientReference: string;
+}
+
 export interface ListRecordSourcesParameters {
   patientReference: string;
 }

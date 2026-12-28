@@ -20,6 +20,7 @@ import routes, {
   APPOINTMENTS_TAB,
   HEADING_FOCUS_STATE,
   HEALTH_RECORDS_TAB,
+  INACTIVITY_SIGN_OUT_STATE,
   ROUTE_SEARCH_PARAMETER,
 } from "../constants/routes";
 import "../pages/landing/landing.page";
@@ -39,6 +40,7 @@ import {
   answerSignIn,
   clearMedplumStorage,
   createPortalClient,
+  endSession,
   fillSignInForm,
   GOALS_PATH,
   readAddress,
@@ -83,16 +85,24 @@ const loadPageBy = (type: NavigationTimingType) =>
     .spyOn(performance, "getEntriesByType")
     .mockReturnValue([{ type } as PerformanceNavigationTiming]);
 
-const renderSignedIn = async (initialEntries: InitialEntry[]) => {
+const renderSignedIn = async (
+  initialEntries: InitialEntry[],
+  unansweredResourceTypes: readonly string[] = [],
+) => {
   loadPageBy("navigate");
   const medplum = createPortalClient({ profile: HomerSimpson });
+  const search = interceptSearches(medplum, (searchNow, resourceType) =>
+    unansweredResourceTypes.includes(resourceType)
+      ? new Promise(() => {})
+      : searchNow(),
+  );
   vi.spyOn(medplum, "signOut").mockImplementation(async () => {
     medplum.clear();
     medplum.mock.setProfile(undefined);
   });
   const portal = renderPortal(medplum, initialEntries);
   await screen.findByTestId("sign-out");
-  return { medplum, ...portal };
+  return { medplum, search, ...portal };
 };
 
 const reloadPage = (
@@ -121,12 +131,6 @@ const dropTab = ({ router, unmount }: ReturnType<typeof renderPortal>) => {
     return renderPortal(medplum, [{ hash, pathname, search, state }]);
   };
 };
-
-const endSession = (medplum: MockClient) =>
-  act(() => {
-    medplum.clear();
-    medplum.mock.setProfile(undefined);
-  });
 
 const signOutInAnotherTab = async () => {
   const anotherTab = createPortalClient({ profile: HomerSimpson });
@@ -1032,6 +1036,11 @@ const RECORD_CHOICES = [
   ["visit", routes.APPOINTMENTS, ROUTE_SEARCH_PARAMETER.VISIT],
 ] as const;
 
+const LISTS_OF_OPENED_RECORDS = [
+  RESOURCE_TYPE.APPOINTMENT,
+  RESOURCE_TYPE.CARE_PLAN,
+];
+
 describe("What a patient had chosen on the page they return to", () => {
   beforeEach(() => sessionStorage.clear());
 
@@ -1048,24 +1057,30 @@ describe("What a patient had chosen on the page they return to", () => {
     "leaves the %s %s out for another patient who signs in, and asks Medplum for nothing with it",
     async (_choice, _origin, path, parameter, state) => {
       const user = userEvent.setup();
-      const { medplum, ...portal } = await renderSignedIn([
-        { pathname: path, search: `?${parameter}=synthetic-choice`, state },
-      ]);
+      const { medplum, search, ...portal } = await renderSignedIn(
+        [{ pathname: path, search: `?${parameter}=synthetic-choice`, state }],
+        LISTS_OF_OPENED_RECORDS,
+      );
       await waitFor(() =>
         expect(portal.router.state.location.state).toEqual({
           recordIdentifier: HomerSimpson.id,
         }),
       );
+      expect(readAddress(portal.router)).toBe(
+        `${path}?${parameter}=synthetic-choice`,
+      );
       endSession(medplum);
       await screen.findByTestId("email");
-      const search = interceptSearches(medplum, (searchAgain) => searchAgain());
+      search.mockClear();
 
       await signIn(user, medplum, newPatient);
 
       await waitFor(() => expect(readAddress(portal.router)).toBe(path));
-      expect(portal.router.state.location.state).toEqual({
-        recordIdentifier: newPatient.id,
-      });
+      await waitFor(() =>
+        expect(portal.router.state.location.state).toEqual({
+          recordIdentifier: newPatient.id,
+        }),
+      );
       expect(
         search.mock.calls.filter(([, query]) =>
           String(query).includes("synthetic-choice"),
@@ -1136,13 +1151,13 @@ describe("What a patient had chosen on the page they return to", () => {
       {
         pathname: routes.HEALTH_RECORDS,
         search: ECZEMA_SEARCH,
-        state: HEADING_FOCUS_STATE,
+        state: INACTIVITY_SIGN_OUT_STATE,
       },
     ]);
 
     await waitFor(() =>
       expect(router.state.location.state).toEqual({
-        ...HEADING_FOCUS_STATE,
+        ...INACTIVITY_SIGN_OUT_STATE,
         recordIdentifier: HomerSimpson.id,
       }),
     );

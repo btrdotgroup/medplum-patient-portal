@@ -34,6 +34,7 @@ import {
   RESOURCE_TYPE,
   SEARCH_PARAMETER,
 } from "../../constants/fhir";
+import { RECORD_SOURCE_TEXT } from "../../constants/record-source-text";
 import routes, {
   ALL_HEALTH_RECORDS_TAB,
   APPOINTMENTS_TAB,
@@ -66,11 +67,15 @@ import {
   interceptSearches,
   mapleDental,
   networkFailure,
+  newPatient,
   oakDermatology,
   readSearchRequest,
+  RECEIVED_AT,
+  receiveRecordsAt,
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
 import { getSearchBox, searchRecords } from "../../test-record-filter";
+import { showDatesInChicago } from "../../test-time-zone";
 import "../landing/landing.page";
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -649,6 +654,45 @@ describe("PatientSwitcher", () => {
     ).toHaveTextContent("2 active prescriptions");
   });
 
+  it("welcomes the account on its own empty record, and not on a dependent's empty record, of which it asks only what was received", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: newPatient });
+    answerPatientSearches(medplum, [newPatient as WithId<Patient>, theo]);
+    const executeBatch = vi.spyOn(medplum, "executeBatch");
+    renderRoutes(medplum);
+    expect(await screen.findByTestId("home-welcome-text")).toHaveTextContent(
+      "Welcome, Riley.",
+    );
+
+    await choosePatient(user, "Theo Synthetic · Record you manage");
+
+    expect(await screen.findByTestId("home-record-owner")).toHaveTextContent(
+      /^Record you manage · Theo Synthetic$/,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("home-overview-status").textContent).toBe(
+        "The overview has loaded.",
+      ),
+    );
+    expect(await screen.findByTestId("current-care-empty")).toBeInTheDocument();
+    expect(await screen.findByTestId("last-received")).toHaveTextContent(
+      /^No records received yet\.$/,
+    );
+    await waitUntilStatusMayChange();
+    expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
+    expect(
+      executeBatch.mock.calls.filter(([bundle]) =>
+        bundle.entry?.some(({ request }) =>
+          decodeURIComponent(request?.url ?? "").includes(
+            getReferenceString(theo),
+          ),
+        ),
+      ),
+    ).toHaveLength(1);
+    await choosePatient(user, "Riley Synthetic · My record");
+    expect(await screen.findByTestId("home-welcome")).toBeInTheDocument();
+  });
+
   it("counts the dependent's own sources on Health profile once the account chooses them, never the account's, and names the section for them", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
@@ -679,6 +723,42 @@ describe("PatientSwitcher", () => {
         "The About the patient section has loaded.",
       ),
     );
+  });
+
+  it("says on Health profile that a record may be incomplete when records were received for it, and not when none were, whether the account or the dependent has them", async () => {
+    const user = userEvent.setup();
+    showDatesInChicago();
+    receiveRecordsAt(RECEIVED_AT);
+    const medplum = new MockClient({ profile: HomerSimpson });
+    answerPatientSearches(medplum, [accountPatient, mia, theo]);
+    const receivePlanFor = (patient: Patient) =>
+      createCarePlan(medplum, CARE_PLAN_STATUS.ACTIVE, {
+        meta: { source: oakDermatology.address },
+        subject: createReference(patient),
+      });
+    const expectRecordFreshness = (recordFreshness: string) =>
+      waitFor(() =>
+        expect(
+          screen.getByTestId("health-profile-record-freshness").textContent,
+        ).toBe(recordFreshness),
+      );
+    await receivePlanFor(mia);
+    renderRoutes(medplum, routes.HEALTH_PROFILE);
+    await expectRecordFreshness(RECORD_SOURCE_TEXT.NO_RECORDS_RECEIVED);
+
+    await choosePatient(user, "Mia Synthetic · Record you manage");
+
+    await expectRecordFreshness(
+      `Last received October 28, 2026. ${RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE}`,
+    );
+    vi.setSystemTime("2026-11-05T15:00:00.000Z");
+    await receivePlanFor(accountPatient);
+    await choosePatient(user, "Homer Simpson · My record");
+    await expectRecordFreshness(
+      `Last received November 5, 2026. ${RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE}`,
+    );
+    await choosePatient(user, "Theo Synthetic · Record you manage");
+    await expectRecordFreshness(RECORD_SOURCE_TEXT.NO_RECORDS_RECEIVED);
   });
 
   it("says that the overview of the record the account chooses is loading, until it has loaded, and nothing of what failed on the record before it", async () => {
@@ -1012,11 +1092,15 @@ describe("PatientSwitcher", () => {
       { [ROUTE_SEARCH_PARAMETER.VISIT]: "synthetic-visit" },
     ],
   ])(
-    "leaves %s chosen on one record out of the address when the account chooses another, keeping the page and its tab",
+    "leaves %s chosen on one record out of the address when the account chooses another while the page's list loads, keeping the page and its tab",
     async (_choice, path, tabKey, recordChoices) => {
       const user = userEvent.setup();
       const medplum = new MockClient({ profile: HomerSimpson });
-      answerPatientSearches(medplum, [accountPatient, theo]);
+      interceptSearches(medplum, async (_search, resourceType, query) =>
+        resourceType === RESOURCE_TYPE.PATIENT
+          ? answerPatientPage(medplum, query, [accountPatient, theo], 2)
+          : new Promise(() => {}),
+      );
       const router = renderRoutes(medplum);
       await screen.findByTestId("patient-switcher");
       const tabSearch = new URLSearchParams({

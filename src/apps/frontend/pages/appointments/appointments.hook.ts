@@ -11,6 +11,7 @@ import {
   useRecordSourceContext,
 } from "../../contexts";
 import {
+  useOpenedRecord,
   useRecordFilter,
   useRecordListAddress,
   useRecordListTab,
@@ -84,12 +85,18 @@ const useAppointmentTabs = ({
 
 const useAppointments = () => {
   const { patientReference } = useRecordOwner();
-  const { activeTabKey, closeRecord, findOpenedRecord, openRecord, openTab } =
-    useRecordListAddress({
-      defaultTabKey: APPOINTMENTS_TAB.UPCOMING.key,
-      recordParameter: ROUTE_SEARCH_PARAMETER.VISIT,
-      tabKeys: APPOINTMENTS_TAB_KEYS,
-    });
+  const {
+    activeTabKey,
+    closeRecord,
+    forgetRecord,
+    openRecord,
+    openTab,
+    openedRecordIdentifier,
+  } = useRecordListAddress({
+    defaultTabKey: APPOINTMENTS_TAB.UPCOMING.key,
+    recordParameter: ROUTE_SEARCH_PARAMETER.VISIT,
+    tabKeys: APPOINTMENTS_TAB_KEYS,
+  });
   const { recordSourceNames, recordSourceRequest, recordSources } =
     useRecordSourceNames({
       ...useRecordSourceContext(),
@@ -106,13 +113,19 @@ const useAppointments = () => {
     recordListFilter,
     recordSourceNames,
   });
+  const openedVisit = useOpenedRecord({
+    activeTabKey,
+    forgetRecord,
+    openedRecordIdentifier,
+    tabs,
+  });
 
   return {
     activeTabKey,
     closeVisit: closeRecord,
     openTab,
     openVisit: openRecord,
-    openedVisit: findOpenedRecord(tabs),
+    openedVisit,
     recordFilterChoices,
     recordSourceRequest,
     tabs,

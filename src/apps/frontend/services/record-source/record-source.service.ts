@@ -3,6 +3,7 @@ import {
   getReferenceString,
   isResource,
   Operator,
+  type Filter,
   type IncludeTarget,
   type SearchRequest,
   type WithId,
@@ -21,6 +22,7 @@ import {
 import {
   ListedRecordSourceNames,
   ServiceResponse,
+  type CheckForRecordsParameters,
   type FindLastReceivedParameters,
   type ListRecordSourcesParameters,
   type RecordSource,
@@ -60,9 +62,24 @@ export default class RecordSourceService extends MedplumService {
   ): Promise<ServiceResponse<string>> =>
     new ServiceResponse(
       await this.findLastUpdated(
-        RecordSourceService.toLastReceivedSearches(parameters),
+        RecordSourceService.toRecordSearches(parameters, [
+          {
+            code: SEARCH_PARAMETER.SOURCE,
+            operator: Operator.MISSING,
+            value: String(false),
+          },
+        ]),
       ),
     );
+
+  checkForRecords = async (
+    parameters: CheckForRecordsParameters,
+  ): Promise<ServiceResponse<boolean>> => {
+    const lastUpdated = await this.findLastUpdated(
+      RecordSourceService.toRecordSearches(parameters),
+    );
+    return new ServiceResponse(lastUpdated !== undefined);
+  };
 
   private static toSearchRequest({
     patientReference,
@@ -86,9 +103,12 @@ export default class RecordSourceService extends MedplumService {
     };
   }
 
-  private static toLastReceivedSearches({
-    patientReference,
-  }: FindLastReceivedParameters) {
+  private static toRecordSearches(
+    {
+      patientReference,
+    }: CheckForRecordsParameters | FindLastReceivedParameters,
+    filters: Filter[] = [],
+  ) {
     return PATIENT_RECORD_SEARCHES.map(
       ({ patientParameter, resourceType }) => ({
         resourceType,
@@ -98,11 +118,7 @@ export default class RecordSourceService extends MedplumService {
             operator: Operator.EQUALS,
             value: patientReference,
           },
-          {
-            code: SEARCH_PARAMETER.SOURCE,
-            operator: Operator.MISSING,
-            value: String(false),
-          },
+          ...filters,
         ],
       }),
     );

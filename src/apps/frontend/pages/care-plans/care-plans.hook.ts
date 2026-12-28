@@ -16,6 +16,7 @@ import {
   useServiceRequestContext,
 } from "../../contexts";
 import {
+  useOpenedRecord,
   useRecordFilter,
   useRecordListAddress,
   useRecordListTab,
@@ -177,12 +178,18 @@ const useCarePlansPageTabs = (tabsSource: CarePlanTabsSource) => {
 
 const useCarePlans = () => {
   const { patientReference } = useRecordOwner();
-  const { activeTabKey, closeRecord, findOpenedRecord, openRecord, openTab } =
-    useRecordListAddress({
-      defaultTabKey: CARE_PLANS_TAB.CURRENT.key,
-      recordParameter: ROUTE_SEARCH_PARAMETER.PLAN,
-      tabKeys: CARE_PLANS_TAB_KEYS,
-    });
+  const {
+    activeTabKey,
+    closeRecord,
+    forgetRecord,
+    openRecord,
+    openTab,
+    openedRecordIdentifier,
+  } = useRecordListAddress({
+    defaultTabKey: CARE_PLANS_TAB.CURRENT.key,
+    recordParameter: ROUTE_SEARCH_PARAMETER.PLAN,
+    tabKeys: CARE_PLANS_TAB_KEYS,
+  });
   const { recordSourceNames, recordSourceRequest, recordSources } =
     useRecordSourceNames({
       ...useRecordSourceContext(),
@@ -199,6 +206,12 @@ const useCarePlans = () => {
     recordListFilter,
     recordSourceNames,
   });
+  const openedPlan = useOpenedRecord({
+    activeTabKey,
+    forgetRecord,
+    openedRecordIdentifier,
+    tabs: pageTabs.carePlanTabs,
+  });
 
   return {
     ...pageTabs,
@@ -206,7 +219,7 @@ const useCarePlans = () => {
     closePlan: closeRecord,
     openPlan: openRecord,
     openTab,
-    openedPlan: findOpenedRecord(pageTabs.carePlanTabs),
+    openedPlan,
     recordFilterChoices,
     recordSourceRequest,
   };

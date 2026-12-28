@@ -3,7 +3,7 @@ import { Card } from "baseui/card";
 import { HeadingXSmall } from "baseui/typography";
 import type { FC } from "react";
 
-import { useHeadingFocus } from "../../hooks";
+import { useHeadingFocus, useSessionEndFocus } from "../../hooks";
 import type { DemoPatient } from "../../types";
 import BackToFirstPage from "./back-to-first-page";
 import DemoPatientList from "./demo-patient-list";
@@ -19,6 +19,7 @@ interface SignInColumnProperties {
 const SignInColumn: FC<SignInColumnProperties> = ({ demoPatients }) => {
   const { demoSignIn, signInForm } = useSignIn();
   const headingReference = useHeadingFocus();
+  useSessionEndFocus(headingReference);
   return (
     <Block
       as="main"

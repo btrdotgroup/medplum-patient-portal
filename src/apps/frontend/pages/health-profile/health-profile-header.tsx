@@ -1,9 +1,13 @@
 import { HeadingMedium, ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
-import { useRecordOwner } from "../../hooks";
+import { useHeadingFocus, usePageTitle, useRecordOwner } from "../../hooks";
+
+const TITLE = "Health profile";
 
 const HealthProfileHeader: FC = () => {
+  const headingReference = useHeadingFocus();
+  usePageTitle(TITLE);
   const { possessivePronoun, recordOwner } = useRecordOwner();
 
   return (
@@ -17,12 +21,14 @@ const HealthProfileHeader: FC = () => {
         {recordOwner}
       </ParagraphSmall>
       <HeadingMedium
+        ref={headingReference}
+        tabIndex={-1}
         as="h1"
         marginTop="0"
         marginBottom="scale300"
         data-testid="health-profile-title"
       >
-        Health profile
+        {TITLE}
       </HeadingMedium>
       <ParagraphSmall
         marginTop="0"

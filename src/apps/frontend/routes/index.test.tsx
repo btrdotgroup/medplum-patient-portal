@@ -6,9 +6,16 @@ import {
   unauthorized,
   type LoginState,
 } from "@medplum/core";
-import type { Bundle, Dosage, Patient } from "@medplum/fhirtypes";
+import type { Bundle, Patient } from "@medplum/fhirtypes";
 import { DrAliceSmith, HomerSimpson, MockClient } from "@medplum/mock";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LightTheme } from "baseui";
 import { createMemoryRouter, type InitialEntry } from "react-router";
@@ -16,7 +23,12 @@ import { describe, expect, it, vi } from "vitest";
 
 import { ApplicationErrorBoundary } from "../components";
 import constant from "../constants";
-import routes, { ALL_HEALTH_RECORDS_TAB } from "../constants/routes";
+import routes, {
+  ALL_HEALTH_RECORDS_TAB,
+  APPOINTMENTS_TAB,
+  CARE_PLANS_TAB,
+  ROUTE_SEARCH_PARAMETER,
+} from "../constants/routes";
 import {
   APPOINTMENT_STATUS,
   CARE_PLAN_STATUS,
@@ -25,6 +37,7 @@ import {
 } from "../constants/fhir";
 import "../pages/landing/landing.page";
 import { AuthenticationProvider } from "../providers";
+import { answerJustAfter, holdAnswer } from "../test-late-answer";
 import {
   addListedOrganizations,
   createAllergyIntolerance,
@@ -37,15 +50,19 @@ import {
   interceptSearches,
   networkFailure,
   oakDermatology,
+  receiveRecordsAt,
 } from "../test-medplum";
 import { watchPageReload } from "../test-page-reload";
 import { TestProviders } from "../test-providers";
+import { buildRecordListSearch } from "../test-record-address";
 import { mockSignUp, signUp } from "../test-sign-up";
 import { FIRST_PAGE_WAIT } from "../test-timeouts";
 import {
   createPatientWithUnreadableName,
+  createPrescriptionThatCannotBeDrawn,
   silenceExpectedRenderError,
   UNREADABLE_NAME_FAILURE,
+  UNREADABLE_PRESCRIPTION_FAILURE,
 } from "../test-render-error";
 import { ApplicationRoutes } from "./index";
 import { routeObjects } from "./route-objects";
@@ -173,15 +190,6 @@ const recordWhetherNextClickIsLeftToTheBrowser = () => {
   );
   return record;
 };
-
-const UNREADABLE_PRESCRIPTION_FAILURE = "toSorted is not a function";
-
-const createPrescriptionThatCannotBeDrawn = (medplum: MockClient) =>
-  createMedicationRequest(medplum, "Synthetic amoxicillin", "2026-11-01", {
-    dosageInstruction: {
-      text: "Take one tablet by mouth",
-    } as unknown as Dosage[],
-  });
 
 const correctPrescription = (
   medplum: MockClient,
@@ -548,7 +556,7 @@ describe("ApplicationRoutes", () => {
     expect(router.state.location.pathname).toBe(routes.HOME);
   });
 
-  it("takes a new patient from creating an account to an empty Home without adding a history entry", async () => {
+  it("takes a new patient from creating an account to an empty Home that welcomes them by the name they gave, without adding a history entry", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: null });
     mockSignUp(medplum);
@@ -567,6 +575,12 @@ describe("ApplicationRoutes", () => {
     );
     expect(await screen.findByTestId("next-visit")).toHaveTextContent(
       "None booked",
+    );
+    expect(await screen.findByTestId("home-welcome-heading")).toHaveTextContent(
+      /^Your account is ready$/,
+    );
+    expect(screen.getByTestId("home-welcome-text")).toHaveTextContent(
+      /^Welcome, Riley\. Your records appear here as the clinics and hospitals you visit are connected\. Each record names its source\.$/,
     );
     expect(router.state.location.pathname).toBe(routes.HOME);
     expect(router.state.historyAction).toBe("REPLACE");
@@ -975,6 +989,85 @@ describe("ApplicationRoutes", () => {
     ).toHaveAttribute("aria-current", "page");
     await act(() => router.navigate(-1));
     expect(await screen.findByTestId("home")).toBeInTheDocument();
+  });
+
+  it("opens nothing for a next visit that ended since Home read it, stops naming it in the address, and Back returns to Home", async () => {
+    receiveRecordsAt("2026-11-03T16:29:00.000Z");
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createAppointment(
+      medplum,
+      APPOINTMENT_STATUS.BOOKED,
+      new Date("2026-11-03T16:00:00.000Z"),
+    );
+    const router = renderRoutes(medplum);
+    const nextVisitLink = await screen.findByTestId("next-visit-link");
+    vi.setSystemTime("2026-11-03T16:31:00.000Z");
+
+    await user.click(nextVisitLink);
+
+    expect(
+      await screen.findByTestId(`${APPOINTMENTS_TAB.UPCOMING.key}-empty`),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(router.state.location.search).toBe(
+        buildRecordListSearch(APPOINTMENTS_TAB.UPCOMING.key),
+      ),
+    );
+    expect(screen.queryByTestId("appointment-dialog")).not.toBeInTheDocument();
+    await act(() => router.navigate(-1));
+    expect(await screen.findByTestId("home")).toBeInTheDocument();
+  });
+
+  it("opens the page the patient chooses just as Upcoming's list arrives without the visit the address names, with nothing added to its address", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { release, released } = holdAnswer();
+    const search = interceptSearches(
+      medplum,
+      async (searchNow, resourceType) => {
+        if (resourceType === RESOURCE_TYPE.APPOINTMENT) {
+          await released;
+        }
+        return searchNow();
+      },
+    );
+    const router = renderRoutes(
+      medplum,
+      `${routes.APPOINTMENTS}${buildRecordListSearch(APPOINTMENTS_TAB.UPCOMING.key, { [ROUTE_SEARCH_PARAMETER.VISIT]: "synthetic-visit" })}`,
+    );
+    await screen.findByTestId(`${APPOINTMENTS_TAB.UPCOMING.key}-loading`);
+
+    await answerJustAfter(
+      () =>
+        fireEvent.click(
+          getNavigationLink(
+            screen.getByTestId("sidebar"),
+            routes.HEALTH_RECORDS,
+          ),
+        ),
+      release,
+      search,
+    );
+
+    expect(await screen.findByTestId("health-records")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(routes.HEALTH_RECORDS);
+    expect(router.state.location.search).toBe("");
+  });
+
+  it("stops naming a plan in a link to a tab of Care plans that lists no plans, and keeps the tab", async () => {
+    const router = renderRoutes(
+      new MockClient({ profile: HomerSimpson }),
+      `${routes.CARE_PLANS}${buildRecordListSearch(CARE_PLANS_TAB.GOALS.key, { [ROUTE_SEARCH_PARAMETER.PLAN]: "synthetic-plan" })}`,
+    );
+
+    expect(
+      await screen.findByTestId(`${CARE_PLANS_TAB.GOALS.key}-empty`),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(router.state.location.search).toBe(
+        buildRecordListSearch(CARE_PLANS_TAB.GOALS.key),
+      ),
+    );
   });
 
   it("takes a patient from a plan under Home's Current care to that plan's record on Care plans, marked as the current page, and Back returns to Home", async () => {
@@ -1799,6 +1892,23 @@ describe("ApplicationRoutes", () => {
     expect(router.state.location.pathname).toBe(routes.MEDICATIONS);
     expect(router.state.location.state).toEqual(historyState);
     expect(router.state.historyAction).toBe("REPLACE");
+  });
+
+  it("puts focus on the page's heading when the page is drawn again after the patient tries again, and moves it once", async () => {
+    silenceExpectedRenderError(UNREADABLE_PRESCRIPTION_FAILURE);
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const prescription = await createPrescriptionThatCannotBeDrawn(medplum);
+    const router = renderRoutes(medplum, routes.MEDICATIONS);
+    await screen.findByTestId("page-error");
+
+    await correctPrescription(medplum, prescription);
+    await user.click(screen.getByTestId("page-error-retry"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("medications-title")).toHaveFocus(),
+    );
+    await waitFor(() => expect(router.state.location.state).toEqual({}));
   });
 
   it("shows a page that failed once the patient comes back to it and it can be drawn", async () => {

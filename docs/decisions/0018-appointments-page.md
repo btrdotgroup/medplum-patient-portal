@@ -1,6 +1,6 @@
 # 0018. The Appointments page
 
-Status: Accepted; when a visit leaves Upcoming, and which visit is Home's next, superseded by [0035](0035-visit-upcoming-until-it-ends.md)
+Status: Accepted; when a visit leaves Upcoming, and which visit is Home's next, superseded by [0035](0035-visit-upcoming-until-it-ends.md); places, and visits the address names, by [0038](0038-one-moment-and-address-in-step.md)
 Date: 2026-11-28
 
 ## Context

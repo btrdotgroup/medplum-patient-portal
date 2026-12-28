@@ -8,7 +8,6 @@ import type { SearchPage } from "./search-page";
 export type LocationsByIdentifier = ReadonlyMap<string, Location>;
 
 export interface AppointmentPage extends SearchPage<WithId<Appointment>> {
-  askedAt: string;
   locations: LocationsByIdentifier;
 }
 
@@ -17,4 +16,6 @@ export type AppointmentSearch = RecordSearch<
   AppointmentPage
 >;
 
-export type ListAppointmentsParameters = ListRecordsParameters<AppointmentPage>;
+export interface ListAppointmentsParameters extends ListRecordsParameters<AppointmentPage> {
+  asOf: string;
+}

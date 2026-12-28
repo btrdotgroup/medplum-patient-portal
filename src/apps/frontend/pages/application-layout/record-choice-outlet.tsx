@@ -1,10 +1,10 @@
 import type { FC } from "react";
 import { Outlet } from "react-router";
 
-import useRecordChoiceCleanup from "./record-choice-cleanup.hook";
+import useHistoryEntryCleanup from "./history-entry-cleanup.hook";
 
 const RecordChoiceOutlet: FC = () => {
-  const { isAddressForAnotherRecord } = useRecordChoiceCleanup();
+  const { isAddressForAnotherRecord } = useHistoryEntryCleanup();
   return isAddressForAnotherRecord ? null : <Outlet />;
 };
 

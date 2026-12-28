@@ -122,6 +122,42 @@ const usePatientSignOut = (
   };
 };
 
+const useSessionEnd = (
+  authenticationService: AuthenticationService,
+  isUserAuthenticated: boolean,
+) => {
+  const [wasUserAuthenticated, setWasUserAuthenticated] =
+    useState(isUserAuthenticated);
+  const [isFocusLeftToCaller, setIsFocusLeftToCaller] = useState(false);
+  const [isSessionEndFocusDue, setIsSessionEndFocusDue] = useState(false);
+  if (wasUserAuthenticated !== isUserAuthenticated) {
+    setWasUserAuthenticated(isUserAuthenticated);
+    setIsSessionEndFocusDue(wasUserAuthenticated && !isFocusLeftToCaller);
+    setIsFocusLeftToCaller(false);
+  }
+
+  const finishSessionEndFocus = useCallback(
+    () => setIsSessionEndFocusDue(false),
+    [],
+  );
+  const { asynchronousCallback: endSession } = useAsynchronous(
+    authenticationService.signOutWithTimeLimit,
+  );
+  const signOutWithTimeLimit = useCallback(() => {
+    setIsFocusLeftToCaller(true);
+    return endSession();
+  }, [endSession]);
+
+  return useMemo(
+    () => ({
+      finishSessionEndFocus,
+      isSessionEndFocusDue,
+      signOutWithTimeLimit,
+    }),
+    [finishSessionEndFocus, isSessionEndFocusDue, signOutWithTimeLimit],
+  );
+};
+
 const useSignUp = (authenticationService: AuthenticationService) => {
   const { cancelRecaptchaProof, isRecaptchaInPage, loadRecaptcha } =
     authenticationService;
@@ -168,14 +204,12 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
     lastPatientIdentifier,
   );
 
-  const { asynchronousCallback: signOutWithTimeLimit } = useAsynchronous(
-    authenticationService.signOutWithTimeLimit,
-  );
-
   const signUpAccess = useSignUp(authenticationService);
+  const sessionEnd = useSessionEnd(authenticationService, isUserAuthenticated);
 
   const value = useMemo(
     () => ({
+      ...sessionEnd,
       ...signUpAccess,
       hasPatientSignedOut,
       isSessionRestoring,
@@ -187,7 +221,6 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
       rememberLastRecordIdentifier,
       signIn,
       signOut,
-      signOutWithTimeLimit,
     }),
     [
       hasPatientSignedOut,
@@ -198,9 +231,9 @@ export const AuthenticationProvider: FC<PropsWithChildren> = ({ children }) => {
       lastPatientIdentifier,
       lastRecordIdentifier,
       rememberLastRecordIdentifier,
+      sessionEnd,
       signIn,
       signOut,
-      signOutWithTimeLimit,
       signUpAccess,
     ],
   );

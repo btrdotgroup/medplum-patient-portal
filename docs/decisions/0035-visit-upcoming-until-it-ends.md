@@ -1,6 +1,6 @@
 # 0035. A visit stays upcoming until it ends
 
-Status: Accepted
+Status: Accepted; the moment each tab compares with superseded by [0038](0038-one-moment-and-address-in-step.md); which visit is Home's next superseded by [0040](0040-next-visit-beside-a-long-booking.md)
 Date: 2026-12-21
 
 ## Context

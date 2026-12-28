@@ -112,6 +112,7 @@ import type {
 import {
   ListedRecordSourceNames,
   RecordSourceNames,
+  type CheckForRecordsParameters,
   type FindLastReceivedParameters,
   type ListRecordSourcesParameters,
   type RecordSource,
@@ -151,6 +152,7 @@ export {
   type CarePlanSummary,
   type CareTeamPage,
   type CareTeamSearch,
+  type CheckForRecordsParameters,
   type ConditionPage,
   type ConditionSearch,
   type CreateFamilyCareRequestParameters,

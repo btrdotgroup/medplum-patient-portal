@@ -3,7 +3,7 @@ import { HeadingMedium, ParagraphSmall } from "baseui/typography";
 import type { FC, ReactNode } from "react";
 
 import { RecordFilterControls, RecordListTabs } from "../../components";
-import { useRecordOwner } from "../../hooks";
+import { useHeadingFocus, usePageTitle, useRecordOwner } from "../../hooks";
 import CarePlanDialog from "./care-plan-dialog";
 import CarePlanList from "./care-plan-list";
 import useCarePlans from "./care-plans.hook";
@@ -34,7 +34,11 @@ const listTabContents = ({
   [careTeamTab.key]: <CareTeamList tab={careTeamTab} />,
 });
 
+const TITLE = "Care plans & referrals";
+
 const CarePlans: FC = () => {
+  const headingReference = useHeadingFocus();
+  usePageTitle(TITLE);
   const { fullName, possessivePronoun, recordOwner } = useRecordOwner();
   const carePlans = useCarePlans();
   const {
@@ -59,12 +63,14 @@ const CarePlans: FC = () => {
         {recordOwner}
       </ParagraphSmall>
       <HeadingMedium
+        ref={headingReference}
+        tabIndex={-1}
         as="h1"
         marginTop="0"
         marginBottom="scale300"
         data-testid="care-plans-title"
       >
-        Care plans & referrals
+        {TITLE}
       </HeadingMedium>
       <ParagraphSmall
         marginTop="0"

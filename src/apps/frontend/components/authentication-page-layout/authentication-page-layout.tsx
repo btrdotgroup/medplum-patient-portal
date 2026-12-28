@@ -4,8 +4,10 @@ import { StyledLink } from "baseui/link";
 import { HeadingMedium, LabelLarge } from "baseui/typography";
 import { useEffect, useRef, type FC, type PropsWithChildren } from "react";
 
+import constant from "../../constants";
 import routes from "../../constants/routes";
-import { useHeadingFocus } from "../../hooks";
+import { useAuthenticationContext } from "../../contexts";
+import { useHeadingFocus, usePageTitle } from "../../hooks";
 import RouterLink from "../router-link/router-link";
 
 interface AuthenticationPageLayoutProperties {
@@ -15,8 +17,11 @@ interface AuthenticationPageLayoutProperties {
 const AuthenticationPageTitle: FC<AuthenticationPageLayoutProperties> = ({
   title,
 }) => {
+  const { finishSessionEndFocus, isSessionEndFocusDue } =
+    useAuthenticationContext();
   const headingReference = useHeadingFocus();
   const shownTitleReference = useRef(title);
+  usePageTitle(title);
 
   useEffect(() => {
     if (shownTitleReference.current !== title) {
@@ -24,6 +29,12 @@ const AuthenticationPageTitle: FC<AuthenticationPageLayoutProperties> = ({
       headingReference.current?.focus();
     }
   }, [headingReference, title]);
+
+  useEffect(() => {
+    if (isSessionEndFocusDue) {
+      finishSessionEndFocus();
+    }
+  }, [finishSessionEndFocus, isSessionEndFocusDue]);
 
   return (
     <HeadingMedium
@@ -64,7 +75,7 @@ const AuthenticationPageLayout: FC<
           href={routes.HOME}
           data-testid="authentication-brand"
         >
-          <LabelLarge as="span">Patient portal</LabelLarge>
+          <LabelLarge as="span">{constant.PORTAL_NAME}</LabelLarge>
           <span className="visually-hidden">, first page</span>
         </StyledLink>
       </Block>

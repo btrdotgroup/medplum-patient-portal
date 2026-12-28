@@ -102,7 +102,7 @@ export const HomeDrawing: FC<TourDrawingProperties> = ({ today }) => {
         </Kicker>
         <BigTitle>Care review</BigTitle>
         <VisitTime testIdentifier="tour-home-next-visit">
-          {formatVisitStart(visitStart)}
+          {formatVisitStart(visitStart, today)}
         </VisitTime>
         <Byline>
           Dr. Mira Chen · <SourceBadge source="Oak Dermatology" />

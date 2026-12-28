@@ -4,6 +4,8 @@ import useAsynchronous from "./asynchronous.hook";
 import useDemoSignIn from "./demo-sign-in.hook";
 import useFocusAfterRetry from "./focus-after-retry.hook";
 import useHeadingFocus from "./heading-focus.hook";
+import useOpenedRecord from "./opened-record.hook";
+import usePageTitle from "./page-title.hook";
 import useReader from "./reader.hook";
 import useRecordAddress from "./record-address.hook";
 import useRecordDetailColumns from "./record-detail-columns.hook";
@@ -15,7 +17,9 @@ import useRecordSearch from "./record-search.hook";
 import useRecordSourceAnswers from "./record-source-answers.hook";
 import useRecordSourceNames from "./record-source-names.hook";
 import useReturnState from "./return-state.hook";
+import useSessionEndFocus from "./session-end-focus.hook";
 import useSettledStatus from "./settled-status.hook";
+import useStateAfterSignIn from "./state-after-sign-in.hook";
 
 export {
   useAsynchronous,
@@ -24,6 +28,8 @@ export {
   useDemoSignIn,
   useFocusAfterRetry,
   useHeadingFocus,
+  useOpenedRecord,
+  usePageTitle,
   useReader,
   useRecordAddress,
   useRecordDetailColumns,
@@ -35,5 +41,7 @@ export {
   useRecordSourceAnswers,
   useRecordSourceNames,
   useReturnState,
+  useSessionEndFocus,
   useSettledStatus,
+  useStateAfterSignIn,
 };

@@ -24,6 +24,7 @@ import {
   describeAddress,
   findContainedResource,
   formatRecordDateTime,
+  joinDetails,
   nameCodeableConcept,
 } from "../../utilities";
 
@@ -79,7 +80,7 @@ const readActor = (
   };
 };
 
-const listNames = (names: (string | undefined)[]): string =>
+const listNames = (names: string[]): string =>
   [...new Set(names.filter(Boolean))].join(NAME_SEPARATOR);
 
 const nameContainedClinician = (contained: Resource | undefined): string => {
@@ -117,13 +118,18 @@ const describeLocations = (
   places: ParticipantActor[],
   page: AppointmentPage,
 ): string =>
-  listNames(
-    places.map((actor) => {
-      const location = findLocation(actor, page);
-      return (
-        describeAddress(location?.address) || location?.name || actor.display
-      );
-    }),
+  joinDetails(
+    ...new Set(
+      places.map((actor) => {
+        const location = findLocation(actor, page);
+        return (
+          describeAddress(location?.address) ||
+          location?.name ||
+          actor.display ||
+          ""
+        );
+      }),
+    ),
   );
 
 const nameSiteClinic = (site: ParticipantActor, page: AppointmentPage) => {

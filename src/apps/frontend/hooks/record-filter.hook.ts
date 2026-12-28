@@ -3,7 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 
 import constant from "../constants";
-import { ROUTE_SEARCH_PARAMETER } from "../constants/routes";
+import {
+  OPENED_RECORD_SEARCH_PARAMETERS,
+  ROUTE_SEARCH_PARAMETER,
+} from "../constants/routes";
 import type {
   Nullable,
   RecordFilter,
@@ -52,6 +55,9 @@ const useRecordFilterAddress = (isSearchable: boolean) => {
       }
       if (sourceIdentifier !== undefined) {
         setOrDelete(search, ROUTE_SEARCH_PARAMETER.SOURCE, sourceIdentifier);
+        for (const name of OPENED_RECORD_SEARCH_PARAMETERS) {
+          search.delete(name);
+        }
       }
       void navigate(
         { hash, search: search.toString() },

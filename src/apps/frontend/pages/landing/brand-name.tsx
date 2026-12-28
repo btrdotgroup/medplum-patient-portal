@@ -2,6 +2,7 @@ import { Block } from "baseui/block";
 import type { FC } from "react";
 
 import { BrandMark } from "../../components";
+import constant from "../../constants";
 
 export const BrandName: FC<{ isSmall?: boolean }> = ({ isSmall = false }) => (
   <Block
@@ -15,6 +16,6 @@ export const BrandName: FC<{ isSmall?: boolean }> = ({ isSmall = false }) => (
     whiteSpace="nowrap"
   >
     <BrandMark size="scale850" />
-    <span>Patient portal</span>
+    <span>{constant.PORTAL_NAME}</span>
   </Block>
 );
