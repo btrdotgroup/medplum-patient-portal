@@ -1,6 +1,6 @@
 # 0034. The page a patient lands on after signing in
 
-Status: Accepted
+Status: Accepted; extended by [0041](0041-focus-when-a-session-ends.md)
 Date: 2026-12-17
 
 ## Context

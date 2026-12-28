@@ -5,6 +5,7 @@ import { HeadingMedium, LabelLarge } from "baseui/typography";
 import { useEffect, useRef, type FC, type PropsWithChildren } from "react";
 
 import routes from "../../constants/routes";
+import { useAuthenticationContext } from "../../contexts";
 import { useHeadingFocus } from "../../hooks";
 import RouterLink from "../router-link/router-link";
 
@@ -15,6 +16,8 @@ interface AuthenticationPageLayoutProperties {
 const AuthenticationPageTitle: FC<AuthenticationPageLayoutProperties> = ({
   title,
 }) => {
+  const { finishSessionEndFocus, isSessionEndFocusDue } =
+    useAuthenticationContext();
   const headingReference = useHeadingFocus();
   const shownTitleReference = useRef(title);
 
@@ -24,6 +27,12 @@ const AuthenticationPageTitle: FC<AuthenticationPageLayoutProperties> = ({
       headingReference.current?.focus();
     }
   }, [headingReference, title]);
+
+  useEffect(() => {
+    if (isSessionEndFocusDue) {
+      finishSessionEndFocus();
+    }
+  }, [finishSessionEndFocus, isSessionEndFocusDue]);
 
   return (
     <HeadingMedium
