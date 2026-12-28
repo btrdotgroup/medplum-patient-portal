@@ -203,6 +203,27 @@ describe("Keyboard focus when a session ends while the portal is open", () => {
     expect(await findSignInHeading()).toHaveFocus();
   });
 
+  it.each([
+    ["sign-in page", routes.CARE_PLANS, findSignInHeading],
+    ["first page", routes.HOME, findFirstPageHeading],
+  ])(
+    "goes to the %s's heading when Back opens that page after the session ended behind the error screen",
+    async (_, path, findHeading) => {
+      silenceExpectedRenderError(UNREADABLE_NAME_FAILURE);
+      const { patient } = createPatientWithUnreadableName();
+      const medplum = createSignedInClient(patient);
+      const { router } = renderPortal(medplum, path);
+      await screen.findByTestId("application-error");
+      await act(() => router.navigate(routes.MEDICATIONS));
+
+      endSession(medplum);
+      expect(await screen.findByTestId("page-error-retry")).toHaveFocus();
+      await act(() => router.navigate(-1));
+
+      expect(await findHeading()).toHaveFocus();
+    },
+  );
+
   it("goes to the heading each time, and signing in returns to the page only after a session that ended by itself", async () => {
     const user = userEvent.setup();
     const { medplum, router } = await renderSignedIn(GOALS_PATH);
