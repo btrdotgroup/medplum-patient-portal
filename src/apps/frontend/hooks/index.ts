@@ -5,6 +5,7 @@ import useDemoSignIn from "./demo-sign-in.hook";
 import useFocusAfterRetry from "./focus-after-retry.hook";
 import useHeadingFocus from "./heading-focus.hook";
 import useOpenedRecord from "./opened-record.hook";
+import usePageTitle from "./page-title.hook";
 import useReader from "./reader.hook";
 import useRecordAddress from "./record-address.hook";
 import useRecordDetailColumns from "./record-detail-columns.hook";
@@ -18,6 +19,7 @@ import useRecordSourceNames from "./record-source-names.hook";
 import useReturnState from "./return-state.hook";
 import useSessionEndFocus from "./session-end-focus.hook";
 import useSettledStatus from "./settled-status.hook";
+import useStateAfterSignIn from "./state-after-sign-in.hook";
 
 export {
   useAsynchronous,
@@ -27,6 +29,7 @@ export {
   useFocusAfterRetry,
   useHeadingFocus,
   useOpenedRecord,
+  usePageTitle,
   useReader,
   useRecordAddress,
   useRecordDetailColumns,
@@ -40,4 +43,5 @@ export {
   useReturnState,
   useSessionEndFocus,
   useSettledStatus,
+  useStateAfterSignIn,
 };

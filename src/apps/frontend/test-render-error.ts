@@ -1,7 +1,12 @@
-import { HomerSimpson } from "@medplum/mock";
+import type { Dosage } from "@medplum/fhirtypes";
+import { HomerSimpson, type MockClient } from "@medplum/mock";
 import { onTestFinished, vi } from "vitest";
 
+import { createMedicationRequest } from "./test-medplum";
+
 export const UNREADABLE_NAME_FAILURE = "Synthetic failure";
+
+export const UNREADABLE_PRESCRIPTION_FAILURE = "is not iterable";
 
 export const createPatientWithUnreadableName = () => {
   const reading = { isNameReadable: false };
@@ -15,6 +20,13 @@ export const createPatientWithUnreadableName = () => {
   });
   return { patient, reading };
 };
+
+export const createPrescriptionThatCannotBeDrawn = (medplum: MockClient) =>
+  createMedicationRequest(medplum, "Synthetic amoxicillin", "2026-11-01", {
+    dosageInstruction: {
+      text: "Take one tablet by mouth",
+    } as unknown as Dosage[],
+  });
 
 export const silenceExpectedRenderError = (expectedFailure: string) => {
   const writeError = console.error.bind(console);

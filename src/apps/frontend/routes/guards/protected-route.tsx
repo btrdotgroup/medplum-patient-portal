@@ -3,7 +3,7 @@ import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 
 import routes from "../../constants/routes";
 import { useAuthenticationContext } from "../../contexts";
-import { useReturnState } from "../../hooks";
+import { useReturnState, useStateAfterSignIn } from "../../hooks";
 import { Landing, SessionLoading } from "../../pages";
 
 const useScrollToTopOnSignInChange = (isUserAuthenticated: boolean) => {
@@ -17,11 +17,11 @@ const useScrollToTopOnSignInChange = (isUserAuthenticated: boolean) => {
   }, [isUserAuthenticated]);
 };
 
-const useRemoveSectionFromHomeAddress = (isUserAuthenticated: boolean) => {
+const useRemoveSectionFromHomeAddress = (isPortalShown: boolean) => {
   const { hash, pathname, search, state } = useLocation();
   const navigate = useNavigate();
   const isSectionInHomeAddress =
-    isUserAuthenticated && pathname === routes.HOME && hash !== "";
+    isPortalShown && pathname === routes.HOME && hash !== "";
 
   useEffect(() => {
     if (isSectionInHomeAddress) {
@@ -32,10 +32,15 @@ const useRemoveSectionFromHomeAddress = (isUserAuthenticated: boolean) => {
 
 export const ProtectedRoute = () => {
   const { isUserAuthenticated } = useAuthenticationContext();
-  const { pathname } = useLocation();
+  const { pathname, search, state } = useLocation();
   const returnState = useReturnState();
+  const { hasSignedInHere, stateAfterSignIn } = useStateAfterSignIn(state);
   useScrollToTopOnSignInChange(isUserAuthenticated);
-  useRemoveSectionFromHomeAddress(isUserAuthenticated);
+  useRemoveSectionFromHomeAddress(isUserAuthenticated && !hasSignedInHere);
+
+  if (hasSignedInHere) {
+    return <Navigate to={{ search }} state={stateAfterSignIn} replace />;
+  }
   if (isUserAuthenticated) {
     return <Outlet />;
   }

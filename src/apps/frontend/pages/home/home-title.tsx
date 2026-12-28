@@ -6,7 +6,7 @@ import type { FC } from "react";
 import { RouterLink } from "../../components";
 import routes from "../../constants/routes";
 import { useBookingAccessContext } from "../../contexts";
-import { useHeadingFocus, useRecordOwner } from "../../hooks";
+import { useHeadingFocus, usePageTitle, useRecordOwner } from "../../hooks";
 
 interface HomeTitleProperties {
   greeting: string;
@@ -16,6 +16,7 @@ const HomeTitle: FC<HomeTitleProperties> = ({ greeting }) => {
   const { isAccountRecord } = useRecordOwner();
   const { isBookingAllowed } = useBookingAccessContext();
   const headingReference = useHeadingFocus();
+  usePageTitle("Home");
 
   return (
     <Block

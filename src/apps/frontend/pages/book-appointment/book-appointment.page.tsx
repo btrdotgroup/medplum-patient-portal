@@ -3,11 +3,15 @@ import { HeadingMedium, ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
 import { useBookingAccessContext } from "../../contexts";
-import { useRecordOwner } from "../../hooks";
+import { useHeadingFocus, usePageTitle, useRecordOwner } from "../../hooks";
 import { NO_ONLINE_BOOKING_MESSAGE } from "./bookable-clinician";
 import CliniciansSection from "./clinicians-section";
 
+const TITLE = "Book an appointment";
+
 const BookAppointment: FC = () => {
+  const headingReference = useHeadingFocus();
+  usePageTitle(TITLE);
   const { isAccountRecord, recordOwner } = useRecordOwner();
   const { isBookingAllowed } = useBookingAccessContext();
 
@@ -22,12 +26,14 @@ const BookAppointment: FC = () => {
         {recordOwner}
       </ParagraphSmall>
       <HeadingMedium
+        ref={headingReference}
+        tabIndex={-1}
         as="h1"
         marginTop="0"
         marginBottom="scale300"
         data-testid="book-appointment-title"
       >
-        Book an appointment
+        {TITLE}
       </HeadingMedium>
       <ParagraphSmall
         marginTop="0"

@@ -4,10 +4,12 @@ import { useRef, type FC } from "react";
 
 import { RouterLink } from "../../components";
 import routes from "../../constants/routes";
-import { useSessionEndFocus } from "../../hooks";
+import { usePageTitle, useSessionEndFocus } from "../../hooks";
 import HeroDiagram from "./hero-diagram";
 import LandingIcon, { type LandingIconName } from "./landing-icon";
 import { Eyebrow, PageWidth, PlainList, PlainListItem } from "./landing-parts";
+
+const TITLE = "Your health, connected";
 
 interface HeroSectionProperties {
   hasDemoPatients: boolean;
@@ -17,6 +19,8 @@ interface HeroSectionProperties {
 const HeroHeading: FC = () => {
   const headingReference = useRef<HTMLHeadingElement>(null);
   useSessionEndFocus(headingReference);
+  usePageTitle(TITLE);
+
   return (
     <Block font="landingDisplay" maxWidth="landingDisplayWidth">
       <Block
@@ -29,7 +33,7 @@ const HeroHeading: FC = () => {
         margin="0"
         data-testid="landing-heading"
       >
-        Your health, connected
+        {TITLE}
       </Block>
     </Block>
   );

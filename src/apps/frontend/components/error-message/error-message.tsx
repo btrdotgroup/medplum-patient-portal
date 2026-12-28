@@ -3,6 +3,10 @@ import { Button, SIZE } from "baseui/button";
 import { HeadingMedium, ParagraphSmall } from "baseui/typography";
 import { useEffect, useRef, type FC, type PropsWithChildren } from "react";
 
+import { usePageTitle } from "../../hooks";
+
+const TITLE = "Something went wrong";
+
 interface ErrorMessageProperties {
   isRetryFocused?: boolean;
   onRetry: () => void;
@@ -13,19 +17,29 @@ const ErrorMessage: FC<PropsWithChildren<ErrorMessageProperties>> = ({
   isRetryFocused = false,
   onRetry,
 }) => {
+  const headingReference = useRef<HTMLHeadingElement>(null);
   const retryReference = useRef<HTMLButtonElement>(null);
+  usePageTitle(TITLE);
 
   useEffect(() => {
     if (isRetryFocused) {
       retryReference.current?.focus();
+    } else if (document.activeElement === document.body) {
+      headingReference.current?.focus();
     }
   }, [isRetryFocused]);
 
   return (
     <Block role="alert" data-testid="page-error">
       <Block display="grid" gridGap="scale300">
-        <HeadingMedium as="h1" margin="0">
-          Something went wrong
+        <HeadingMedium
+          ref={headingReference}
+          tabIndex={-1}
+          as="h1"
+          margin="0"
+          data-testid="page-error-title"
+        >
+          {TITLE}
         </HeadingMedium>
         <ParagraphSmall margin="0" color="contentSecondary">
           We're sorry, but an unexpected error has occurred.

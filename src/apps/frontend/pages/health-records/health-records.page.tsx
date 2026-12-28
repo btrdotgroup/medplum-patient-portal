@@ -4,7 +4,7 @@ import { useState, type FC } from "react";
 
 import { RecordFilterControls, RecordListTabs } from "../../components";
 import { ALL_HEALTH_RECORDS_TAB } from "../../constants/routes";
-import { useRecordOwner } from "../../hooks";
+import { useHeadingFocus, usePageTitle, useRecordOwner } from "../../hooks";
 import type { Nullable } from "../../types";
 import HealthRecordDialog from "./health-record-dialog";
 import HealthRecordList from "./health-record-list";
@@ -12,7 +12,11 @@ import type { HealthRecordSummary } from "./health-record-summary";
 import useHealthRecords from "./health-records.hook";
 import UnreadKindsNotice from "./unread-kinds-notice";
 
+const TITLE = "Health records";
+
 const HealthRecords: FC = () => {
+  const headingReference = useHeadingFocus();
+  usePageTitle(TITLE);
   const { fullName, possessivePronoun, recordOwner } = useRecordOwner();
   const {
     activeTabKey,
@@ -45,8 +49,15 @@ const HealthRecords: FC = () => {
       >
         {recordOwner}
       </ParagraphSmall>
-      <HeadingMedium as="h1" marginTop="0" marginBottom="scale300">
-        Health records
+      <HeadingMedium
+        ref={headingReference}
+        tabIndex={-1}
+        as="h1"
+        marginTop="0"
+        marginBottom="scale300"
+        data-testid="health-records-title"
+      >
+        {TITLE}
       </HeadingMedium>
       <ParagraphSmall
         marginTop="0"

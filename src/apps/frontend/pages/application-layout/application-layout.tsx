@@ -6,9 +6,11 @@ import {
 } from "react";
 
 import { ApplicationShell } from "../../components";
+import constant from "../../constants";
 import routes from "../../constants/routes";
 import { useAuthenticationContext, usePatientContext } from "../../contexts";
 import { nameAccountOwner } from "../../utilities";
+import useClosedRecordFocus from "./closed-record-focus.hook";
 import LimitedAccessNotice from "./limited-access-notice";
 import PatientSwitcher from "./patient-switcher";
 
@@ -33,10 +35,11 @@ const ApplicationLayout: FC<PropsWithChildren> = ({ children }) => {
     () => rememberLastRecordIdentifier(selectedPatient.id),
     [rememberLastRecordIdentifier, selectedPatient.id],
   );
+  useClosedRecordFocus();
 
   return (
     <ApplicationShell
-      brand="Patient portal"
+      brand={constant.PORTAL_NAME}
       navigationItems={navigationItems}
       patientName={fullName}
       patientSwitcher={<PatientSwitcher />}

@@ -1,7 +1,7 @@
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createMemoryRouter } from "react-router";
+import { createMemoryRouter, type InitialEntry } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import routes from "../constants/routes";
@@ -35,20 +35,23 @@ vi.mock("../configuration", () => ({
   },
 }));
 
-const renderRoutes = (
-  initialEntries: string[],
+const renderPortal = (
+  initialEntries: InitialEntry[],
   medplum = new MockClient({ profile: null }),
 ) => {
   const router = createMemoryRouter(routeObjects, { initialEntries });
-  render(
+  const { unmount } = render(
     <TestProviders medplum={medplum}>
       <AuthenticationProvider>
         <ApplicationRoutes router={router} />
       </AuthenticationProvider>
     </TestProviders>,
   );
-  return router;
+  return { router, unmount };
 };
+
+const renderRoutes = (...parameters: Parameters<typeof renderPortal>) =>
+  renderPortal(...parameters).router;
 
 const findSignUpForm = () =>
   screen.findByTestId("first-name", {}, FIRST_PAGE_WAIT);
@@ -89,6 +92,28 @@ describe("Google's reCAPTCHA outside the pages that need it", () => {
     expectNoPageContent();
     expect(search).not.toHaveBeenCalled();
     expect(executeBatch).not.toHaveBeenCalled();
+  });
+
+  it("puts focus on Home's heading once Home has opened afresh after sign-up", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    mockSignUp(medplum);
+    const { router, unmount } = renderPortal([routes.SIGN_UP], medplum);
+    await findSignUpForm();
+    await answerWithRecaptcha();
+    await signUp(user);
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    const { pathname, state } = router.state.location;
+    unmount();
+    removeRecaptcha();
+
+    renderPortal(
+      [{ pathname, state }],
+      new MockClient({ profile: HomerSimpson }),
+    );
+
+    const heading = await screen.findByTestId("home-greeting");
+    await waitFor(() => expect(heading).toHaveFocus());
   });
 
   it.each([

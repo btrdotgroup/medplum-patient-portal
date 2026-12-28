@@ -2,7 +2,11 @@ import { Block } from "baseui/block";
 import { SIZE, Spinner } from "baseui/spinner";
 import { ParagraphSmall } from "baseui/typography";
 
+import { usePageTitle } from "../../hooks";
+
 export default function SessionLoading() {
+  usePageTitle();
+
   return (
     <Block
       as="main"
