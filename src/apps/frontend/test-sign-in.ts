@@ -1,7 +1,7 @@
 import { ClientStorage, type WithId } from "@medplum/core";
 import type { Patient } from "@medplum/fhirtypes";
 import { HomerSimpson, MockClient } from "@medplum/mock";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import type userEvent from "@testing-library/user-event";
 import type { createMemoryRouter } from "react-router";
 import { vi } from "vitest";
@@ -28,6 +28,12 @@ export const createPortalClient = (
   });
 
 export const clearMedplumStorage = () => createPortalClient().clear();
+
+export const endSession = (medplum: MockClient) =>
+  act(() => {
+    medplum.clear();
+    medplum.mock.setProfile(undefined);
+  });
 
 export const readAddress = ({ state: { location } }: Router) =>
   `${location.pathname}${location.search}${location.hash}`;

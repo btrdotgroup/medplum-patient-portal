@@ -5,8 +5,10 @@ import type { Nullable, SignUpParameters } from "../types";
 
 type AuthenticationContextType = {
   cancelRecaptchaProof: () => void;
+  finishSessionEndFocus: () => void;
   hasPatientSignedOut: boolean;
   isRecaptchaInPage: () => boolean;
+  isSessionEndFocusDue: boolean;
   isSessionRestoring: boolean;
   isSignInLoading: boolean;
   isSignOutLoading: boolean;

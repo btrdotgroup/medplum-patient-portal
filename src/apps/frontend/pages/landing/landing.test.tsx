@@ -224,6 +224,16 @@ describe("Landing", () => {
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
+  it("keeps the width limit on the box around the top heading, in the heading's font, not on the heading, which can take focus before its font arrives", async () => {
+    await renderLanding();
+
+    const heading = screen.getByTestId("landing-heading");
+    expect(heading).toHaveStyle({ maxWidth: "none" });
+    const { font, maxWidth } = getComputedStyle(heading.parentElement!);
+    expect(maxWidth).not.toBe("none");
+    expect(font).toBe(getComputedStyle(heading).font);
+  });
+
   it("gives every section a heading", async () => {
     await renderLanding();
 

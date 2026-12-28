@@ -1,9 +1,10 @@
 import { Block } from "baseui/block";
 import { Button, KIND } from "baseui/button";
-import type { FC } from "react";
+import { useRef, type FC } from "react";
 
 import { RouterLink } from "../../components";
 import routes from "../../constants/routes";
+import { useSessionEndFocus } from "../../hooks";
 import HeroDiagram from "./hero-diagram";
 import LandingIcon, { type LandingIconName } from "./landing-icon";
 import { Eyebrow, PageWidth, PlainList, PlainListItem } from "./landing-parts";
@@ -12,6 +13,27 @@ interface HeroSectionProperties {
   hasDemoPatients: boolean;
   isSignUpEnabled: boolean;
 }
+
+const HeroHeading: FC = () => {
+  const headingReference = useRef<HTMLHeadingElement>(null);
+  useSessionEndFocus(headingReference);
+  return (
+    <Block font="landingDisplay" maxWidth="landingDisplayWidth">
+      <Block
+        ref={headingReference}
+        tabIndex={-1}
+        as="h1"
+        id="top-heading"
+        font="landingDisplay"
+        color="contentPrimary"
+        margin="0"
+        data-testid="landing-heading"
+      >
+        Your health, connected
+      </Block>
+    </Block>
+  );
+};
 
 const HeroActions: FC<HeroSectionProperties> = ({
   hasDemoPatients,
@@ -110,16 +132,7 @@ const HeroSection: FC<HeroSectionProperties> = ({
       >
         <div>
           <Eyebrow>Patient portal · open source</Eyebrow>
-          <Block
-            as="h1"
-            id="top-heading"
-            font="landingDisplay"
-            color="contentPrimary"
-            maxWidth="landingDisplayWidth"
-            margin="0"
-          >
-            Your health, connected
-          </Block>
+          <HeroHeading />
           <Block
             as="p"
             font={["landingLedeSmall", "landingLede"]}

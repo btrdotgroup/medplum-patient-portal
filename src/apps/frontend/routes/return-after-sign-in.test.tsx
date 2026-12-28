@@ -39,6 +39,7 @@ import {
   answerSignIn,
   clearMedplumStorage,
   createPortalClient,
+  endSession,
   fillSignInForm,
   GOALS_PATH,
   readAddress,
@@ -129,12 +130,6 @@ const dropTab = ({ router, unmount }: ReturnType<typeof renderPortal>) => {
     return renderPortal(medplum, [{ hash, pathname, search, state }]);
   };
 };
-
-const endSession = (medplum: MockClient) =>
-  act(() => {
-    medplum.clear();
-    medplum.mock.setProfile(undefined);
-  });
 
 const signOutInAnotherTab = async () => {
   const anotherTab = createPortalClient({ profile: HomerSimpson });
