@@ -733,6 +733,7 @@ describe("Home", () => {
     await screen.findByTestId("current-care-empty");
 
     const previewSearches = search.mock.calls
+      .filter(([resourceType]) => resourceType === RESOURCE_TYPE.CARE_PLAN)
       .map(([resourceType, query]) =>
         parseSearchRequest(`${resourceType}${String(query)}`),
       )
