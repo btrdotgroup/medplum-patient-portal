@@ -1,12 +1,15 @@
 import {
   badRequest,
+  ContentType,
   MedplumClient,
   OperationOutcomeError,
+  type FetchLike,
 } from "@medplum/core";
 import { MockClient } from "@medplum/mock";
 import { describe, expect, it, vi } from "vitest";
 
 import constant from "../../constants";
+import { RESOURCE_TYPE } from "../../constants/fhir";
 import { internalServerErrorResponse } from "../../test-medplum";
 import {
   replaceUnexpectedFailureResponse,
@@ -17,8 +20,8 @@ const mockResponseWithBody = (status: number, body: unknown): Response =>
   ({
     status,
     statusText: "",
-    headers: new Headers({ "content-type": "application/fhir+json" }),
-    text: async () => body,
+    headers: new Headers({ "content-type": ContentType.FHIR_JSON }),
+    json: async () => body,
   }) as unknown as Response;
 
 describe("replaceUnexpectedFailureResponse", () => {
@@ -27,7 +30,7 @@ describe("replaceUnexpectedFailureResponse", () => {
       "JSON that is not a FHIR OperationOutcome",
       JSON.stringify({ msg: "Internal Server Error" }),
       500,
-      "application/json",
+      ContentType.JSON,
     ],
     ["plain text", "Bad gateway", 502, "text/plain"],
     [
@@ -47,9 +50,7 @@ describe("replaceUnexpectedFailureResponse", () => {
         }),
       );
 
-      expect(replaced.headers.get("content-type")).toBe(
-        "application/fhir+json",
-      );
+      expect(replaced.headers.get("content-type")).toBe(ContentType.FHIR_JSON);
       expect(await replaced.json()).toEqual(
         badRequest(constant.DEFAULT_ERROR_MESSAGE),
       );
@@ -81,7 +82,7 @@ describe("replaceUnexpectedFailureResponse", () => {
     const replaced = await replaceUnexpectedFailureResponse(
       new Response(JSON.stringify(outcome), {
         status: 400,
-        headers: { "content-type": "application/fhir+json" },
+        headers: { "content-type": ContentType.FHIR_JSON },
       }),
     );
 
@@ -98,11 +99,49 @@ describe("replaceUnexpectedFailureResponse", () => {
     expect(await replaced.json()).toEqual(outcome);
   });
 
-  it("leaves a successful answer as it is", async () => {
-    const response = new Response(JSON.stringify({ resourceType: "Patient" }), {
-      status: 200,
-      headers: { "content-type": "application/fhir+json" },
+  it("replaces an unreadable failure answer with the general message", async () => {
+    const unreadable = {
+      status: 502,
+      statusText: "Bad Gateway",
+      headers: new Headers({ "content-type": ContentType.JSON }),
+      json: async () => {
+        throw new SyntaxError("Unexpected token <");
+      },
+    } as unknown as Response;
+
+    const replaced = await replaceUnexpectedFailureResponse(unreadable);
+
+    expect(await replaced.json()).toEqual(
+      badRequest(constant.DEFAULT_ERROR_MESSAGE),
+    );
+  });
+
+  it("lets a canceled request through instead of replacing its answer", async () => {
+    const aborted = Object.assign(new Error("The operation was aborted."), {
+      name: "AbortError",
     });
+    const canceled = {
+      status: 400,
+      statusText: "",
+      headers: new Headers({ "content-type": ContentType.JSON }),
+      json: async () => {
+        throw aborted;
+      },
+    } as unknown as Response;
+
+    await expect(replaceUnexpectedFailureResponse(canceled)).rejects.toBe(
+      aborted,
+    );
+  });
+
+  it("leaves a successful answer as it is", async () => {
+    const response = new Response(
+      JSON.stringify({ resourceType: RESOURCE_TYPE.PATIENT }),
+      {
+        status: 200,
+        headers: { "content-type": ContentType.FHIR_JSON },
+      },
+    );
 
     expect(await replaceUnexpectedFailureResponse(response)).toBe(response);
   });
@@ -117,7 +156,7 @@ describe("replaceUnexpectedFailureResponses", () => {
             JSON.stringify(badRequest("Email or password is invalid")),
             {
               status: 400,
-              headers: { "content-type": "application/fhir+json" },
+              headers: { "content-type": ContentType.FHIR_JSON },
             },
           ),
     );
@@ -138,6 +177,24 @@ describe("replaceUnexpectedFailureResponses", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("does not wrap the same client twice", () => {
+    const medplum = new MedplumClient({
+      baseUrl: "https://medplum.example.test/",
+      fetch: async () =>
+        new Response(JSON.stringify({}), {
+          status: 200,
+          headers: { "content-type": ContentType.JSON },
+        }),
+    });
+    const clientWithFetch = medplum as unknown as { fetch: FetchLike };
+
+    replaceUnexpectedFailureResponses(medplum);
+    const wrappedFetch = clientWithFetch.fetch;
+    replaceUnexpectedFailureResponses(medplum);
+
+    expect(clientWithFetch.fetch).toBe(wrappedFetch);
+  });
+
   it("leaves the token answer to the client, which reads the OAuth refusal itself", async () => {
     const fetch = vi.fn(
       async () =>
@@ -148,7 +205,7 @@ describe("replaceUnexpectedFailureResponses", () => {
           }),
           {
             status: 400,
-            headers: { "content-type": "application/json" },
+            headers: { "content-type": ContentType.JSON },
           },
         ),
     );
@@ -163,6 +220,30 @@ describe("replaceUnexpectedFailureResponses", () => {
     });
   });
 
+  it("sends a refused request once when its answer cannot be read", async () => {
+    const fetch = vi.fn(
+      async () =>
+        ({
+          status: 400,
+          statusText: "Bad Request",
+          headers: new Headers({ "content-type": ContentType.FHIR_JSON }),
+          json: async () => {
+            throw new TypeError("The answer was cut off");
+          },
+        }) as unknown as Response,
+    );
+    const medplum = new MedplumClient({
+      baseUrl: "https://medplum.example.test/",
+      fetch,
+    });
+    replaceUnexpectedFailureResponses(medplum);
+
+    await expect(
+      medplum.post("auth/login", {}, undefined, { maxRetries: 3 }),
+    ).rejects.toMatchObject({ message: constant.DEFAULT_ERROR_MESSAGE });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("shows the general message for a refusal the client would otherwise read from a non-OperationOutcome answer", async () => {
     const medplum = new MockClient({
       profile: null,
@@ -170,17 +251,20 @@ describe("replaceUnexpectedFailureResponses", () => {
     });
     replaceUnexpectedFailureResponses(medplum);
 
-    const failure = await medplum
-      .startLogin(
+    let failure: unknown;
+    try {
+      await medplum.startLogin(
         {
           email: "patient@example.com",
           password: "password",
           projectId: "test-project",
-          resourceType: "Patient",
+          resourceType: RESOURCE_TYPE.PATIENT,
         },
         { maxRetries: 0 },
-      )
-      .catch((error: unknown) => error);
+      );
+    } catch (error) {
+      failure = error;
+    }
 
     expect(failure).toBeInstanceOf(OperationOutcomeError);
     expect((failure as OperationOutcomeError).outcome).toEqual(

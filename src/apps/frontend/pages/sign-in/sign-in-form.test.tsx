@@ -1,3 +1,4 @@
+import { badRequest, ContentType } from "@medplum/core";
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -7,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import constant from "../../constants";
 import { RESOURCE_TYPE } from "../../constants/fhir";
 import { AuthenticationProvider } from "../../providers";
+import { internalServerErrorResponse } from "../../test-medplum";
 import { measureSpaceAroundEye } from "../../test-password-field";
 import { TestProviders } from "../../test-providers";
 import SignInForm from "./sign-in-form";
@@ -239,11 +241,34 @@ describe("SignInForm", () => {
     const user = userEvent.setup();
     const medplum = new MockClient({
       profile: null,
-      fetch: async () =>
-        new Response(JSON.stringify({ msg: "Internal Server Error" }), {
-          status: 500,
-          headers: { "content-type": "application/json" },
-        }),
+      fetch: async () => internalServerErrorResponse(),
+    });
+
+    renderForm(medplum);
+    await submitCredentials(user, "password");
+
+    expect(
+      await screen.findByTestId("sign-in-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+  }, 15000);
+
+  it("shows the general message when only the token request fails unexpectedly", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({
+      profile: null,
+      fetch: async (url) =>
+        String(url).endsWith("auth/login")
+          ? new Response(
+              JSON.stringify({
+                login: "synthetic-login",
+                code: "synthetic-code",
+              }),
+              {
+                status: 200,
+                headers: { "content-type": ContentType.JSON },
+              },
+            )
+          : internalServerErrorResponse(),
     });
 
     renderForm(medplum);
@@ -292,19 +317,10 @@ describe("SignInForm", () => {
       profile: null,
       fetch: async () =>
         new Response(
-          JSON.stringify({
-            resourceType: "OperationOutcome",
-            issue: [
-              {
-                severity: "error",
-                code: "invalid",
-                details: { text: "Email or password is invalid" },
-              },
-            ],
-          }),
+          JSON.stringify(badRequest("Email or password is invalid")),
           {
             status: 400,
-            headers: { "content-type": "application/fhir+json" },
+            headers: { "content-type": ContentType.FHIR_JSON },
           },
         ),
     });

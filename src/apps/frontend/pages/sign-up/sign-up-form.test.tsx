@@ -1,4 +1,4 @@
-import { badRequest, OperationOutcomeError } from "@medplum/core";
+import { badRequest, ContentType, OperationOutcomeError } from "@medplum/core";
 import type { OperationOutcome } from "@medplum/fhirtypes";
 import { MockClient } from "@medplum/mock";
 import { render, screen, waitFor } from "@testing-library/react";
@@ -11,6 +11,7 @@ import { RESOURCE_TYPE } from "../../constants/fhir";
 import routes from "../../constants/routes";
 import { AuthenticationProvider } from "../../providers";
 import {
+  interceptFetch,
   internalServerErrorResponse,
   networkFailure,
   newPatient,
@@ -291,7 +292,7 @@ describe("SignUpForm", () => {
             JSON.stringify(badRequest("Email already registered", "email")),
             {
               status: 400,
-              headers: { "content-type": "application/fhir+json" },
+              headers: { "content-type": ContentType.FHIR_JSON },
             },
           ),
       }),
@@ -452,4 +453,96 @@ describe("SignUpForm", () => {
     );
     expect(clear).toHaveBeenCalledTimes(1);
   });
+
+  it("shows the incomplete sign-up message when only the token request fails unexpectedly", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({
+      profile: null,
+      fetch: async (url) => {
+        const address = String(url);
+        if (address.endsWith("auth/newuser")) {
+          return new Response(JSON.stringify({ login: "synthetic-login" }), {
+            status: 200,
+            headers: { "content-type": ContentType.JSON },
+          });
+        }
+        if (address.endsWith("auth/newpatient")) {
+          return new Response(
+            JSON.stringify({
+              login: "synthetic-login",
+              code: "synthetic-code",
+            }),
+            {
+              status: 200,
+              headers: { "content-type": ContentType.JSON },
+            },
+          );
+        }
+        return new Response("<html><body>502 Bad Gateway</body></html>", {
+          status: 502,
+          headers: { "content-type": "text/html" },
+        });
+      },
+    });
+
+    renderForm(medplum);
+    await fillIn(user);
+    await user.click(screen.getByTestId("continue"));
+
+    const signUpError = await screen.findByTestId(
+      "sign-up-error",
+      {},
+      { timeout: 5000 },
+    );
+    expect(signUpError).toHaveTextContent(constant.INCOMPLETE_SIGN_UP_ERROR);
+    expect(signUpError).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+  }, 15000);
+
+  it("keeps the created account after a failed patient record through fetch and finishes it on Continue", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: null });
+    let failPatientRecord = true;
+    let newUserRequests = 0;
+    let newPatientRequests = 0;
+    interceptFetch(medplum, async (fetch, url, options) => {
+      const address = String(url);
+      if (address.endsWith("auth/newuser")) {
+        newUserRequests += 1;
+        return new Response(JSON.stringify({ login: "synthetic-login" }), {
+          status: 200,
+          headers: { "content-type": ContentType.JSON },
+        });
+      }
+      if (address.endsWith("auth/newpatient")) {
+        newPatientRequests += 1;
+        if (failPatientRecord) {
+          return internalServerErrorResponse();
+        }
+      }
+      return fetch(url, options);
+    });
+
+    renderForm(medplum);
+    await fillIn(user);
+    await user.click(screen.getByTestId("continue"));
+
+    const signUpError = await screen.findByTestId(
+      "sign-up-error",
+      {},
+      { timeout: 10000 },
+    );
+    expect(signUpError).toHaveTextContent(constant.INCOMPLETE_SIGN_UP_ERROR);
+    expect(signUpError).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+
+    failPatientRecord = false;
+    await user.click(screen.getByTestId("continue"));
+
+    await waitFor(
+      () =>
+        expect(screen.queryByTestId("sign-up-error")).not.toBeInTheDocument(),
+      { timeout: 10000 },
+    );
+    expect(newUserRequests).toBe(1);
+    expect(newPatientRequests).toBeGreaterThanOrEqual(2);
+  }, 30000);
 });

@@ -27,6 +27,7 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import demoPatientAccessPolicy from "../../../../../data/core/demo-patient-access-policy.json";
 import patientAccessPolicy from "../../../../../data/core/patient-access-policy.json";
 import { ApplicationErrorBoundary } from "../../components";
+import constant from "../../constants";
 import {
   ANOTHER_ADULT_ROLE,
   APPOINTMENT_PARTICIPANT_STATUS,
@@ -43,7 +44,6 @@ import {
   SEARCH_PARAMETER,
 } from "../../constants/fhir";
 import routes from "../../constants/routes";
-import constant from "../../constants";
 import { AuthenticationProvider } from "../../providers";
 import { ApplicationRoutes } from "../../routes";
 import { routeObjects } from "../../routes/route-objects";
@@ -1072,7 +1072,8 @@ describe("People & access", () => {
       const medplum = new MockClient({ profile: HomerSimpson });
       answerSearches(medplum, { openPatients: [accountPatient] });
       interceptFetch(medplum, async (fetch, url, options) =>
-        options?.method === "POST" && String(url).includes("/Consent")
+        options?.method === "POST" &&
+        String(url).includes(`/${RESOURCE_TYPE.CONSENT}`)
           ? internalServerErrorResponse()
           : fetch(url, options),
       );

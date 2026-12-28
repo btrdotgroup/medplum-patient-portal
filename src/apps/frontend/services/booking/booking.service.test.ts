@@ -1,6 +1,7 @@
 import {
   AccessPolicyInteraction,
   badRequest,
+  ContentType,
   createReference,
   forbidden,
   getAppointmentSite,
@@ -217,7 +218,7 @@ describe("BookingService", () => {
       async () =>
         new Response(JSON.stringify(serverError(new Error())), {
           status: 503,
-          headers: { "Content-Type": "application/fhir+json" },
+          headers: { "Content-Type": ContentType.FHIR_JSON },
         }),
     ],
   ])(
@@ -281,7 +282,7 @@ describe("BookingService", () => {
           JSON.stringify(badRequest("Requested time slot is not available")),
           {
             status: 400,
-            headers: { "content-type": "application/fhir+json" },
+            headers: { "content-type": ContentType.FHIR_JSON },
           },
         ),
     );

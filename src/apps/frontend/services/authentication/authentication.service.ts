@@ -174,7 +174,11 @@ export default class AuthenticationService extends MedplumService {
       return new ServiceResponse(profile);
     } catch (error) {
       this.medplumClient.clear();
-      throw error;
+      throw error instanceof OperationOutcomeError && error.cause
+        ? new AsynchronousOperationError(constant.DEFAULT_ERROR_MESSAGE, {
+            cause: error.cause,
+          })
+        : error;
     }
   }
 }

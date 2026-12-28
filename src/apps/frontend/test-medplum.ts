@@ -1,5 +1,6 @@
 import {
   AccessPolicyInteraction,
+  ContentType,
   createReference,
   evalFhirPath,
   formatSearchQuery,
@@ -141,7 +142,7 @@ export const networkFailure = () => new TypeError("Failed to fetch");
 export const internalServerErrorResponse = () =>
   new Response(JSON.stringify({ msg: "Internal Server Error" }), {
     status: 500,
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": ContentType.JSON },
   });
 
 export const interceptFetch = (
