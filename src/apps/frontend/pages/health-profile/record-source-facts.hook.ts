@@ -20,7 +20,7 @@ const CLINICAL_SOURCE_COUNT_WORDS = {
 
 const describeRecordFreshness = (lastReceived: Nullable<string>): string =>
   lastReceived
-    ? `Last received ${formatRecordDate(lastReceived)}`
+    ? `Last received ${formatRecordDate(lastReceived)}. ${RECORD_SOURCE_TEXT.MAY_BE_INCOMPLETE}`
     : RECORD_SOURCE_TEXT.NO_RECORDS_RECEIVED;
 
 const useLastReceivedRequest = (patientReference: string): RetryableRequest => {
