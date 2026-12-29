@@ -1,6 +1,6 @@
 # 0037. Resetting a forgotten password by email
 
-Status: Accepted
+Status: Accepted; extended by [0043](0043-another-programs-recaptcha-script.md), under which another program's reCAPTCHA script does not count as the portal's
 Date: 2026-12-23
 
 ## Context

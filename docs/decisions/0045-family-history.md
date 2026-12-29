@@ -32,7 +32,7 @@ Sources: Medplum's [planning steps](https://www.medplum.com/ai/planning.md) and 
 
 - The portal works before and after a project's policies are updated. Once they are, the tab shows when Medplum next refreshes the account's profile, at the latest at the next load of the page.
 - When a policy starts to allow family history while All records is open, the records on screen stay while it loads, with nothing that says it is loading, and a relative can then appear among them, as after "Try again" in 0020.
-- When a policy stops allowing it while the tab is open, All records opens in its place, but keyboard focus goes to the top of the page and the address still names the tab.
+- When a policy stops allowing it while the page is open, a relative's open details close, and All records opens in place of the tab. Keyboard focus then goes to the top of the page, and the address still names the tab.
 - All records reads up to twelve searches where [0020](0020-all-records-tab.md) counted ten.
 - What a policy lets an account read, the account can also read through Medplum's API, the relative's name, age and date of birth included. Leaving them off the screen spares the patient and the relative, and protects neither from the account itself.
 - A clinic that wants to keep a relative's history from a family member with full access labels the record restricted.

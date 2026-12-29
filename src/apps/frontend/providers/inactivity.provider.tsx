@@ -17,7 +17,8 @@ import routes, {
 } from "../constants/routes";
 import { InactivityContext, useAuthenticationContext } from "../contexts";
 import { useReturnState } from "../hooks";
-import { hasRouteState } from "../utilities";
+import type { Nullable } from "../types";
+import { hasRouteState, writeLastActivity } from "../utilities";
 
 const MINUTE_IN_MILLISECONDS = 60 * 1000;
 const SIGN_OUT_DELAY_MILLISECONDS =
@@ -36,21 +37,15 @@ interface InactivityTimerParameters {
   signOutAfterInactivity: () => Promise<void>;
 }
 
-const writeLastActivity = (): number => {
-  const now = Date.now();
-  localStorage.setItem(constant.LAST_ACTIVITY_STORAGE_KEY, String(now));
-  return now;
-};
-
-const readLastActivity = (): number => {
+const readLastActivity = (): Nullable<number> => {
   const storedActivity = Number(
     localStorage.getItem(constant.LAST_ACTIVITY_STORAGE_KEY),
   );
-  return storedActivity > 0 ? storedActivity : writeLastActivity();
+  return storedActivity > 0 ? storedActivity : null;
 };
 
-const hasSignOutTimePassed = (): boolean =>
-  Date.now() - readLastActivity() >= SIGN_OUT_DELAY_MILLISECONDS;
+const hasSignOutTimePassed = (lastActivity: number): boolean =>
+  Date.now() - lastActivity >= SIGN_OUT_DELAY_MILLISECONDS;
 
 const noteSignOutAfterInactivity = (idleMilliseconds: number) => {
   if (idleMilliseconds >= SIGN_OUT_DELAY_MILLISECONDS) {
@@ -151,7 +146,8 @@ const startInactivityCheck = ({
 
   const checkInactivity = () => {
     clearTimeout(timeout);
-    lastActivityReference.current = readLastActivity();
+    lastActivityReference.current =
+      readLastActivity() ?? lastActivityReference.current;
     const idleMilliseconds = readIdleMilliseconds();
     if (idleMilliseconds >= SIGN_OUT_DELAY_MILLISECONDS) {
       setIsSignOutWarningOpen(false);
@@ -166,6 +162,7 @@ const startInactivityCheck = ({
     timeout = setTimeout(checkInactivity, nextCheckDelay - idleMilliseconds);
   };
 
+  lastActivityReference.current = readLastActivity() ?? writeLastActivity();
   checkInactivity();
   return {
     checkInactivity,
@@ -220,30 +217,38 @@ const useInactivityTimer = ({
   ]);
 };
 
-const useSignOutIfTimeRanOut = (
-  setIsSignOutWarningOpen: (isOpen: boolean) => void,
-  signOutAfterInactivity: () => Promise<void>,
-) => {
+const useSignOutIfTimeRanOut = ({
+  lastActivityReference,
+  setIsSignOutWarningOpen,
+  signOutAfterInactivity,
+}: InactivityTimerParameters) => {
   const { isUserAuthenticated } = useAuthenticationContext();
 
   return useCallback((): boolean => {
-    if (!isUserAuthenticated || !hasSignOutTimePassed()) {
+    const lastActivity = readLastActivity() ?? lastActivityReference.current;
+    if (!isUserAuthenticated || !hasSignOutTimePassed(lastActivity)) {
       return false;
     }
     setIsSignOutWarningOpen(false);
     void signOutAfterInactivity();
     return true;
-  }, [isUserAuthenticated, setIsSignOutWarningOpen, signOutAfterInactivity]);
+  }, [
+    isUserAuthenticated,
+    lastActivityReference,
+    setIsSignOutWarningOpen,
+    signOutAfterInactivity,
+  ]);
 };
 
 export const InactivityProvider: FC<PropsWithChildren> = ({ children }) => {
   const [isSignOutWarningOpen, setIsSignOutWarningOpen] = useState(false);
   const lastActivityReference = useRef(0);
   const signOutAfterInactivity = useSignOutAfterInactivity();
-  const signOutIfTimeRanOut = useSignOutIfTimeRanOut(
+  const signOutIfTimeRanOut = useSignOutIfTimeRanOut({
+    lastActivityReference,
     setIsSignOutWarningOpen,
     signOutAfterInactivity,
-  );
+  });
   const recordActivity = useCallback(() => {
     if (signOutIfTimeRanOut()) {
       return;

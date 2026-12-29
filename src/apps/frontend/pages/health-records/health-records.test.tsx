@@ -4742,6 +4742,74 @@ describe("Health records, family history", () => {
     },
   );
 
+  it.each([
+    ["its own tab", familyHistoryPath, familyHistoryKey],
+    ["All records", routes.HEALTH_RECORDS, ALL_HEALTH_RECORDS_TAB.key],
+  ])(
+    "closes a relative's record opened from %s, and lets the page scroll again, once a policy stops allowing family history, and does not open it again when the policy allows it again",
+    async (_, path, tabKey) => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createFamilyMemberHistory(medplum, "Mother", "2026-09-14");
+      const getAccessPolicy = vi
+        .spyOn(medplum, "getAccessPolicy")
+        .mockReturnValue(portalPolicy);
+      const refreshProfileUnder = (accessPolicy: typeof portalPolicy) => {
+        getAccessPolicy.mockReturnValue(accessPolicy);
+        act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+      };
+      renderHealthRecords(medplum, path);
+      await user.click(await screen.findByTestId(`${tabKey}-record-view`));
+      const dialog = await screen.findByTestId("health-record-dialog");
+      expect(
+        within(dialog).getByTestId("health-record-details"),
+      ).toBeInTheDocument();
+
+      expect(document.body).toHaveStyle({ overflow: "hidden" });
+
+      refreshProfileUnder(policyWithoutFamilyHistory);
+
+      expect(
+        screen.queryByTestId("health-record-dialog"),
+      ).not.toBeInTheDocument();
+      expect(document.body).not.toHaveStyle({ overflow: "hidden" });
+
+      refreshProfileUnder(portalPolicy);
+
+      expect(
+        await screen.findByTestId(`${familyHistoryKey}-tab`),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByTestId("health-record-dialog"),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it("keeps the record of another kind open when a policy stops allowing family history", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createCondition(medplum, "Eczema", "2026-10-20");
+    const getAccessPolicy = vi
+      .spyOn(medplum, "getAccessPolicy")
+      .mockReturnValue(portalPolicy);
+    renderHealthRecords(medplum, routes.HEALTH_RECORDS);
+    await user.click(
+      await screen.findByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-record-view`),
+    );
+    const dialog = await screen.findByTestId("health-record-dialog");
+
+    getAccessPolicy.mockReturnValue(policyWithoutFamilyHistory);
+    act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+
+    expect(
+      screen.queryByTestId(`${familyHistoryKey}-tab`),
+    ).not.toBeInTheDocument();
+    expect(dialog).toHaveAccessibleName("Eczema");
+    expect(
+      within(dialog).getByTestId("health-record-details"),
+    ).toBeInTheDocument();
+  });
+
   it("keeps the records already listed on All records while family history loads after a policy starts to allow it", async () => {
     const medplum = new MockClient({ profile: HomerSimpson });
     await createCondition(medplum, "Eczema", "2026-10-20");
