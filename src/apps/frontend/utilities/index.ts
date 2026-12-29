@@ -27,6 +27,7 @@ import {
   readHealthRecordsTabKey,
 } from "./health-records-address";
 import { chooseNameInUse, formatNameInUse, isFormerName } from "./human-name";
+import { writeLastActivity } from "./last-activity";
 import { describeLoading, describeLoadStatus } from "./load-status";
 import { formatMeasurementValue } from "./measurement-text";
 import { summarizeNote } from "./note-text";
@@ -103,4 +104,5 @@ export {
   replaceStorageItem,
   summarizeCarePlan,
   summarizeNote,
+  writeLastActivity,
 };

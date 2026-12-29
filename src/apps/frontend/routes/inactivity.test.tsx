@@ -1,5 +1,6 @@
 import {
   createReference,
+  type LoginAuthenticationResponse,
   type MedplumRequestOptions,
   type WithId,
 } from "@medplum/core";
@@ -24,6 +25,7 @@ import "../pages/landing/landing.page";
 import { AuthenticationProvider } from "../providers";
 import { AuthenticationService } from "../services";
 import { MINUTE_IN_MILLISECONDS, newPatient } from "../test-medplum";
+import { buildLinkPath } from "../test-password-reset";
 import { TestProviders } from "../test-providers";
 import { getSearchBox } from "../test-record-filter";
 import {
@@ -32,15 +34,36 @@ import {
   UNREADABLE_NAME_FAILURE,
 } from "../test-render-error";
 import {
+  answerSignIn,
   clearMedplumStorage,
   createPortalClient,
   GOALS_PATH,
   readAddress,
   signIn,
 } from "../test-sign-in";
+import { mockSignUp, SIGN_UP_DETAILS } from "../test-sign-up";
 import { FIRST_PAGE_WAIT } from "../test-timeouts";
 import { ApplicationRoutes } from "./index";
 import { routeObjects } from "./route-objects";
+
+vi.mock("../configuration", () => ({
+  configuration: {
+    medplumServerAddress: "http://localhost:8103/",
+    medplumProjectIdentifier: "test-project",
+    isPasswordResetEnabled: true,
+    isSignUpEnabled: true,
+    demoPatients: [
+      {
+        name: "Eleanor Walsh",
+        journey: "Three clinics",
+        record: "Eczema care.",
+        sources: ["Oak Dermatology"],
+        email: "eleanor.walsh@example.com",
+        password: "synthetic-password",
+      },
+    ],
+  },
+}));
 
 const WARNING_DELAY =
   (constant.INACTIVITY_SIGN_OUT_MINUTES - constant.INACTIVITY_WARNING_MINUTES) *
@@ -138,6 +161,95 @@ const clearSessionInAnotherTab = () => {
       newValue: null,
     }),
   );
+};
+
+const fillField = async (testIdentifier: string, value: string) =>
+  fireEvent.change(
+    await screen.findByTestId(testIdentifier, {}, FIRST_PAGE_WAIT),
+    { target: { value } },
+  );
+
+const signInWithoutActivity = async () => {
+  await fillField("email", "patient@example.com");
+  await fillField("password", "password");
+  fireEvent.click(screen.getByTestId("sign-in"));
+};
+
+const signInAsDemoPatientWithoutActivity = async () =>
+  fireEvent.click(
+    await screen.findByTestId("demo-patient-sign-in", {}, FIRST_PAGE_WAIT),
+  );
+
+const signUpWithoutActivity = async () => {
+  await fillField("first-name", SIGN_UP_DETAILS.firstName);
+  await fillField("last-name", SIGN_UP_DETAILS.lastName);
+  await fillField("email", SIGN_UP_DETAILS.email);
+  await fillField("password", SIGN_UP_DETAILS.password);
+  fireEvent.click(screen.getByTestId("continue"));
+};
+
+const resetPasswordAndSignInWithoutActivity = async () => {
+  await fillField("password", "orange");
+  fireEvent.click(screen.getByTestId("save-password"));
+  await screen.findByTestId("password-changed");
+  fireEvent.click(screen.getByTestId("sign-in-link"));
+  await signInWithoutActivity();
+};
+
+const refuseToStoreLastActivity = () => {
+  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const setItem = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+    this: Storage,
+    key,
+    value,
+  ) {
+    if (key === constant.LAST_ACTIVITY_STORAGE_KEY) {
+      throw new DOMException("No room", "QuotaExceededError");
+    }
+    setItem.call(this, key, value);
+  });
+};
+
+const holdFirstAnswer = (
+  medplum: MockClient,
+  request: "startLogin" | "startNewUser",
+) => {
+  let finishRequest = () => {};
+  vi.spyOn(medplum, request).mockReturnValue(
+    new Promise<LoginAuthenticationResponse>((resolve) => {
+      finishRequest = () =>
+        resolve({ login: "synthetic-login", code: "synthetic-code" });
+    }),
+  );
+  return () => finishRequest();
+};
+
+const holdSession = (medplum: MockClient) => {
+  let finishRequest = () => {};
+  vi.spyOn(medplum, "processCode").mockReturnValue(
+    new Promise((resolve) => {
+      finishRequest = () => {
+        medplum.mock.setProfile(HomerSimpson);
+        resolve(HomerSimpson as WithId<Patient>);
+      };
+    }),
+  );
+  return () => finishRequest();
+};
+
+const renderVisitorAfterBreak = (
+  path: string,
+  answer: (medplum: MockClient) => void = answerSignIn,
+) => {
+  localStorage.setItem(
+    constant.LAST_ACTIVITY_STORAGE_KEY,
+    String(Date.now() - 4 * SIGN_OUT_DELAY),
+  );
+  const medplum = createPortalClient({ profile: null });
+  const signOutRequest = answerSignOutRequest(medplum);
+  answer(medplum);
+  return { medplum, signOutRequest, ...renderPortal(medplum, path) };
 };
 
 describe("Sign-out after a period without activity", () => {
@@ -819,6 +931,227 @@ describe("Sign-out after a period without activity", () => {
     expect(signOutRequest).toHaveBeenCalledOnce();
     expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
     expect(screen.getByTestId("sign-out")).toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      way: "with the form",
+      path: routes.SIGN_IN,
+      signInHere: signInWithoutActivity,
+    },
+    {
+      way: "with the form, on the way to another page",
+      path: routes.MEDICATIONS,
+      signInHere: signInWithoutActivity,
+    },
+    {
+      way: "as a demo patient on the sign-in page",
+      path: routes.SIGN_IN,
+      signInHere: signInAsDemoPatientWithoutActivity,
+    },
+    {
+      way: "as a demo patient on the first page",
+      path: routes.HOME,
+      signInHere: signInAsDemoPatientWithoutActivity,
+    },
+    {
+      way: "after choosing a new password",
+      path: buildLinkPath(),
+      signInHere: resetPasswordAndSignInWithoutActivity,
+    },
+    {
+      way: "by creating an account",
+      path: routes.SIGN_UP,
+      answer: mockSignUp,
+      signInHere: signUpWithoutActivity,
+    },
+  ])(
+    "gives the full 15 minutes, after a break, to a patient who signs in $way with no key press, pointer press or scroll",
+    async ({ answer, path, signInHere }) => {
+      const { signOutRequest } = renderVisitorAfterBreak(path, answer);
+
+      await signInHere();
+
+      expect(
+        await screen.findByTestId("sign-out", {}, FIRST_PAGE_WAIT),
+      ).toBeInTheDocument();
+      await passTime(WARNING_DELAY - 5 * 1000);
+      expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
+      expect(signOutRequest).not.toHaveBeenCalled();
+      await passTime(5 * 1000);
+      expect(await screen.findByTestId("sign-out-warning")).toBeInTheDocument();
+      expect(signOutRequest).not.toHaveBeenCalled();
+      await passTime(WARNING_LENGTH);
+      expect(
+        await screen.findByTestId("inactivity-sign-out-notice"),
+      ).toHaveTextContent(NOTICE_TEXT);
+      expect(signOutRequest).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("keeps a new patient signed in when Home loads as a new document after they create an account", async () => {
+    const { signOutRequest, unmount } = renderVisitorAfterBreak(
+      routes.SIGN_UP,
+      mockSignUp,
+    );
+    await signUpWithoutActivity();
+    await screen.findByTestId("sign-out", {}, FIRST_PAGE_WAIT);
+    unmount();
+
+    const { signOutRequest: laterSignOutRequest } = await renderSignedIn();
+    await passTime(WARNING_DELAY - 5 * 1000);
+
+    expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
+    expect(signOutRequest).not.toHaveBeenCalled();
+    expect(laterSignOutRequest).not.toHaveBeenCalled();
+  });
+
+  it("signs the patient in, and still warns them and signs them out, when the browser refuses to save the time of the last activity", async () => {
+    const { signOutRequest } = renderVisitorAfterBreak(routes.SIGN_IN);
+    refuseToStoreLastActivity();
+
+    await signInWithoutActivity();
+
+    expect(
+      await screen.findByTestId("home-greeting", {}, FIRST_PAGE_WAIT),
+    ).toBeInTheDocument();
+    await passTime(WARNING_LENGTH);
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    await passTime(WARNING_DELAY - 1000);
+    expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
+    await passTime(1000);
+    expect(await screen.findByTestId("sign-out-warning")).toBeInTheDocument();
+    expect(signOutRequest).not.toHaveBeenCalled();
+    await passTime(WARNING_LENGTH);
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(signOutRequest).toHaveBeenCalledOnce();
+  });
+
+  it("signs out, and does not count as activity, a key press made after the time ran out in a browser that refuses to save the time", async () => {
+    const { signOutRequest } = renderVisitorAfterBreak(routes.SIGN_IN);
+    refuseToStoreLastActivity();
+    await signInWithoutActivity();
+    await screen.findByTestId("sign-out", {}, FIRST_PAGE_WAIT);
+
+    vi.setSystemTime(Date.now() + SIGN_OUT_DELAY);
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(signOutRequest).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    {
+      way: "signs in",
+      late: "first answer",
+      path: routes.SIGN_IN,
+      hold: (medplum: MockClient) => {
+        answerSignIn(medplum);
+        return holdFirstAnswer(medplum, "startLogin");
+      },
+      signInHere: signInWithoutActivity,
+    },
+    {
+      way: "signs in as a demo patient on the first page",
+      late: "first answer",
+      path: routes.HOME,
+      hold: (medplum: MockClient) => {
+        answerSignIn(medplum);
+        return holdFirstAnswer(medplum, "startLogin");
+      },
+      signInHere: signInAsDemoPatientWithoutActivity,
+    },
+    {
+      way: "creates an account",
+      late: "first answer",
+      path: routes.SIGN_UP,
+      hold: (medplum: MockClient) => {
+        mockSignUp(medplum);
+        return holdFirstAnswer(medplum, "startNewUser");
+      },
+      signInHere: signUpWithoutActivity,
+    },
+    {
+      way: "signs in",
+      late: "session",
+      path: routes.SIGN_IN,
+      hold: (medplum: MockClient) => {
+        answerSignIn(medplum);
+        return holdSession(medplum);
+      },
+      signInHere: signInWithoutActivity,
+    },
+  ])(
+    "signs out at once a patient who $way when Medplum's $late comes more than 15 minutes later",
+    async ({ hold, path, signInHere }) => {
+      let finishRequest = () => {};
+      const { router, signOutRequest } = renderVisitorAfterBreak(
+        path,
+        (medplum) => {
+          finishRequest = hold(medplum);
+        },
+      );
+      await signInHere();
+
+      await passTime(1000);
+      vi.setSystemTime(Date.now() + SIGN_OUT_DELAY);
+      await act(async () => finishRequest());
+
+      expect(
+        await screen.findByTestId("inactivity-sign-out-notice"),
+      ).toHaveTextContent(NOTICE_TEXT);
+      expect(signOutRequest).toHaveBeenCalledOnce();
+      expect(router.state.location.pathname).toBe(routes.SIGN_IN);
+      expect(screen.getByTestId("password")).toHaveValue("");
+    },
+  );
+
+  it("does not count as activity a key press that wakes the computer before Medplum's first answer", async () => {
+    let finishRequest = () => {};
+    const { signOutRequest } = renderVisitorAfterBreak(
+      routes.SIGN_IN,
+      (medplum) => {
+        answerSignIn(medplum);
+        finishRequest = holdFirstAnswer(medplum, "startLogin");
+      },
+    );
+    await signInWithoutActivity();
+    await passTime(1000);
+
+    vi.setSystemTime(Date.now() + SIGN_OUT_DELAY);
+    fireEvent.keyDown(document.body, { key: "Shift" });
+    await act(async () => finishRequest());
+
+    expect(
+      await screen.findByTestId("inactivity-sign-out-notice"),
+    ).toHaveTextContent(NOTICE_TEXT);
+    expect(signOutRequest).toHaveBeenCalledOnce();
+  });
+
+  it("returns a patient whose late sign-in was signed out to the page they had asked for", async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    let finishRequest = () => {};
+    const { medplum, router } = renderVisitorAfterBreak(
+      GOALS_PATH,
+      (client) => {
+        answerSignIn(client);
+        finishRequest = holdFirstAnswer(client, "startLogin");
+      },
+    );
+    await signInWithoutActivity();
+    await passTime(1000);
+    vi.setSystemTime(Date.now() + SIGN_OUT_DELAY);
+    await act(async () => finishRequest());
+    await screen.findByTestId("inactivity-sign-out-notice");
+
+    await signIn(user, medplum);
+
+    expect(await screen.findByTestId("care-plans")).toBeInTheDocument();
+    expect(readAddress(router)).toBe(GOALS_PATH);
   });
 
   it("returns a patient who signs in again to the page they were signed out on", async () => {
