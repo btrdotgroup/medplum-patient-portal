@@ -192,27 +192,29 @@ describe("The time of the last activity", () => {
     expect(readLastActivity()).toBe(pressedAt);
   });
 
-  it("is the current time after a sign-in, though the time stored was in the future", async () => {
+  it("is the time of the press after a sign-in, though the time stored was in the future", async () => {
+    stopClock();
     const medplum = new MockClient({ profile: null });
     answerSignIn(medplum);
-    storeLastActivity(Date.now() + HOUR_IN_MILLISECONDS);
+    const pressedAt = Date.now();
+    storeLastActivity(pressedAt + HOUR_IN_MILLISECONDS);
 
     await signIn(medplum);
 
-    expect(readLastActivity()).toBeLessThanOrEqual(Date.now());
+    expect(readLastActivity()).toBe(pressedAt);
   });
 
   it("is written over in one step at sign-in, so that no other tab finds it missing", async () => {
+    stopClock();
     const medplum = new MockClient({ profile: null });
     answerSignIn(medplum);
-    storeLastActivity(Date.now() - HOUR_IN_MILLISECONDS);
+    const pressedAt = Date.now();
+    storeLastActivity(pressedAt - HOUR_IN_MILLISECONDS);
     const removeItem = vi.spyOn(Storage.prototype, "removeItem");
 
     await signIn(medplum);
 
-    expect(readLastActivity()).toBeGreaterThan(
-      Date.now() - HOUR_IN_MILLISECONDS,
-    );
+    expect(readLastActivity()).toBe(pressedAt);
     expect(removeItem).toHaveBeenCalledWith(
       constant.PATIENT_SIGN_OUT_STORAGE_KEY,
     );
