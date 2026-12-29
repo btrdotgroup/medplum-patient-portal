@@ -3,6 +3,8 @@ import type { MockClient } from "@medplum/mock";
 import { act } from "@testing-library/react";
 import { onTestFinished, vi } from "vitest";
 
+import RecaptchaService from "./services/recaptcha/recaptcha.service";
+
 const RECAPTCHA_SCRIPT_SELECTOR = 'script[src*="recaptcha"]';
 
 const FORMER_PORTAL_SCRIPT_IDENTIFIER = "recaptcha-script";
@@ -75,8 +77,8 @@ const failAndRemove = (script: HTMLScriptElement) => {
 
 export const removeRecaptcha = () => {
   findRecaptchaScripts().forEach(failAndRemove);
+  RecaptchaService["readyRecaptcha"] = undefined;
   delete window.grecaptcha;
-  window.onPortalRecaptchaReady?.();
   delete window.onPortalRecaptchaReady;
 };
 

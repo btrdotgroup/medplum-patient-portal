@@ -95,8 +95,8 @@ export default class RecaptchaService {
     );
 
   private static startUsingRecaptcha(): void {
-    RecaptchaService.readyRecaptcha = window.grecaptcha;
     if (window.grecaptcha) {
+      RecaptchaService.readyRecaptcha = window.grecaptcha;
       RecaptchaService.scriptsInPage.forEach((script) =>
         script.dispatchEvent(new Event(READY_EVENT)),
       );

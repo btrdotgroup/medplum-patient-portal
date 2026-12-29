@@ -487,6 +487,13 @@ describe("Sign up with a reCAPTCHA site key", () => {
   it.each([
     ["replaces", answerForeignScriptOnly],
     ["deletes", () => delete window.grecaptcha],
+    [
+      "calls back without",
+      () => {
+        delete window.grecaptcha;
+        window.onPortalRecaptchaReady?.();
+      },
+    ],
   ])(
     "signs up when another program %s window.grecaptcha after Google is ready",
     async (_case, changeRecaptcha) => {
