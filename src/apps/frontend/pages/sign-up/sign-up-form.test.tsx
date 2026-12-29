@@ -537,11 +537,10 @@ describe("SignUpForm", () => {
     failPatientRecord = false;
     await user.click(screen.getByTestId("continue"));
 
-    await waitFor(
-      () =>
-        expect(screen.queryByTestId("sign-up-error")).not.toBeInTheDocument(),
-      { timeout: 10000 },
-    );
+    await waitFor(() => expect(medplum.getActiveLogin()).toBeDefined(), {
+      timeout: 10000,
+    });
+    expect(screen.queryByTestId("sign-up-error")).not.toBeInTheDocument();
     expect(newUserRequests).toBe(1);
     expect(newPatientRequests).toBeGreaterThanOrEqual(2);
   }, 30000);

@@ -62,6 +62,7 @@ import {
   createMedicationRequest,
   createRecordSources,
   includeListedOrganizations,
+  interceptFetch,
   interceptSearches,
   internalServerErrorResponse,
   mapleDental,
@@ -1826,16 +1827,21 @@ describe("Medications, found by the name of the medicine", () => {
   });
 
   it("shows the general message and Try again when Medplum fails unexpectedly", async () => {
-    renderMedications(
-      new MockClient({
-        profile: HomerSimpson,
-        fetch: async () => internalServerErrorResponse(),
-      }),
+    const medplum = new MockClient({ profile: HomerSimpson });
+    interceptFetch(medplum, async (fetch, url, options) =>
+      String(url).includes(`/${RESOURCE_TYPE.MEDICATION_REQUEST}`)
+        ? internalServerErrorResponse()
+        : fetch(url, options),
     );
+
+    renderMedications(medplum);
 
     expect(
       await screen.findByTestId("medications-error", {}, { timeout: 5000 }),
     ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+    expect(
+      screen.getByTestId(`${ALL_MEDICATIONS}-unavailable`),
+    ).toHaveTextContent("Could not load");
     expect(
       within(screen.getByTestId("medications-error-retry")).getByRole("button"),
     ).toBeInTheDocument();
