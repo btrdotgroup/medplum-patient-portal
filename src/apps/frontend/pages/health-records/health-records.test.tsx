@@ -860,6 +860,40 @@ describe("Health records", () => {
     );
   });
 
+  it("still names the clinic in an open record once the patient goes to a tab that does not list it, though it was opened before the clinics arrived", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [oakDermatology]);
+    await createCondition(medplum, "Eczema", "2026-10-20", {
+      meta: { source: oakDermatology.address },
+    });
+    const sourcesAnswer = createDeferred();
+    answerAsServer(medplum, (resourceType) =>
+      resourceType === RESOURCE_TYPE.LIST
+        ? sourcesAnswer.promise
+        : Promise.resolve(),
+    );
+    const { router } = renderHealthRecords(medplum);
+    await user.click(await screen.findByTestId("conditions-record-view"));
+    const details = within(
+      await screen.findByTestId("health-record-dialog"),
+    ).getByTestId("health-record-details");
+    sourcesAnswer.resolve();
+    await waitFor(() => expect(details).toHaveTextContent(oakDermatology.name));
+
+    await act(() =>
+      router.navigate(
+        `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.TAB}=${HEALTH_RECORDS_TAB.ALLERGIES.key}`,
+      ),
+    );
+
+    expect(
+      await screen.findByTestId(`${HEALTH_RECORDS_TAB.ALLERGIES.key}-empty`),
+    ).toBeInTheDocument();
+    expect(details).toBeInTheDocument();
+    expect(details).toHaveTextContent(oakDermatology.name);
+  });
+
   it("lists conditions with no recorded date after the dated ones", async () => {
     const medplum = new MockClient({ profile: HomerSimpson });
     await createCondition(medplum, "Seasonal rhinitis", "2024-03-12");

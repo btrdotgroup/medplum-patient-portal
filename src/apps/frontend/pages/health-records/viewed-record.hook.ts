@@ -1,3 +1,4 @@
+import { deepEquals } from "@medplum/core";
 import { useState } from "react";
 
 import { useFamilyMemberHistoryAccessContext } from "../../contexts";
@@ -20,6 +21,10 @@ const useViewedRecord = (listedRecords: HealthRecordSummary[]) => {
   const listedRecord = listedRecords.find(
     ({ identifier }) => identifier === openedRecord?.identifier,
   );
+
+  if (listedRecord && !deepEquals(listedRecord, openedRecord)) {
+    setOpenedRecord(listedRecord);
+  }
 
   return {
     closeRecord: () => setIsRecordOpen(false),
