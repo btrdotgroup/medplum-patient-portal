@@ -39,6 +39,7 @@ const summarizeTitle = (
   notes: [],
   reactions: [],
   received: "",
+  relative: null,
   source: "",
   status: "",
   statusReasons: [],

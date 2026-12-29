@@ -1,6 +1,6 @@
 # 0020. The All records tab
 
-Status: Accepted
+Status: Accepted; a sixth kind, and a kind that is allowed while the page is open, added by [0045](0045-family-history.md)
 Date: 2026-12-02
 
 ## Context

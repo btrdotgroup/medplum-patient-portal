@@ -17,6 +17,7 @@ import type {
   ContactPoint,
   DiagnosticReport,
   ElementDefinitionType,
+  FamilyMemberHistory,
   Goal,
   HumanName,
   Immunization,
@@ -49,6 +50,7 @@ export const RESOURCE_TYPE = {
   CONSENT: "Consent",
   DIAGNOSTIC_REPORT: "DiagnosticReport",
   DOCUMENT_REFERENCE: "DocumentReference",
+  FAMILY_MEMBER_HISTORY: "FamilyMemberHistory",
   GOAL: "Goal",
   HEALTHCARE_SERVICE: "HealthcareService",
   IMMUNIZATION: "Immunization",
@@ -167,6 +169,20 @@ export const DIAGNOSTIC_REPORT_STATUS = {
   REGISTERED: "registered",
   UNKNOWN: "unknown",
 } as const satisfies Record<string, DiagnosticReport["status"]>;
+
+export const FAMILY_MEMBER_HISTORY_STATUS = {
+  COMPLETED: "completed",
+  ENTERED_IN_ERROR: "entered-in-error",
+  HEALTH_UNKNOWN: "health-unknown",
+  PARTIAL: "partial",
+} as const satisfies Record<string, FamilyMemberHistory["status"]>;
+
+export const FAMILY_MEMBER_HISTORY_ABSENT_REASON = {
+  DEFERRED: { code: "deferred", display: "Deferred" },
+  SUBJECT_UNKNOWN: { code: "subject-unknown", display: "Subject Unknown" },
+  UNABLE_TO_OBTAIN: { code: "unable-to-obtain", display: "Unable To Obtain" },
+  WITHHELD: { code: "withheld", display: "Information Withheld" },
+} as const satisfies Record<string, { code: string; display: string }>;
 
 export const GOAL_LIFECYCLE_STATUS = {
   ACCEPTED: "accepted",
@@ -298,6 +314,8 @@ export const CODE_SYSTEM = {
   CONSENT_SCOPE: "http://terminology.hl7.org/CodeSystem/consentscope",
   DIAGNOSTIC_SERVICE_SECTION: "http://terminology.hl7.org/CodeSystem/v2-0074",
   GOAL_ACHIEVEMENT: "http://terminology.hl7.org/CodeSystem/goal-achievement",
+  HISTORY_ABSENT_REASON:
+    "http://terminology.hl7.org/CodeSystem/history-absent-reason",
   IMMUNIZATION_SUBPOTENT_REASON:
     "http://terminology.hl7.org/CodeSystem/immunization-subpotent-reason",
   LOINC: "http://loinc.org",
@@ -336,6 +354,20 @@ export const FAMILY_ROLE = {
     code: "SIGOTHR",
     display: "significant other",
   },
+} as const satisfies Record<string, Coding>;
+
+export const RELATIVE = {
+  GRANDMOTHER: {
+    system: CODE_SYSTEM.ROLE_CODE,
+    code: "GRMTH",
+    display: "grandmother",
+  },
+  MATERNAL_GRANDMOTHER: {
+    system: CODE_SYSTEM.ROLE_CODE,
+    code: "MGRMTH",
+    display: "maternal grandmother",
+  },
+  MOTHER: { system: CODE_SYSTEM.ROLE_CODE, code: "MTH", display: "mother" },
 } as const satisfies Record<string, Coding>;
 
 export const ANOTHER_ADULT_ROLE = {
@@ -604,6 +636,7 @@ export const SEARCH_PARAMETER = {
   PROFILE_TYPE: "profile-type",
   PROJECT: "project",
   RECORDED_DATE: "recorded-date",
+  RELATIONSHIP: "relationship",
   SCOPE: "scope",
   SOURCE: "_source",
   START_DATE: "start-date",
@@ -612,6 +645,13 @@ export const SEARCH_PARAMETER = {
   USER: "user",
   VACCINE_CODE: "vaccine-code",
   VERIFICATION_STATUS: "verification-status",
+} as const;
+
+export const SEARCH_FILTER_PARAMETER = "_filter";
+
+export const SEARCH_FILTER_OPERATOR = {
+  CONTAINS: "co",
+  OR: "or",
 } as const;
 
 export const SEARCH_PARAMETER_TYPE = {
@@ -678,6 +718,9 @@ export const TIMING_EVENT = {
 export const SEARCH_VALUE_SEPARATOR = ",";
 
 export const QUANTITY_COMPARATOR = {
+  GREATER_OR_EQUAL: ">=",
+  GREATER_THAN: ">",
+  LESS_OR_EQUAL: "<=",
   LESS_THAN: "<",
 } as const satisfies Record<string, Quantity["comparator"]>;
 
@@ -811,6 +854,10 @@ export const PATIENT_RECORD_SEARCHES = [
   },
   {
     resourceType: RESOURCE_TYPE.DIAGNOSTIC_REPORT,
+    patientParameter: SEARCH_PARAMETER.PATIENT,
+  },
+  {
+    resourceType: RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
     patientParameter: SEARCH_PARAMETER.PATIENT,
   },
   {

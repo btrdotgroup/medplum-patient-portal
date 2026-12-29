@@ -63,6 +63,11 @@ import type {
   FamilyRelationship,
   ListFamilyCareConsentsParameters,
 } from "./family-care";
+import type {
+  FamilyMemberHistoryPage,
+  FamilyMemberHistorySearch,
+  ListFamilyMemberHistoriesParameters,
+} from "./family-member-history";
 import type { GoalPage, GoalSearch, ListGoalsParameters } from "./goal";
 import type { HealthRecordNote } from "./health-record-note";
 import type { FormerName } from "./human-name";
@@ -164,6 +169,8 @@ export {
   type FamilyAccess,
   type FamilyAccessLevel,
   type FamilyCareRequest,
+  type FamilyMemberHistoryPage,
+  type FamilyMemberHistorySearch,
   type FamilyRelationship,
   type FindBookedAppointmentParameters,
   type FindOpenTimesParameters,
@@ -182,6 +189,7 @@ export {
   type ListConditionsParameters,
   type ListDiagnosticReportsParameters,
   type ListFamilyCareConsentsParameters,
+  type ListFamilyMemberHistoriesParameters,
   type ListGoalsParameters,
   type ListImmunizationsParameters,
   type ListMedicationRequestsParameters,

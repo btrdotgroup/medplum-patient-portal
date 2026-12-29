@@ -13,6 +13,8 @@ import type {
   Annotation,
   Bundle,
   Condition,
+  FamilyMemberHistory,
+  FamilyMemberHistoryCondition,
   Immunization,
   List,
   Observation,
@@ -48,6 +50,7 @@ import {
   CODE_SYSTEM,
   CONDITION_CLINICAL_STATUS,
   CONDITION_VERIFICATION_STATUS,
+  FAMILY_MEMBER_HISTORY_STATUS,
   IDENTIFIER_SYSTEM,
   IMMUNIZATION_STATUS,
   IMMUNIZATION_SUBPOTENT_REASON,
@@ -56,10 +59,12 @@ import {
   OBSERVATION_CATEGORY,
   OBSERVATION_STATUS,
   PROCEDURE_STATUS,
+  RELATIVE,
   RESOURCE_TYPE,
   SEARCH_ENTRY_MODE,
   SEARCH_PARAMETER,
   SEARCH_VALUE_SEPARATOR,
+  TIMING_PERIOD_UNIT,
 } from "../../constants/fhir";
 import routes, {
   ALL_HEALTH_RECORDS_TAB,
@@ -69,6 +74,8 @@ import routes, {
 import {
   AllergyIntoleranceProvider,
   ConditionProvider,
+  FamilyMemberHistoryAccessProvider,
+  FamilyMemberHistoryProvider,
   ImmunizationProvider,
   ObservationProvider,
   PatientProvider,
@@ -87,6 +94,8 @@ import {
   mapleDental,
   networkFailure,
   oakDermatology,
+  policyWithoutFamilyHistory,
+  portalPolicy,
   readSearchRequest,
   RECEIVED_AT,
   receiveRecordsAt,
@@ -126,7 +135,11 @@ const renderHealthRecords = (
               <ProcedureProvider>
                 <ImmunizationProvider>
                   <ObservationProvider>
-                    <HealthRecords />
+                    <FamilyMemberHistoryAccessProvider>
+                      <FamilyMemberHistoryProvider>
+                        <HealthRecords />
+                      </FamilyMemberHistoryProvider>
+                    </FamilyMemberHistoryAccessProvider>
                   </ObservationProvider>
                 </ImmunizationProvider>
               </ProcedureProvider>
@@ -302,6 +315,21 @@ const createImmunization = (
     ...overrides,
   });
 
+const createFamilyMemberHistory = (
+  medplum: MockClient,
+  relationship: string,
+  date: string | undefined,
+  overrides: Partial<FamilyMemberHistory> = {},
+): Promise<FamilyMemberHistory> =>
+  medplum.createResource<FamilyMemberHistory>({
+    resourceType: RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+    status: FAMILY_MEMBER_HISTORY_STATUS.COMPLETED,
+    patient: homer,
+    relationship: { text: relationship },
+    date,
+    ...overrides,
+  });
+
 const showDatesInChicago = () => {
   vi.stubEnv("TZ", "America/Chicago");
   onTestFinished(() => {
@@ -400,6 +428,7 @@ describe("Health records", () => {
       "Procedures",
       "Immunizations",
       "Measurements",
+      "Family history",
     ]);
     expect(
       screen.getByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-tab`),
@@ -1207,8 +1236,7 @@ describe("Health records", () => {
       within(within(reactions).getByRole("list")).getAllByRole("listitem"),
     ).toEqual([rash, swelling]);
     expect(
-      within(rash).getByTestId("health-record-reaction-manifestation")
-        .textContent,
+      within(rash).getByTestId("health-record-reaction-name").textContent,
     ).toBe("Rash, Hives");
     expect(
       within(rash).getByTestId("health-record-reaction-details").textContent,
@@ -1491,6 +1519,13 @@ describe("Health records", () => {
     ).toHaveTextContent(
       "No measurements availableNo measurement information has been shared.",
     );
+    expect(
+      await within(
+        await openTab(user, HEALTH_RECORDS_TAB.FAMILY_HISTORY.key),
+      ).findByTestId(`${HEALTH_RECORDS_TAB.FAMILY_HISTORY.key}-empty`),
+    ).toHaveTextContent(
+      "No family history availableFamily health history is separate from the people authorized to use your account. No family history information has been shared.",
+    );
   });
 
   it("titles each empty tab with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
@@ -1504,6 +1539,7 @@ describe("Health records", () => {
       ["procedures", "No procedures available"],
       ["immunizations", "No immunizations available"],
       ["measurements", "No measurements available"],
+      [HEALTH_RECORDS_TAB.FAMILY_HISTORY.key, "No family history available"],
     ]) {
       const panel = await openTab(user, tabKey);
       const status = within(panel).getByTestId(`${tabKey}-status`);
@@ -1915,6 +1951,9 @@ describe("Health records", () => {
     await within(await openTab(user, "measurements")).findByTestId(
       "measurements-empty",
     );
+    await within(
+      await openTab(user, HEALTH_RECORDS_TAB.FAMILY_HISTORY.key),
+    ).findByTestId(`${HEALTH_RECORDS_TAB.FAMILY_HISTORY.key}-empty`);
 
     expect(
       new Set(search.mock.calls.map(([resourceType]) => resourceType)),
@@ -1925,6 +1964,7 @@ describe("Health records", () => {
         RESOURCE_TYPE.PROCEDURE,
         RESOURCE_TYPE.IMMUNIZATION,
         RESOURCE_TYPE.OBSERVATION,
+        RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
         RESOURCE_TYPE.LIST,
       ]),
     );
@@ -4211,6 +4251,537 @@ describe("Health records, immunizations", () => {
   });
 });
 
+describe("Health records, family history", () => {
+  const { key: familyHistoryKey } = HEALTH_RECORDS_TAB.FAMILY_HISTORY;
+  const familyHistoryPath = `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.TAB}=${familyHistoryKey}`;
+  const typeTwoDiabetes: FamilyMemberHistoryCondition = {
+    code: { text: "Type 2 diabetes" },
+    onsetAge: {
+      value: 52,
+      unit: "years",
+      system: CODE_SYSTEM.UNIFIED_CODE_FOR_UNITS_OF_MEASURE,
+      code: TIMING_PERIOD_UNIT.YEAR,
+    },
+  };
+
+  const createMoreRelativesThanOnePage = async (medplum: MockClient) => {
+    const relativeCount = constant.SEARCH_PAGE_SIZE + 1;
+    for (let index = 0; index < relativeCount; index += 1) {
+      await createFamilyMemberHistory(
+        medplum,
+        `Cousin ${index + 1}`,
+        new Date(Date.UTC(2020, 0, 1 + index)).toISOString().slice(0, 10),
+      );
+    }
+    return relativeCount;
+  };
+
+  const listConditionLines = (panel: HTMLElement) =>
+    within(panel)
+      .getAllByTestId(`${familyHistoryKey}-record`)
+      .map((row) =>
+        within(row)
+          .queryAllByTestId(`${familyHistoryKey}-record-condition`)
+          .map(({ textContent }) => textContent),
+      );
+
+  const openFirstRelative = async (panel: HTMLElement) => {
+    await userEvent
+      .setup()
+      .click(
+        (
+          await within(panel).findAllByTestId(`${familyHistoryKey}-record-view`)
+        )[0],
+      );
+    return screen.findByTestId("health-record-dialog");
+  };
+
+  it("lists each relative newest first, with their conditions, when each started, the clinic, the day and the status", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [pineFamilyClinic]);
+    includeListedOrganizations(medplum);
+    const fromPine = { meta: { source: pineFamilyClinic.address } };
+    await createFamilyMemberHistory(medplum, "Brother", "2024-05-02", {
+      ...fromPine,
+      status: FAMILY_MEMBER_HISTORY_STATUS.HEALTH_UNKNOWN,
+    });
+    await createFamilyMemberHistory(medplum, "Mother", "2026-09-14", {
+      ...fromPine,
+      condition: [
+        typeTwoDiabetes,
+        {
+          code: { text: "Breast cancer" },
+          onsetRange: { low: { value: 60 }, high: { value: 65 } },
+        },
+        {
+          code: { text: "Asthma" },
+          onsetPeriod: { start: "1985", end: "1987" },
+        },
+        { code: { text: "Migraine" }, onsetString: "as a teenager" },
+        { code: { text: "High cholesterol" } },
+      ],
+    });
+    await createFamilyMemberHistory(medplum, "Father", "2025-02-03", {
+      ...fromPine,
+      status: FAMILY_MEMBER_HISTORY_STATUS.PARTIAL,
+      condition: [typeTwoDiabetes],
+    });
+
+    renderHealthRecords(medplum, familyHistoryPath);
+    const panel = screen.getByTestId(`${familyHistoryKey}-panel`);
+
+    await waitFor(() =>
+      expect(listRecordTexts(panel, familyHistoryKey)).toEqual([
+        "MotherType 2 diabetes · Started at age 52Breast cancer · Started between age 60 and age 65Asthma · Started between 1985 and 1987Migraine · Started: as a teenagerHigh cholesterolPine Synthetic Family Clinic · September 14, 2026RecordedView record",
+        "FatherType 2 diabetes · Started at age 52Pine Synthetic Family Clinic · February 3, 2025Partly recordedView record",
+        "BrotherNo conditions recordedPine Synthetic Family Clinic · May 2, 2024Health unknownView record",
+      ]),
+    );
+    expect(listConditionLines(panel)).toEqual([
+      [
+        "Type 2 diabetes · Started at age 52",
+        "Breast cancer · Started between age 60 and age 65",
+        "Asthma · Started between 1985 and 1987",
+        "Migraine · Started: as a teenager",
+        "High cholesterol",
+      ],
+      ["Type 2 diabetes · Started at age 52"],
+      [],
+    ]);
+    const conditions = within(panel).getAllByTestId(
+      `${familyHistoryKey}-record-conditions`,
+    );
+    expect(conditions[0]).toHaveRole("list");
+    expect(
+      within(conditions[0]).getAllByTestId(
+        `${familyHistoryKey}-record-condition`,
+      )[0],
+    ).toHaveRole("listitem");
+    expect(
+      within(panel).getAllByTestId(`${familyHistoryKey}-record-no-conditions`),
+    ).toHaveLength(1);
+  });
+
+  it("asks Medplum for the patient's own family history, newest first, leaving out what was entered in error", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const search = vi.spyOn(medplum, "search");
+
+    renderHealthRecords(medplum, familyHistoryPath);
+    await screen.findByTestId(`${familyHistoryKey}-empty`);
+
+    const [resourceType, query] =
+      search.mock.calls.find(
+        ([searchedResourceType]) =>
+          searchedResourceType === RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+      ) ?? [];
+    const { filters, sortRules } = parseSearchRequest(
+      `${resourceType}${String(query)}`,
+    );
+    expect(filters).toEqual(
+      expect.arrayContaining([
+        {
+          code: SEARCH_PARAMETER.PATIENT,
+          operator: Operator.EQUALS,
+          value: getReferenceString(HomerSimpson),
+        },
+        {
+          code: SEARCH_PARAMETER.STATUS,
+          operator: Operator.NOT,
+          value: FAMILY_MEMBER_HISTORY_STATUS.ENTERED_IN_ERROR,
+        },
+      ]),
+    );
+    expect(sortRules).toEqual([
+      { code: SEARCH_PARAMETER.DATE, descending: true },
+    ]);
+  });
+
+  it("leaves out a relative entered in error and another patient's, and lists those with no date last", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const otherPatient = await medplum.createResource<Patient>({
+      resourceType: RESOURCE_TYPE.PATIENT,
+      name: [{ given: ["Harper"], family: "Synthetic" }],
+    });
+    await createFamilyMemberHistory(medplum, "Undated aunt", undefined);
+    await createFamilyMemberHistory(medplum, "Sister", "2019");
+    await createFamilyMemberHistory(medplum, "Mother", "2026-09-14");
+    await createFamilyMemberHistory(medplum, "Mistaken uncle", "2026-09-15", {
+      status: FAMILY_MEMBER_HISTORY_STATUS.ENTERED_IN_ERROR,
+    });
+    await createFamilyMemberHistory(medplum, "Harper's father", "2026-09-16", {
+      patient: createReference(otherPatient),
+    });
+    answerAsServer(medplum);
+
+    renderHealthRecords(medplum, familyHistoryPath);
+    const list = await screen.findByTestId(`${familyHistoryKey}-list`);
+
+    expect(listRecordTitles(list, familyHistoryKey)).toEqual([
+      "Mother",
+      "Sister",
+      "Undated aunt",
+    ]);
+  });
+
+  it("opens a relative in a dialog with each condition's details and notes, the clinic's own note, the relative's name and age at death, the clinic and the day", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    showDatesInChicago();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [pineFamilyClinic]);
+    includeListedOrganizations(medplum);
+    await createFamilyMemberHistory(medplum, "Aunt", "2026-09-14", {
+      meta: { source: pineFamilyClinic.address },
+      name: "Aunt Robin",
+      deceasedAge: { ...typeTwoDiabetes.onsetAge, value: 71 },
+      note: [{ text: "Told by the patient." }],
+      condition: [
+        {
+          ...typeTwoDiabetes,
+          outcome: { text: "Kidney failure" },
+          contributedToDeath: true,
+          note: [{ text: "Treated with insulin." }],
+        },
+        { code: { text: "Migraine" } },
+      ],
+    });
+
+    renderHealthRecords(medplum, familyHistoryPath);
+    const panel = screen.getByTestId(`${familyHistoryKey}-panel`);
+    await waitFor(() =>
+      expect(
+        within(panel).getByTestId(`${familyHistoryKey}-record`),
+      ).toHaveTextContent(pineFamilyClinic.name),
+    );
+    expect(panel).not.toHaveTextContent("Robin");
+    const dialog = await openFirstRelative(panel);
+
+    expect(dialog).toHaveAccessibleName("Aunt");
+    const conditions = within(dialog).getByTestId(
+      "health-record-relative-conditions",
+    );
+    expect(conditions).toHaveRole("region");
+    expect(conditions).toHaveAccessibleName("Conditions");
+    const [diabetes, migraine] = within(conditions).getAllByTestId(
+      "health-record-relative-condition",
+    );
+    expect(
+      within(diabetes).getByTestId("health-record-relative-condition-name")
+        .textContent,
+    ).toBe("Type 2 diabetes");
+    expect(
+      within(diabetes).getByTestId("health-record-relative-condition-details")
+        .textContent,
+    ).toBe(
+      "Started at age 52 · Outcome: Kidney failure · Contributed to their death",
+    );
+    expect(listNoteTexts(diabetes)).toEqual(["Treated with insulin."]);
+    expect(migraine.textContent).toBe("Migraine");
+    expect(listNoteTexts(dialog)).toEqual([
+      "Told by the patient.",
+      "Treated with insulin.",
+    ]);
+    expect(
+      within(dialog).getByTestId("health-record-details").textContent,
+    ).toBe(
+      "PatientHomer SimpsonRelative's nameAunt RobinDeceasedAt age 71SourcePine Synthetic Family ClinicDateSeptember 14, 2026ReceivedOctober 28, 2026 · 4:10 PM Central Time",
+    );
+  });
+
+  it("says in a relative's record that no condition is recorded, and why their history is missing", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createFamilyMemberHistory(medplum, "Father", "2026-09-14", {
+      status: FAMILY_MEMBER_HISTORY_STATUS.HEALTH_UNKNOWN,
+      dataAbsentReason: { text: "Subject Unknown" },
+    });
+
+    renderHealthRecords(medplum, familyHistoryPath);
+    const dialog = await openFirstRelative(
+      screen.getByTestId(`${familyHistoryKey}-panel`),
+    );
+
+    expect(within(dialog).getByTestId("health-record-status").textContent).toBe(
+      "Health unknown",
+    );
+    expect(listStatusReasons(dialog)).toEqual(["Reason: Subject Unknown"]);
+    expect(
+      within(dialog).getByTestId("health-record-no-relative-conditions")
+        .textContent,
+    ).toBe("No conditions recorded");
+    expect(
+      within(dialog).queryByTestId("health-record-relative-conditions"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says nothing about a relative's conditions in the record of another kind", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createCondition(medplum, "Eczema", "2026-10-20");
+
+    renderHealthRecords(medplum);
+    const list = await screen.findByTestId(
+      `${HEALTH_RECORDS_TAB.CONDITIONS.key}-list`,
+    );
+    expect(
+      within(list).queryByTestId(
+        `${HEALTH_RECORDS_TAB.CONDITIONS.key}-record-no-conditions`,
+      ),
+    ).not.toBeInTheDocument();
+    await user.click(
+      within(list).getByTestId(
+        `${HEALTH_RECORDS_TAB.CONDITIONS.key}-record-view`,
+      ),
+    );
+
+    const dialog = await screen.findByTestId("health-record-dialog");
+    expect(
+      within(dialog).queryByTestId("health-record-no-relative-conditions"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("lists only the chosen source's family history, at the source's address", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const pine = await createClinic(medplum, pineFamilyClinic);
+    const oak = await createClinic(medplum, oakDermatology);
+    await listClinics(medplum, [pine, oak]);
+    await createFamilyMemberHistory(medplum, "Mother", "2026-09-14", {
+      meta: { source: pineFamilyClinic.address },
+    });
+    await createFamilyMemberHistory(medplum, "Father", "2026-09-15", {
+      meta: { source: oakDermatology.address },
+    });
+    const search = answerAsServer(medplum);
+    renderHealthRecords(medplum, familyHistoryPath);
+    const panel = screen.getByTestId(`${familyHistoryKey}-panel`);
+    await within(panel).findByTestId(`${familyHistoryKey}-list`);
+
+    await chooseRecordSource(user, pineFamilyClinic.name);
+
+    await waitFor(() =>
+      expect(listRecordTitles(panel, familyHistoryKey)).toEqual(["Mother"]),
+    );
+
+    await chooseRecordSource(user, oakDermatology.name);
+
+    await waitFor(() =>
+      expect(listRecordTitles(panel, familyHistoryKey)).toEqual(["Father"]),
+    );
+    expect(
+      listFilterValues(
+        medplum,
+        search,
+        RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+        isSourceFilter,
+      ).filter((value) => value !== undefined),
+    ).toEqual(
+      expect.arrayContaining([
+        escapeSearchValue(pineFamilyClinic.address),
+        escapeSearchValue(oakDermatology.address),
+      ]),
+    );
+  });
+
+  it("finds a relative by any part of the relationship or of any of their conditions, ignoring case", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createFamilyMemberHistory(medplum, "Mother", "2026-09-14", {
+      condition: [{ code: { text: "Asthma" } }, typeTwoDiabetes],
+    });
+    await createFamilyMemberHistory(medplum, "Coded only", "2026-09-13", {
+      relationship: {
+        coding: [RELATIVE.GRANDMOTHER],
+      },
+    });
+    await createFamilyMemberHistory(medplum, "Father", "2026-09-12");
+    answerAsServer(medplum);
+    renderHealthRecords(medplum, familyHistoryPath);
+    const panel = screen.getByTestId(`${familyHistoryKey}-panel`);
+    await within(panel).findByTestId(`${familyHistoryKey}-list`);
+
+    for (const [text, titles] of [
+      ["MOTHER", ["Mother", "Grandmother"]],
+      ["diab", ["Mother"]],
+    ] as const) {
+      await searchRecords(user, text);
+
+      await waitFor(() =>
+        expect(listRecordTitles(panel, familyHistoryKey)).toEqual(titles),
+      );
+    }
+  });
+
+  it("shows the newest page of family history first, keeps it when the next page cannot be read, and adds that page once the patient tries again", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const relativeCount = await createMoreRelativesThanOnePage(medplum);
+    let isReachable = true;
+    failSearches(
+      medplum,
+      (resourceType) =>
+        resourceType === RESOURCE_TYPE.FAMILY_MEMBER_HISTORY && !isReachable,
+    );
+
+    renderHealthRecords(medplum, familyHistoryPath);
+    const list = await screen.findByTestId(`${familyHistoryKey}-list`);
+    const firstTitles = listRecordTitles(list, familyHistoryKey);
+    expect(firstTitles).toHaveLength(constant.SEARCH_PAGE_SIZE);
+    expect(firstTitles[0]).toBe(`Cousin ${relativeCount}`);
+    isReachable = false;
+    await user.click(screen.getByTestId(`${familyHistoryKey}-more`));
+
+    expect(
+      await screen.findByTestId("health-records-error"),
+    ).toBeInTheDocument();
+    expect(listRecordTitles(list, familyHistoryKey)).toEqual(firstTitles);
+    isReachable = true;
+    await user.click(
+      within(screen.getByTestId("health-records-error-retry")).getByRole(
+        "button",
+      ),
+    );
+
+    await waitFor(() =>
+      expect(listRecordTitles(list, familyHistoryKey)).toEqual([
+        ...firstTitles,
+        "Cousin 1",
+      ]),
+    );
+    expect(
+      screen.queryByTestId(`${familyHistoryKey}-more`),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId("health-records-error"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows an error and marks Family history when it could not be read, and lists it once the patient tries again", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createFamilyMemberHistory(medplum, "Mother", "2026-09-14");
+    let isReachable = false;
+    failSearches(
+      medplum,
+      (resourceType) =>
+        resourceType === RESOURCE_TYPE.FAMILY_MEMBER_HISTORY && !isReachable,
+    );
+
+    renderHealthRecords(medplum, familyHistoryPath);
+    const panel = screen.getByTestId(`${familyHistoryKey}-panel`);
+
+    expect(await screen.findByTestId("health-records-error")).toHaveTextContent(
+      constant.DEFAULT_ERROR_MESSAGE,
+    );
+    expect(
+      within(panel).getByTestId(`${familyHistoryKey}-unavailable`),
+    ).toHaveTextContent("Could not load");
+    isReachable = true;
+    await user.click(
+      within(screen.getByTestId("health-records-error-retry")).getByRole(
+        "button",
+      ),
+    );
+
+    expect(
+      listRecordTitles(
+        await within(panel).findByTestId(`${familyHistoryKey}-list`),
+        familyHistoryKey,
+      ),
+    ).toEqual(["Mother"]);
+    expect(
+      screen.queryByTestId("health-records-error"),
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["All records", routes.HEALTH_RECORDS],
+    ["the tab's own address", familyHistoryPath],
+  ])(
+    "shows no Family history tab and asks nothing about it on %s until the account's access policy lets it be searched",
+    async (_, path) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createCondition(medplum, "Eczema", "2026-10-20");
+      await createFamilyMemberHistory(medplum, "Mother", "2026-09-14");
+      const getAccessPolicy = vi
+        .spyOn(medplum, "getAccessPolicy")
+        .mockReturnValue(policyWithoutFamilyHistory);
+      const search = vi.spyOn(medplum, "search");
+      const listSearchedTypes = () =>
+        search.mock.calls.map(([resourceType]) => resourceType);
+
+      renderHealthRecords(medplum, path);
+
+      const allRecords = await screen.findByTestId(
+        `${ALL_HEALTH_RECORDS_TAB.key}-list`,
+      );
+      expect(
+        screen.getByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-tab`),
+      ).toHaveAttribute("aria-selected", "true");
+      expect(listRecordTitles(allRecords, ALL_HEALTH_RECORDS_TAB.key)).toEqual([
+        "Eczema",
+      ]);
+      expect(
+        screen.queryByTestId(`${familyHistoryKey}-tab`),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId("health-records-error"),
+      ).not.toBeInTheDocument();
+      expect(listSearchedTypes()).toContain(RESOURCE_TYPE.CONDITION);
+      expect(listSearchedTypes()).not.toContain(
+        RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+      );
+
+      getAccessPolicy.mockReturnValue(portalPolicy);
+      act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+
+      expect(screen.getByTestId(`${familyHistoryKey}-tab`)).toBeInTheDocument();
+      await waitFor(() =>
+        expect(listSearchedTypes()).toContain(
+          RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+        ),
+      );
+    },
+  );
+
+  it("keeps the records already listed on All records while family history loads after a policy starts to allow it", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createCondition(medplum, "Eczema", "2026-10-20");
+    await createFamilyMemberHistory(medplum, "Mother", "2026-10-21");
+    const getAccessPolicy = vi
+      .spyOn(medplum, "getAccessPolicy")
+      .mockReturnValue(policyWithoutFamilyHistory);
+    const familyHistoryAnswer = createDeferred();
+    const search = answerAsServer(medplum, (resourceType) =>
+      resourceType === RESOURCE_TYPE.FAMILY_MEMBER_HISTORY
+        ? familyHistoryAnswer.promise
+        : Promise.resolve(),
+    );
+    renderHealthRecords(medplum, routes.HEALTH_RECORDS);
+    const list = await screen.findByTestId(
+      `${ALL_HEALTH_RECORDS_TAB.key}-list`,
+    );
+
+    getAccessPolicy.mockReturnValue(portalPolicy);
+    act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+    await waitFor(() =>
+      expect(search.mock.calls.map(([resourceType]) => resourceType)).toContain(
+        RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+      ),
+    );
+
+    expect(list).toBeInTheDocument();
+    expect(listRecordTitles(list, ALL_HEALTH_RECORDS_TAB.key)).toEqual([
+      "Eczema",
+    ]);
+    familyHistoryAnswer.resolve();
+    await waitFor(() =>
+      expect(listRecordTitles(list, ALL_HEALTH_RECORDS_TAB.key)).toEqual([
+        "Mother",
+        "Eczema",
+      ]),
+    );
+  });
+});
+
 describe("Health records, all records", () => {
   const fromOak = { meta: { source: oakDermatology.address } };
   const fromPine = { meta: { source: pineFamilyClinic.address } };
@@ -4240,6 +4811,10 @@ describe("Health records, all records", () => {
       fromOak,
     );
     await createProcedure(medplum, "Skin biopsy", "2024-03-12", fromOak);
+    await createFamilyMemberHistory(medplum, "Mother", "2023-09-14", {
+      ...fromPine,
+      condition: [{ code: { text: "Type 2 diabetes" } }],
+    });
     await createCondition(medplum, "Old injury", undefined, fromPine);
   };
 
@@ -4280,6 +4855,7 @@ describe("Health records, all records", () => {
       "Influenza vaccine",
       "Penicillin",
       "Skin biopsy",
+      "Mother",
       "Old injury",
     ]);
     expect(
@@ -4296,6 +4872,7 @@ describe("Health records, all records", () => {
       [
         RESOURCE_TYPE.ALLERGY_INTOLERANCE,
         RESOURCE_TYPE.CONDITION,
+        RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
         RESOURCE_TYPE.IMMUNIZATION,
         RESOURCE_TYPE.OBSERVATION,
         RESOURCE_TYPE.PROCEDURE,
@@ -4358,6 +4935,12 @@ describe("Health records, all records", () => {
         status: OBSERVATION_STATUS.ENTERED_IN_ERROR,
       },
     );
+    await createFamilyMemberHistory(
+      medplum,
+      "Aunt, entered by mistake",
+      "2026-10-26",
+      { status: FAMILY_MEMBER_HISTORY_STATUS.ENTERED_IN_ERROR },
+    );
     answerAsServer(medplum);
 
     const { panel } = await renderAllRecords(medplum);
@@ -4399,6 +4982,12 @@ describe("Health records, all records", () => {
       OBSERVATION_CATEGORY.VITAL_SIGNS,
       "Another patient's blood pressure",
       { effectiveDateTime: "2026-10-25", subject: otherPatient },
+    );
+    await createFamilyMemberHistory(
+      medplum,
+      "Another patient's mother",
+      "2026-10-26",
+      { patient: otherPatient },
     );
     answerAsServer(medplum);
 
@@ -4479,12 +5068,34 @@ describe("Health records, all records", () => {
     }
   });
 
+  it.each(["mother", "diabetes"])(
+    "finds a relative among every kind of record by searching for %s",
+    async (text) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createRecordOfEveryKind(medplum);
+      answerAsServer(medplum);
+
+      renderHealthRecords(
+        medplum,
+        `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.SEARCH}=${text}`,
+      );
+
+      expect(
+        listRecordTitles(
+          await screen.findByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-list`),
+          ALL_HEALTH_RECORDS_TAB.key,
+        ),
+      ).toEqual(["Mother"]);
+    },
+  );
+
   it.each([
     [HEALTH_RECORDS_TAB.CONDITIONS.key, "Eczema", 1],
     [HEALTH_RECORDS_TAB.ALLERGIES.key, "Penicillin", 3],
     [HEALTH_RECORDS_TAB.PROCEDURES.key, "Skin biopsy", 4],
     [HEALTH_RECORDS_TAB.IMMUNIZATIONS.key, "Influenza vaccine", 2],
     [HEALTH_RECORDS_TAB.MEASUREMENTS.key, "Blood pressure", 0],
+    [HEALTH_RECORDS_TAB.FAMILY_HISTORY.key, "Mother", 5],
   ])(
     "opens a record from %s with the same details as on its own tab",
     async (tabKey, title, positionInAllRecords) => {
@@ -4710,7 +5321,7 @@ describe("Health records, all records", () => {
         everyTitle,
       ),
     );
-    expect(everyTitle).toHaveLength(6);
+    expect(everyTitle).toHaveLength(7);
     expect(getSearchBox()).toHaveValue("");
     expect(getSearchBox()).toHaveFocus();
   });

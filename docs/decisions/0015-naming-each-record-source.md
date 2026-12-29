@@ -1,6 +1,6 @@
 # 0015. Naming each record's source
 
-Status: Accepted; "Received" narrowed to records with a source by [0026](0026-booking-through-medplum-scheduling.md)
+Status: Accepted; "Received" narrowed to records with a source by [0026](0026-booking-through-medplum-scheduling.md), and to the types the account may search by [0045](0045-family-history.md)
 Date: 2026-11-17
 
 ## Context

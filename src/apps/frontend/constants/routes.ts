@@ -74,6 +74,10 @@ export const HEALTH_RECORDS_TAB = {
   PROCEDURES: { key: "procedures", title: "Procedures" },
   IMMUNIZATIONS: { key: "immunizations", title: "Immunizations" },
   MEASUREMENTS: { key: "measurements", title: "Measurements" },
+  FAMILY_HISTORY: { key: "family-history", title: "Family history" },
 } as const;
+
+export type HealthRecordsKindTab =
+  (typeof HEALTH_RECORDS_TAB)[keyof typeof HEALTH_RECORDS_TAB];
 
 export default routes;

@@ -1283,7 +1283,7 @@ describe("summarizeAllergyIntolerance", () => {
       {
         description: "Hives on both arms after the second dose.",
         details: "Started March 12, 2024 · Severe",
-        manifestation: "Rash",
+        name: "Rash",
         notes: [
           {
             author: "Nurse Ana Synthetic",
@@ -1295,7 +1295,7 @@ describe("summarizeAllergyIntolerance", () => {
       {
         description: "",
         details: "",
-        manifestation: "Swelling of the lips",
+        name: "Swelling of the lips",
         notes: [],
       },
     ]);
@@ -1375,7 +1375,7 @@ describe("summarizeAllergyIntolerance", () => {
             },
           ],
         },
-      ]).map(({ manifestation }) => manifestation),
+      ]).map(({ name }) => name),
     ).toEqual(["Rash, Hives", "Reaction"]);
   });
 

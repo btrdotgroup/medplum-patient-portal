@@ -2,6 +2,7 @@ import type { WithId } from "@medplum/core";
 import type {
   AllergyIntolerance,
   Condition,
+  FamilyMemberHistory,
   Immunization,
   Observation,
   Procedure,
@@ -16,12 +17,15 @@ import {
 import {
   useAllergyIntoleranceContext,
   useConditionContext,
+  useFamilyMemberHistoryAccessContext,
+  useFamilyMemberHistoryContext,
   useImmunizationContext,
   useObservationContext,
   useProcedureContext,
   useRecordSourceContext,
 } from "../../contexts";
 import {
+  useHealthRecordsKindTabs,
   useRecordFilter,
   useRecordListTab,
   useRecordOwner,
@@ -39,6 +43,7 @@ import {
 } from "../../utilities";
 import buildAllRecordsTab, { type RecordPlace } from "./all-records";
 import useFailedKindKeys from "./failed-kind-keys.hook";
+import summarizeFamilyMemberHistory from "./family-history-summary";
 import {
   summarizeAllergyIntolerance,
   summarizeCondition,
@@ -78,6 +83,12 @@ const HEALTH_RECORD_TAB_TEXT = {
     ...HEALTH_RECORDS_TAB.MEASUREMENTS,
     emptyDescription: "No measurement information has been shared.",
     emptyTitle: "No measurements available",
+  },
+  FAMILY_HISTORY: {
+    ...HEALTH_RECORDS_TAB.FAMILY_HISTORY,
+    emptyDescription:
+      "Family health history is separate from the people authorized to use your account. No family history information has been shared.",
+    emptyTitle: "No family history available",
   },
 } as const;
 
@@ -188,13 +199,42 @@ const useVitalSignTab = ({
     text: HEALTH_RECORD_TAB_TEXT.MEASUREMENTS,
   });
 
-const useHealthRecordKindTabs = (tabSource: HealthRecordTabSource) => [
-  useConditionTab(tabSource),
-  useAllergyIntoleranceTab(tabSource),
-  useProcedureTab(tabSource),
-  useImmunizationTab(tabSource),
-  useVitalSignTab(tabSource),
-];
+const useFamilyHistoryTab = ({
+  activeTabKey,
+  patientReference,
+  recordListFilter,
+  recordSourceNames,
+}: HealthRecordTabSource) => {
+  const { isFamilyHistoryAllowed } = useFamilyMemberHistoryAccessContext();
+  return useRecordListTab({
+    ...useFamilyMemberHistoryContext().familyMemberHistories,
+    ...recordListFilter,
+    recordFilter: isFamilyHistoryAllowed ? recordListFilter.recordFilter : null,
+    activeTabKey: readKindActiveTabKey(
+      activeTabKey,
+      HEALTH_RECORD_TAB_TEXT.FAMILY_HISTORY,
+    ),
+    patientReference,
+    summarize: (familyMemberHistory: WithId<FamilyMemberHistory>) =>
+      summarizeFamilyMemberHistory(familyMemberHistory, recordSourceNames),
+    text: HEALTH_RECORD_TAB_TEXT.FAMILY_HISTORY,
+  });
+};
+
+const useHealthRecordKindTabs = (tabSource: HealthRecordTabSource) => {
+  const kindTabs = [
+    useConditionTab(tabSource),
+    useAllergyIntoleranceTab(tabSource),
+    useProcedureTab(tabSource),
+    useImmunizationTab(tabSource),
+    useVitalSignTab(tabSource),
+    useFamilyHistoryTab(tabSource),
+  ];
+  const shownTabs = useHealthRecordsKindTabs();
+  return kindTabs.filter((kindTab) =>
+    shownTabs.some(({ key }) => key === kindTab.key),
+  );
+};
 
 const useHealthRecordTabs = (tabSource: HealthRecordTabSource) => {
   const { activeTabKey, recordListFilter } = tabSource;
@@ -229,7 +269,10 @@ const useHealthRecords = () => {
   const { hash, state } = useLocation();
   const navigate = useNavigate();
   const [searchParameters] = useSearchParams();
-  const activeTabKey = readHealthRecordsTabKey(searchParameters);
+  const activeTabKey = readHealthRecordsTabKey(
+    searchParameters,
+    useHealthRecordsKindTabs(),
+  );
   const { recordSourceNames, recordSourceRequest, recordSources } =
     useRecordSourceNames({
       ...useRecordSourceContext(),

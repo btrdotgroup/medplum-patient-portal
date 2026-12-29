@@ -1,4 +1,5 @@
 import {
+  AccessPolicyInteraction,
   formatSearchQuery,
   getReferenceString,
   isResource,
@@ -62,7 +63,7 @@ export default class RecordSourceService extends MedplumService {
   ): Promise<ServiceResponse<string>> =>
     new ServiceResponse(
       await this.findLastUpdated(
-        RecordSourceService.toRecordSearches(parameters, [
+        this.toRecordSearches(parameters, [
           {
             code: SEARCH_PARAMETER.SOURCE,
             operator: Operator.MISSING,
@@ -76,7 +77,7 @@ export default class RecordSourceService extends MedplumService {
     parameters: CheckForRecordsParameters,
   ): Promise<ServiceResponse<boolean>> => {
     const lastUpdated = await this.findLastUpdated(
-      RecordSourceService.toRecordSearches(parameters),
+      this.toRecordSearches(parameters),
     );
     return new ServiceResponse(lastUpdated !== undefined);
   };
@@ -103,25 +104,25 @@ export default class RecordSourceService extends MedplumService {
     };
   }
 
-  private static toRecordSearches(
+  private toRecordSearches(
     {
       patientReference,
     }: CheckForRecordsParameters | FindLastReceivedParameters,
     filters: Filter[] = [],
   ) {
-    return PATIENT_RECORD_SEARCHES.map(
-      ({ patientParameter, resourceType }) => ({
-        resourceType,
-        filters: [
-          {
-            code: patientParameter,
-            operator: Operator.EQUALS,
-            value: patientReference,
-          },
-          ...filters,
-        ],
-      }),
-    );
+    return PATIENT_RECORD_SEARCHES.filter(({ resourceType }) =>
+      this.allowsInteractions([[resourceType, AccessPolicyInteraction.SEARCH]]),
+    ).map(({ patientParameter, resourceType }) => ({
+      resourceType,
+      filters: [
+        {
+          code: patientParameter,
+          operator: Operator.EQUALS,
+          value: patientReference,
+        },
+        ...filters,
+      ],
+    }));
   }
 
   private static listListedOrganizations(

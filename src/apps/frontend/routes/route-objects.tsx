@@ -33,6 +33,8 @@ import {
   ConditionProvider,
   DiagnosticReportProvider,
   FamilyCareProvider,
+  FamilyMemberHistoryAccessProvider,
+  FamilyMemberHistoryProvider,
   GoalProvider,
   ImmunizationProvider,
   InactivityProvider,
@@ -110,7 +112,9 @@ export const routeObjects = [
                           <CarePlanProvider>
                             <AppointmentProvider>
                               <RecordSourceProvider>
-                                <RecordChoiceOutlet />
+                                <FamilyMemberHistoryAccessProvider>
+                                  <RecordChoiceOutlet />
+                                </FamilyMemberHistoryAccessProvider>
                               </RecordSourceProvider>
                             </AppointmentProvider>
                           </CarePlanProvider>
@@ -160,7 +164,9 @@ export const routeObjects = [
                               <ProcedureProvider>
                                 <ImmunizationProvider>
                                   <ObservationProvider>
-                                    <HealthRecords />
+                                    <FamilyMemberHistoryProvider>
+                                      <HealthRecords />
+                                    </FamilyMemberHistoryProvider>
                                   </ObservationProvider>
                                 </ImmunizationProvider>
                               </ProcedureProvider>
