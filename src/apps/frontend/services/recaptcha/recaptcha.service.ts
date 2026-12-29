@@ -9,12 +9,12 @@ interface GoogleRecaptcha {
     siteKey: string,
     options: { action: string },
   ) => PromiseLike<string>;
-  ready: (onReady: () => void) => void;
 }
 
 declare global {
   interface Window {
     grecaptcha?: GoogleRecaptcha;
+    onPortalRecaptchaReady?: () => void;
   }
 }
 
@@ -23,13 +23,14 @@ type RecaptchaProof = Required<
 >;
 
 const SCRIPT_ADDRESS = "https://www.google.com/recaptcha/api.js";
-const SCRIPT_IN_USE_IDENTIFIER = "recaptcha-script";
+const READY_CALLBACK = "onPortalRecaptchaReady";
+const READY_EVENT = "ready";
 const ACTION = "submit";
 const TIME_LIMIT_IN_MILLISECONDS = 15 * 1000;
 
-const waitUntilLoaded = (script: HTMLElement): Promise<void> =>
+const waitUntilReady = (script: HTMLScriptElement): Promise<void> =>
   new Promise((resolve, reject) => {
-    script.addEventListener("load", () => resolve());
+    script.addEventListener(READY_EVENT, () => resolve());
     script.addEventListener("error", () =>
       reject(new Error("reCAPTCHA could not be loaded")),
     );
@@ -41,10 +42,17 @@ const failOnAbort = (signal: AbortSignal): Promise<never> =>
   });
 
 export default class RecaptchaService {
+  private static readonly scriptsInPage = new Set<HTMLScriptElement>();
+
+  private static awaitedScript?: HTMLScriptElement;
+
+  private static readyRecaptcha?: GoogleRecaptcha;
+
   private pendingProof?: AbortController;
 
   isInPage = (): boolean =>
-    document.querySelector(`script[src^="${SCRIPT_ADDRESS}"]`) !== null;
+    RecaptchaService.scriptsInPage.size > 0 ||
+    RecaptchaService.readyRecaptcha !== undefined;
 
   load = (): void => {
     if (configuration.recaptchaSiteKey && !this.isInPage()) {
@@ -65,13 +73,13 @@ export default class RecaptchaService {
     );
     try {
       const recaptchaToken = await Promise.race([
-        this.createToken(recaptchaSiteKey),
+        this.createToken(recaptchaSiteKey, pendingProof.signal),
         failOnAbort(pendingProof.signal),
       ]);
       return { recaptchaSiteKey, recaptchaToken };
     } catch (error) {
       console.error(error);
-      this.stopUsingUnfinishedScript();
+      RecaptchaService.awaitedScript = undefined;
       throw new AsynchronousOperationError(
         constant.RECAPTCHA_UNAVAILABLE_ERROR,
         { cause: error },
@@ -86,40 +94,51 @@ export default class RecaptchaService {
       new Error("The person left the page before reCAPTCHA answered"),
     );
 
-  private findScriptInUse(): HTMLElement | null {
-    return document.getElementById(SCRIPT_IN_USE_IDENTIFIER);
-  }
-
-  private stopUsingUnfinishedScript(): void {
-    if (!window.grecaptcha?.execute) {
-      this.findScriptInUse()?.removeAttribute("id");
+  private static startUsingRecaptcha(): void {
+    RecaptchaService.readyRecaptcha = window.grecaptcha;
+    if (window.grecaptcha) {
+      RecaptchaService.scriptsInPage.forEach((script) =>
+        script.dispatchEvent(new Event(READY_EVENT)),
+      );
     }
   }
 
   private addScript(siteKey: string): HTMLScriptElement {
     const script = document.createElement("script");
-    script.id = SCRIPT_IN_USE_IDENTIFIER;
-    script.src = `${SCRIPT_ADDRESS}?render=${siteKey}`;
-    script.addEventListener("error", () => script.remove());
+    script.src = `${SCRIPT_ADDRESS}?render=${siteKey}&onload=${READY_CALLBACK}`;
+    script.addEventListener("error", () => this.removeScript(script));
     script.addEventListener("load", () => {
       if (!window.grecaptcha) {
-        script.remove();
+        script.dispatchEvent(new Event("error"));
       }
     });
+    window[READY_CALLBACK] = RecaptchaService.startUsingRecaptcha;
+    RecaptchaService.scriptsInPage.add(script);
+    RecaptchaService.awaitedScript = script;
     document.head.append(script);
     return script;
   }
 
-  private async createToken(siteKey: string): Promise<string> {
-    const scriptInUse = this.findScriptInUse();
-    if (!scriptInUse || !window.grecaptcha) {
-      await waitUntilLoaded(scriptInUse ?? this.addScript(siteKey));
+  private async createToken(
+    siteKey: string,
+    signal: AbortSignal,
+  ): Promise<string> {
+    if (!RecaptchaService.readyRecaptcha) {
+      await waitUntilReady(
+        RecaptchaService.awaitedScript ?? this.addScript(siteKey),
+      );
+      signal.throwIfAborted();
     }
-    const { grecaptcha } = window;
-    if (!grecaptcha) {
+    const { readyRecaptcha } = RecaptchaService;
+    if (!readyRecaptcha) {
       throw new Error("reCAPTCHA is missing from the script that loaded");
     }
-    await new Promise<void>((resolve) => grecaptcha.ready(resolve));
-    return grecaptcha.execute(siteKey, { action: ACTION });
+    return readyRecaptcha.execute(siteKey, { action: ACTION });
+  }
+
+  private removeScript(script: HTMLScriptElement): void {
+    script.remove();
+    RecaptchaService.scriptsInPage.delete(script);
+    RecaptchaService.awaitedScript = undefined;
   }
 }

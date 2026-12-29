@@ -11,10 +11,13 @@ import { AuthenticationProvider } from "../../providers";
 import { networkFailure } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
 import {
+  addForeignRecaptchaScript,
+  answerForeignScriptOnly,
   answerWithEmptyScript,
   answerWithFirstFileOnly,
   answerWithRecaptcha,
   blockRecaptchaScript,
+  findPortalRecaptchaScripts,
   findRecaptchaScripts,
   RECAPTCHA_SITE_KEY,
   removeRecaptcha,
@@ -136,7 +139,7 @@ describe("Sign up with a reCAPTCHA site key", () => {
     renderSignUp();
 
     expect(findRecaptchaScripts().map((script) => script.src)).toEqual([
-      `https://www.google.com/recaptcha/api.js?render=${RECAPTCHA_SITE_KEY}`,
+      `https://www.google.com/recaptcha/api.js?render=${RECAPTCHA_SITE_KEY}&onload=onPortalRecaptchaReady`,
     ]);
     expect(screen.getByTestId("recaptcha-notice")).toHaveTextContent(
       /^This site is protected by reCAPTCHA\.$/,
@@ -313,11 +316,9 @@ describe("Sign up with a reCAPTCHA site key", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const { startNewUser } = renderProtectedSignUp();
-    const recaptcha = await answerWithRecaptcha();
-    recaptcha.ready.mockImplementation(() => undefined);
+    await answerWithFirstFileOnly();
 
     await signUp(user);
-    await waitFor(() => expect(recaptcha.ready).toHaveBeenCalledOnce());
     await act(() => vi.advanceTimersByTimeAsync(14_000));
     expect(screen.queryByTestId("sign-up-error")).not.toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(1_000));
@@ -354,5 +355,201 @@ describe("Sign up with a reCAPTCHA site key", () => {
 
     await waitFor(() => expect(medplum.processCode).toHaveBeenCalledOnce());
     expect(startNewUser).toHaveBeenCalledOnce();
+  });
+
+  it("waits for the portal's own script when another program's reCAPTCHA is already in the page", async () => {
+    const writeError = silenceRecaptchaErrors();
+    addForeignRecaptchaScript();
+    answerForeignScriptOnly();
+    const user = userEvent.setup();
+    const { medplum, startNewUser } = renderProtectedSignUp();
+    expect(findPortalRecaptchaScripts()).toHaveLength(1);
+
+    await signUp(user);
+    expect(screen.queryByTestId("sign-up-error")).not.toBeInTheDocument();
+    expect(startNewUser).not.toHaveBeenCalled();
+    await answerWithRecaptcha();
+
+    await waitFor(() => expect(medplum.processCode).toHaveBeenCalledOnce());
+    expect(writeError).not.toHaveBeenCalled();
+    expect(findPortalRecaptchaScripts()).toHaveLength(1);
+  });
+
+  it("loads its own script again on the next Continue when only another program's reCAPTCHA arrived in time", async () => {
+    silenceRecaptchaErrors();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    addForeignRecaptchaScript();
+    answerForeignScriptOnly();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { medplum } = renderProtectedSignUp();
+    await signUp(user);
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(await screen.findByTestId("sign-up-error")).toHaveTextContent(
+      constant.RECAPTCHA_UNAVAILABLE_ERROR,
+    );
+    expect(findPortalRecaptchaScripts()).toHaveLength(1);
+
+    await pressContinue(user);
+    await waitFor(() => expect(findPortalRecaptchaScripts()).toHaveLength(2));
+    await answerWithRecaptcha();
+
+    await waitFor(() => expect(medplum.processCode).toHaveBeenCalledOnce());
+  });
+
+  it("loads its own script again on the next Continue when it came back empty beside another program's reCAPTCHA", async () => {
+    silenceRecaptchaErrors();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    addForeignRecaptchaScript();
+    answerForeignScriptOnly();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { medplum, startNewUser } = renderProtectedSignUp();
+    await answerWithEmptyScript();
+    await signUp(user);
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(await screen.findByTestId("sign-up-error")).toHaveTextContent(
+      constant.RECAPTCHA_UNAVAILABLE_ERROR,
+    );
+    expect(startNewUser).not.toHaveBeenCalled();
+
+    await pressContinue(user);
+    await waitFor(() => expect(findPortalRecaptchaScripts()).toHaveLength(2));
+    await answerWithRecaptcha();
+
+    await waitFor(() => expect(medplum.processCode).toHaveBeenCalledOnce());
+  });
+
+  it.each([
+    ["first", 0, 1],
+    ["second", 1, 0],
+  ])(
+    "uses whichever of its two scripts is ready when the %s one arrives and the other then fails",
+    async (_case, readyIndex, failedIndex) => {
+      silenceRecaptchaErrors();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const { medplum, startNewUser } = renderProtectedSignUp();
+      startNewUser.mockRejectedValueOnce(
+        new OperationOutcomeError(badRequest("Recaptcha failed")),
+      );
+      await signUp(user);
+      await act(() => vi.advanceTimersByTimeAsync(15_000));
+      expect(await screen.findByTestId("sign-up-error")).toBeInTheDocument();
+      await pressContinue(user);
+      await waitFor(() => expect(findRecaptchaScripts()).toHaveLength(2));
+      const scripts = findRecaptchaScripts();
+
+      await answerWithRecaptcha([scripts[readyIndex]]);
+      await waitFor(() => expect(startNewUser).toHaveBeenCalledOnce());
+      await blockRecaptchaScript([scripts[failedIndex]]);
+      await pressContinue(user);
+
+      await waitFor(() => expect(medplum.processCode).toHaveBeenCalledOnce());
+      expect(findRecaptchaScripts()).toEqual([scripts[readyIndex]]);
+    },
+  );
+
+  it("signs up with its second script when the first one fails while the second is on its way", async () => {
+    silenceRecaptchaErrors();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { medplum } = renderProtectedSignUp();
+    await signUp(user);
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(await screen.findByTestId("sign-up-error")).toBeInTheDocument();
+    await pressContinue(user);
+    await waitFor(() => expect(findRecaptchaScripts()).toHaveLength(2));
+    const [first, second] = findRecaptchaScripts();
+
+    await blockRecaptchaScript([first]);
+    await answerWithRecaptcha([second]);
+
+    await waitFor(() => expect(medplum.processCode).toHaveBeenCalledOnce());
+    expect(findRecaptchaScripts()).toEqual([second]);
+  });
+
+  it("asks Google for one token when its script arrives during a second Continue", async () => {
+    silenceRecaptchaErrors();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { medplum } = renderProtectedSignUp();
+    await signUp(user);
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(await screen.findByTestId("sign-up-error")).toBeInTheDocument();
+    await pressContinue(user);
+    await waitFor(() => expect(findRecaptchaScripts()).toHaveLength(2));
+
+    const recaptcha = await answerWithRecaptcha();
+
+    await waitFor(() => expect(medplum.processCode).toHaveBeenCalledOnce());
+    expect(recaptcha.execute).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["replaces", answerForeignScriptOnly],
+    ["deletes", () => delete window.grecaptcha],
+  ])(
+    "signs up when another program %s window.grecaptcha after Google is ready",
+    async (_case, changeRecaptcha) => {
+      const user = userEvent.setup();
+      const { medplum } = renderProtectedSignUp();
+      const recaptcha = await answerWithRecaptcha();
+      changeRecaptcha();
+
+      await signUp(user);
+
+      await waitFor(() => expect(medplum.processCode).toHaveBeenCalledOnce());
+      expect(recaptcha.execute).toHaveBeenCalledOnce();
+      expect(findRecaptchaScripts()).toHaveLength(1);
+    },
+  );
+
+  it("keeps waiting for Google when another program makes Google's call too early", async () => {
+    const writeError = silenceRecaptchaErrors();
+    const user = userEvent.setup();
+    const { medplum, startNewUser } = renderProtectedSignUp();
+    await signUp(user);
+
+    await act(async () => window.onPortalRecaptchaReady?.());
+    expect(screen.queryByTestId("sign-up-error")).not.toBeInTheDocument();
+    expect(startNewUser).not.toHaveBeenCalled();
+    await answerWithRecaptcha();
+
+    await waitFor(() => expect(medplum.processCode).toHaveBeenCalledOnce());
+    expect(writeError).not.toHaveBeenCalled();
+  });
+
+  it("signs up on the next Continue when another program replaced the function Google calls", async () => {
+    silenceRecaptchaErrors();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { medplum, startNewUser } = renderProtectedSignUp();
+    window.onPortalRecaptchaReady = () => undefined;
+    await answerWithRecaptcha();
+    await signUp(user);
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(await screen.findByTestId("sign-up-error")).toBeInTheDocument();
+    expect(startNewUser).not.toHaveBeenCalled();
+
+    await pressContinue(user);
+    await waitFor(() => expect(findRecaptchaScripts()).toHaveLength(2));
+    await answerWithRecaptcha();
+
+    await waitFor(() => expect(medplum.processCode).toHaveBeenCalledOnce());
+  });
+
+  it("uses a script that arrives after the person was told it could not finish", async () => {
+    silenceRecaptchaErrors();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { medplum } = renderProtectedSignUp();
+    await signUp(user);
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(await screen.findByTestId("sign-up-error")).toBeInTheDocument();
+    await answerWithRecaptcha();
+
+    await pressContinue(user);
+
+    await waitFor(() => expect(medplum.processCode).toHaveBeenCalledOnce());
+    expect(findRecaptchaScripts()).toHaveLength(1);
   });
 });
