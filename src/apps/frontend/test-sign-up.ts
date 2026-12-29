@@ -4,6 +4,14 @@ import type userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 
 import { newPatient } from "./test-medplum";
+import type { SignUpParameters } from "./types";
+
+export const SIGN_UP_DETAILS = {
+  email: "riley@example.com",
+  firstName: "Riley",
+  lastName: "Synthetic",
+  password: "synthetic-password-91",
+} satisfies SignUpParameters;
 
 export const mockSignUp = (medplum: MockClient) => {
   vi.spyOn(medplum, "startNewUser").mockResolvedValue({
@@ -20,9 +28,12 @@ export const mockSignUp = (medplum: MockClient) => {
 };
 
 export const signUp = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.type(await screen.findByTestId("first-name"), "Riley");
-  await user.type(screen.getByTestId("last-name"), "Synthetic");
-  await user.type(screen.getByTestId("email"), "riley@example.com");
-  await user.type(screen.getByTestId("password"), "synthetic-password-91");
+  await user.type(
+    await screen.findByTestId("first-name"),
+    SIGN_UP_DETAILS.firstName,
+  );
+  await user.type(screen.getByTestId("last-name"), SIGN_UP_DETAILS.lastName);
+  await user.type(screen.getByTestId("email"), SIGN_UP_DETAILS.email);
+  await user.type(screen.getByTestId("password"), SIGN_UP_DETAILS.password);
   await user.click(screen.getByTestId("continue"));
 };
