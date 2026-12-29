@@ -1,16 +1,15 @@
 import { Block } from "baseui/block";
 import { HeadingMedium, ParagraphSmall } from "baseui/typography";
-import { useState, type FC } from "react";
+import type { FC } from "react";
 
 import { RecordFilterControls, RecordListTabs } from "../../components";
 import { ALL_HEALTH_RECORDS_TAB } from "../../constants/routes";
 import { useHeadingFocus, usePageTitle, useRecordOwner } from "../../hooks";
-import type { Nullable } from "../../types";
 import HealthRecordDialog from "./health-record-dialog";
 import HealthRecordList from "./health-record-list";
-import type { HealthRecordSummary } from "./health-record-summary";
 import useHealthRecords from "./health-records.hook";
 import UnreadKindsNotice from "./unread-kinds-notice";
+import useViewedRecord from "./viewed-record.hook";
 
 const TITLE = "Health records";
 
@@ -26,18 +25,10 @@ const HealthRecords: FC = () => {
     tabs,
     unreadKindTitles,
   } = useHealthRecords();
-  const [openedRecord, setOpenedRecord] =
-    useState<Nullable<HealthRecordSummary>>(null);
-  const [isRecordOpen, setIsRecordOpen] = useState(false);
-  const listedRecord = tabs
-    .find(({ key }) => key === activeTabKey)
-    ?.records.find(({ identifier }) => identifier === openedRecord?.identifier);
-  const viewedRecord = listedRecord ?? openedRecord;
-
-  const viewRecord = (record: HealthRecordSummary) => {
-    setOpenedRecord(record);
-    setIsRecordOpen(true);
-  };
+  const { closeRecord, isRecordOpen, viewedRecord, viewRecord } =
+    useViewedRecord(
+      tabs.find(({ key }) => key === activeTabKey)?.records ?? [],
+    );
 
   return (
     <Block data-testid="health-records">
@@ -89,7 +80,7 @@ const HealthRecords: FC = () => {
         isOpen={isRecordOpen}
         record={viewedRecord}
         patientName={fullName}
-        onClose={() => setIsRecordOpen(false)}
+        onClose={closeRecord}
       />
     </Block>
   );

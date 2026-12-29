@@ -31,6 +31,12 @@ import {
   useDiagnosticReportContext,
 } from "./diagnostic-report.context";
 import { FamilyCareContext, useFamilyCareContext } from "./family-care.context";
+import {
+  FamilyMemberHistoryAccessContext,
+  FamilyMemberHistoryContext,
+  useFamilyMemberHistoryAccessContext,
+  useFamilyMemberHistoryContext,
+} from "./family-member-history.context";
 import { GoalContext, useGoalContext } from "./goal.context";
 import {
   ImmunizationContext,
@@ -73,6 +79,8 @@ export {
   ConditionContext,
   DiagnosticReportContext,
   FamilyCareContext,
+  FamilyMemberHistoryAccessContext,
+  FamilyMemberHistoryContext,
   GoalContext,
   ImmunizationContext,
   InactivityContext,
@@ -95,6 +103,8 @@ export {
   useConditionContext,
   useDiagnosticReportContext,
   useFamilyCareContext,
+  useFamilyMemberHistoryAccessContext,
+  useFamilyMemberHistoryContext,
   useGoalContext,
   useImmunizationContext,
   useInactivityContext,

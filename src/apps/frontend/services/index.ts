@@ -7,6 +7,7 @@ import CareTeamService from "./care-team/care-team.service";
 import ConditionService from "./condition/condition.service";
 import DiagnosticReportService from "./diagnostic-report/diagnostic-report.service";
 import FamilyCareService from "./family-care/family-care.service";
+import FamilyMemberHistoryService from "./family-member-history/family-member-history.service";
 import GoalService from "./goal/goal.service";
 import ImmunizationService from "./immunization/immunization.service";
 import MedicationRequestService from "./medication-request/medication-request.service";
@@ -28,6 +29,7 @@ export {
   ConditionService,
   DiagnosticReportService,
   FamilyCareService,
+  FamilyMemberHistoryService,
   GoalService,
   ImmunizationService,
   MedicationRequestService,

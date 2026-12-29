@@ -1,6 +1,6 @@
 # 0039. The welcome while a patient's record is empty
 
-Status: Accepted
+Status: Accepted; asked only of the types the account may search by [0045](0045-family-history.md)
 Date: 2026-12-24
 
 ## Context

@@ -4,6 +4,7 @@ import useAsynchronous from "./asynchronous.hook";
 import useDemoSignIn from "./demo-sign-in.hook";
 import useFocusAfterRetry from "./focus-after-retry.hook";
 import useHeadingFocus from "./heading-focus.hook";
+import useHealthRecordsKindTabs from "./health-records-kind-tabs.hook";
 import useOpenedRecord from "./opened-record.hook";
 import usePageTitle from "./page-title.hook";
 import useReader from "./reader.hook";
@@ -28,6 +29,7 @@ export {
   useDemoSignIn,
   useFocusAfterRetry,
   useHeadingFocus,
+  useHealthRecordsKindTabs,
   useOpenedRecord,
   usePageTitle,
   useReader,

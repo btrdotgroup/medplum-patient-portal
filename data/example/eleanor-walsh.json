@@ -1523,6 +1523,61 @@
       }
     },
     {
+      "fullUrl": "urn:uuid:7c1f0c52-6f0e-4b8d-9d3a-5b1f8e2a4d67",
+      "resource": {
+        "resourceType": "FamilyMemberHistory",
+        "meta": {
+          "source": "https://fhir.pine-family-clinic.example"
+        },
+        "identifier": [
+          {
+            "system": "https://fhir.pine-family-clinic.example/FamilyMemberHistory",
+            "value": "mother"
+          }
+        ],
+        "status": "completed",
+        "patient": {
+          "reference": "urn:uuid:2d5839cd-8a6b-4df9-adb3-ef949c2c2262",
+          "display": "Eleanor Walsh"
+        },
+        "date": "2026-09-14",
+        "relationship": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/v3-RoleCode",
+              "code": "MTH",
+              "display": "mother"
+            }
+          ],
+          "text": "Mother"
+        },
+        "condition": [
+          {
+            "code": {
+              "coding": [
+                {
+                  "system": "http://snomed.info/sct",
+                  "code": "44054006",
+                  "display": "Diabetes mellitus type 2"
+                }
+              ],
+              "text": "Type 2 diabetes"
+            },
+            "onsetAge": {
+              "value": 52,
+              "unit": "years",
+              "system": "http://unitsofmeasure.org",
+              "code": "a"
+            }
+          }
+        ]
+      },
+      "request": {
+        "method": "PUT",
+        "url": "FamilyMemberHistory?identifier=https://fhir.pine-family-clinic.example/FamilyMemberHistory|mother"
+      }
+    },
+    {
       "fullUrl": "urn:uuid:59f41ead-0689-4eb1-92fa-614054e7d33c",
       "resource": {
         "resourceType": "CarePlan",

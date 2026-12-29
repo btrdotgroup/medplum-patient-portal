@@ -3,6 +3,8 @@ import {
   ContentType,
   createReference,
   evalFhirPath,
+  FhirFilterComparison,
+  FhirFilterConnective,
   formatSearchQuery,
   getExpressionForResourceType,
   getSearchParameter,
@@ -10,11 +12,13 @@ import {
   indexStructureDefinitionBundle,
   isResource,
   Operator,
+  parseFilterParameter,
   parseSearchRequest,
   splitSearchOnComma,
   toPeriod,
   tryParseReference,
   type FetchLike,
+  type FhirFilterExpression,
   type Filter,
   type QueryTypes,
   type SearchRequest,
@@ -63,11 +67,20 @@ import {
   OBSERVATION_STATUS,
   RESOURCE_TYPE,
   SEARCH_ENTRY_MODE,
+  SEARCH_FILTER_OPERATOR,
+  SEARCH_FILTER_PARAMETER,
   SEARCH_PARAMETER_TYPE,
   STRUCTURE_DEFINITION_FILES,
 } from "./constants/fhir";
 
 export const portalPolicy = patientAccessPolicy as AccessPolicy;
+
+export const policyWithoutFamilyHistory: AccessPolicy = {
+  ...portalPolicy,
+  resource: portalPolicy.resource?.filter(
+    ({ resourceType }) => resourceType !== RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+  ),
+};
 
 export const bookingPolicy: AccessPolicy = {
   ...portalPolicy,
@@ -405,12 +418,39 @@ const listCodeNames = (
     .map((name) => name.toLowerCase());
 
 // MockClient compares a code exactly and ignores :text, while Medplum's server matches any part of the coded element's text or of a coding's display, ignoring case and the spaces around each value (buildTokenColumnsWhereConditionTextAndContains in token-column.ts).
-const matchesCodeTextAsServer = (resource: Resource, { code, value }: Filter) =>
+const matchesCodeTextAsServer = (
+  resource: Resource,
+  { code, value }: Pick<Filter, "code" | "value">,
+) =>
   listCodeNames(resource, code).some((name) =>
     splitSearchOnComma(value).some((text) =>
       name.includes(text.trim().toLowerCase()),
     ),
   );
+
+const matchesFilterExpressionAsServer = (
+  resource: Resource,
+  expression: FhirFilterExpression,
+): boolean => {
+  if (expression instanceof FhirFilterConnective) {
+    const sides = [expression.left, expression.right];
+    const matchesSide = (side: FhirFilterExpression) =>
+      matchesFilterExpressionAsServer(resource, side);
+    return expression.keyword === SEARCH_FILTER_OPERATOR.OR
+      ? sides.some(matchesSide)
+      : sides.every(matchesSide);
+  }
+  if (
+    expression instanceof FhirFilterComparison &&
+    expression.operator === Operator.CONTAINS
+  ) {
+    return matchesCodeTextAsServer(resource, {
+      code: expression.path,
+      value: expression.value,
+    });
+  }
+  throw new Error("This test server reads no such _filter expression.");
+};
 
 const hasDateAsServer = (resource: Resource, searchParameterName: string) =>
   listSearchedValues(resource, searchParameterName).some(
@@ -464,12 +504,19 @@ const isDateParameter = (resourceType: ResourceType, code: string) =>
 
 const isAnsweredByServerOnly =
   (resourceType: ResourceType) => (filter: Filter) =>
+    filter.code === SEARCH_FILTER_PARAMETER ||
     filter.operator === Operator.TEXT ||
     isNotOneOfSeveral(filter) ||
     (filter.operator === Operator.MISSING &&
       isDateParameter(resourceType, filter.code));
 
 const matchesAsServer = (resource: Resource, filter: Filter) => {
+  if (filter.code === SEARCH_FILTER_PARAMETER) {
+    return matchesFilterExpressionAsServer(
+      resource,
+      parseFilterParameter(filter.value),
+    );
+  }
   if (filter.operator === Operator.TEXT) {
     return matchesCodeTextAsServer(resource, filter);
   }

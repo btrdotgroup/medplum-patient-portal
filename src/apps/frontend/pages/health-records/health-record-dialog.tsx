@@ -15,8 +15,12 @@ import type { FC } from "react";
 
 import { HealthRecordNoteParagraph, RecordDetail } from "../../components";
 import type { Nullable } from "../../types";
-import HealthRecordReactions from "./health-record-reactions";
-import type { HealthRecordSummary } from "./health-record-summary";
+import { NO_CONDITIONS_TEXT } from "./family-history-summary";
+import HealthRecordParts from "./health-record-parts";
+import type {
+  HealthRecordRelative,
+  HealthRecordSummary,
+} from "./health-record-summary";
 
 interface HealthRecordDialogProperties {
   isOpen: boolean;
@@ -28,6 +32,15 @@ interface HealthRecordDialogProperties {
 interface HealthRecordStatusProperties {
   status: string;
   statusReasons: string[];
+}
+
+interface HealthRecordDetailsProperties {
+  patientName: string;
+  record: HealthRecordSummary;
+}
+
+interface RelativeConditionsProperties {
+  relative: HealthRecordRelative;
 }
 
 const HealthRecordStatus: FC<HealthRecordStatusProperties> = ({
@@ -56,6 +69,45 @@ const HealthRecordStatus: FC<HealthRecordStatusProperties> = ({
       </ParagraphMedium>
     ))}
   </>
+);
+
+const RelativeConditions: FC<RelativeConditionsProperties> = ({
+  relative: { conditions },
+}) =>
+  conditions.length > 0 ? (
+    <HealthRecordParts
+      heading="Conditions"
+      parts={conditions}
+      testIdentifier="health-record-relative-condition"
+    />
+  ) : (
+    <ParagraphMedium data-testid="health-record-no-relative-conditions">
+      {NO_CONDITIONS_TEXT}
+    </ParagraphMedium>
+  );
+
+const HealthRecordDetails: FC<HealthRecordDetailsProperties> = ({
+  patientName,
+  record,
+}) => (
+  <Block
+    as="dl"
+    display="grid"
+    gridTemplateColumns="2fr 3fr"
+    gridGap="scale600"
+    marginTop="scale600"
+    marginBottom="0"
+    data-testid="health-record-details"
+  >
+    <RecordDetail label="Patient" value={patientName} />
+    <RecordDetail label="Relative's name" value={record.relative?.name ?? ""} />
+    <RecordDetail label="Deceased" value={record.relative?.deceased ?? ""} />
+    <RecordDetail label="Source" value={record.source} />
+    <RecordDetail label="Date" value={record.date} />
+    <RecordDetail label="Verification" value={record.verification} />
+    <RecordDetail label="Received" value={record.received} />
+    <RecordDetail label="Author" value={record.author} />
+  </Block>
 );
 
 const HealthRecordDialog: FC<HealthRecordDialogProperties> = ({
@@ -94,23 +146,15 @@ const HealthRecordDialog: FC<HealthRecordDialogProperties> = ({
           {record.notes.map((note, index) => (
             <HealthRecordNoteParagraph key={index} note={note} />
           ))}
-          <HealthRecordReactions reactions={record.reactions} />
-          <Block
-            as="dl"
-            display="grid"
-            gridTemplateColumns="2fr 3fr"
-            gridGap="scale600"
-            marginTop="scale600"
-            marginBottom="0"
-            data-testid="health-record-details"
-          >
-            <RecordDetail label="Patient" value={patientName} />
-            <RecordDetail label="Source" value={record.source} />
-            <RecordDetail label="Date" value={record.date} />
-            <RecordDetail label="Verification" value={record.verification} />
-            <RecordDetail label="Received" value={record.received} />
-            <RecordDetail label="Author" value={record.author} />
-          </Block>
+          <HealthRecordParts
+            heading="Reactions"
+            parts={record.reactions}
+            testIdentifier="health-record-reaction"
+          />
+          {record.relative ? (
+            <RelativeConditions relative={record.relative} />
+          ) : null}
+          <HealthRecordDetails patientName={patientName} record={record} />
         </ModalBody>
         <ModalFooter>
           <ModalButton

@@ -1,4 +1,4 @@
-import { ClientStorage, type WithId } from "@medplum/core";
+import { ClientStorage, encodeBase64Url, type WithId } from "@medplum/core";
 import type { Patient } from "@medplum/fhirtypes";
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import { act, screen } from "@testing-library/react";
@@ -37,6 +37,18 @@ export const endSession = (medplum: MockClient) =>
 
 export const readAddress = ({ state: { location } }: Router) =>
   `${location.pathname}${location.search}${location.hash}`;
+
+export const createMedplumAccessToken = (secondsUntilExpiry: number) =>
+  [
+    { alg: "none" },
+    {
+      login_id: "synthetic-login",
+      exp: Math.floor(Date.now() / 1000) + secondsUntilExpiry,
+    },
+  ]
+    .map((part) => encodeBase64Url(JSON.stringify(part)))
+    .concat("synthetic-signature")
+    .join(".");
 
 export const answerSignIn = (
   medplum: MockClient,

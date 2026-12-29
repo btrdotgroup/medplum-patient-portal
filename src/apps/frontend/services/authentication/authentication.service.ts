@@ -13,7 +13,7 @@ import {
   ServiceResponse,
   type SignUpParameters,
 } from "../../types";
-import { replaceStorageItem } from "../../utilities";
+import { replaceStorageItem, writeLastActivity } from "../../utilities";
 import MedplumService from "../medplum/medplum.service";
 import RecaptchaService from "../recaptcha/recaptcha.service";
 
@@ -40,23 +40,21 @@ export default class AuthenticationService extends MedplumService {
   signIn = async (
     email: string,
     password: string,
-  ): Promise<ServiceResponse<ProfileResource>> => {
-    const loginResponse = await this.medplumClient.startLogin({
-      email,
-      password,
-      projectId: configuration.medplumProjectIdentifier,
-      resourceType: RESOURCE_TYPE.PATIENT,
-    });
-    return this.exchangeCode(loginResponse.code);
-  };
+  ): Promise<ServiceResponse<ProfileResource>> =>
+    this.startSession(email, password, Date.now());
 
   signUp = async (
     parameters: SignUpParameters,
   ): Promise<ServiceResponse<ProfileResource>> => {
+    const requestedAt = Date.now();
     const loginIdentifier =
       parameters.loginIdentifier ?? (await this.createUser(parameters));
     try {
-      return await this.createPatientAndSignIn(parameters, loginIdentifier);
+      return await this.createPatientAndSignIn(
+        parameters,
+        loginIdentifier,
+        requestedAt,
+      );
     } catch (thrown) {
       throw new IncompleteSignUpError(
         loginIdentifier,
@@ -110,6 +108,20 @@ export default class AuthenticationService extends MedplumService {
     return () => window.removeEventListener("storage", onChange);
   };
 
+  private async startSession(
+    email: string,
+    password: string,
+    requestedAt: number,
+  ): Promise<ServiceResponse<ProfileResource>> {
+    const loginResponse = await this.medplumClient.startLogin({
+      email,
+      password,
+      projectId: configuration.medplumProjectIdentifier,
+      resourceType: RESOURCE_TYPE.PATIENT,
+    });
+    return this.exchangeCode(loginResponse.code, requestedAt);
+  }
+
   private async createUser({
     email,
     firstName,
@@ -136,16 +148,17 @@ export default class AuthenticationService extends MedplumService {
   private async createPatientAndSignIn(
     { email, password }: SignUpParameters,
     loginIdentifier: string,
+    requestedAt: number,
   ): Promise<ServiceResponse<ProfileResource>> {
     try {
       const patientResponse = await this.medplumClient.startNewPatient({
         login: loginIdentifier,
         projectId: configuration.medplumProjectIdentifier,
       });
-      return await this.exchangeCode(patientResponse.code);
+      return await this.exchangeCode(patientResponse.code, requestedAt);
     } catch (thrown) {
       if (this.isPatientAlreadyCreated(thrown)) {
-        return this.signIn(email, password);
+        return this.startSession(email, password, requestedAt);
       }
       throw thrown;
     }
@@ -162,12 +175,14 @@ export default class AuthenticationService extends MedplumService {
 
   private async exchangeCode(
     code: string | undefined,
+    requestedAt: number,
   ): Promise<ServiceResponse<ProfileResource>> {
     if (!code) {
       throw new AsynchronousOperationError(
         constant.UNSUPPORTED_SIGN_IN_STEP_ERROR,
       );
     }
+    writeLastActivity(requestedAt);
     try {
       const profile = await this.medplumClient.processCode(code);
       localStorage.removeItem(constant.PATIENT_SIGN_OUT_STORAGE_KEY);

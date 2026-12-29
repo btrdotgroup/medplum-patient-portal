@@ -3,31 +3,32 @@ import { LabelLarge, ParagraphMedium, ParagraphSmall } from "baseui/typography";
 import { useId, type FC } from "react";
 
 import { HealthRecordNoteParagraph } from "../../components";
-import type { HealthRecordReaction } from "./health-record-summary";
+import type { HealthRecordPart } from "./health-record-summary";
 
-interface HealthRecordReactionsProperties {
-  reactions: HealthRecordReaction[];
+interface HealthRecordPartsProperties {
+  heading: string;
+  parts: HealthRecordPart[];
+  testIdentifier: string;
 }
 
-interface HealthRecordReactionItemProperties {
-  reaction: HealthRecordReaction;
+interface HealthRecordPartItemProperties {
+  part: HealthRecordPart;
+  testIdentifier: string;
 }
 
-const HealthRecordReactionItem: FC<HealthRecordReactionItemProperties> = ({
-  reaction: { description, details, manifestation, notes },
+const HealthRecordPartItem: FC<HealthRecordPartItemProperties> = ({
+  part: { description, details, name, notes },
+  testIdentifier,
 }) => (
-  <Block as="li" marginTop="scale300" data-testid="health-record-reaction">
-    <ParagraphMedium
-      margin="0"
-      data-testid="health-record-reaction-manifestation"
-    >
-      {manifestation}
+  <Block as="li" marginTop="scale300" data-testid={testIdentifier}>
+    <ParagraphMedium margin="0" data-testid={`${testIdentifier}-name`}>
+      {name}
     </ParagraphMedium>
     {details ? (
       <ParagraphSmall
         margin="0"
         color="contentSecondary"
-        data-testid="health-record-reaction-details"
+        data-testid={`${testIdentifier}-details`}
       >
         {details}
       </ParagraphSmall>
@@ -37,7 +38,7 @@ const HealthRecordReactionItem: FC<HealthRecordReactionItemProperties> = ({
         marginTop="scale100"
         marginBottom="0"
         whiteSpace="pre-line"
-        data-testid="health-record-reaction-description"
+        data-testid={`${testIdentifier}-description`}
       >
         {description}
       </ParagraphMedium>
@@ -48,28 +49,34 @@ const HealthRecordReactionItem: FC<HealthRecordReactionItemProperties> = ({
   </Block>
 );
 
-const HealthRecordReactions: FC<HealthRecordReactionsProperties> = ({
-  reactions,
+const HealthRecordParts: FC<HealthRecordPartsProperties> = ({
+  heading,
+  parts,
+  testIdentifier,
 }) => {
   const headingIdentifier = useId();
 
-  return reactions.length > 0 ? (
+  return parts.length > 0 ? (
     <Block
       as="section"
       marginTop="scale600"
       aria-labelledby={headingIdentifier}
-      data-testid="health-record-reactions"
+      data-testid={`${testIdentifier}s`}
     >
       <LabelLarge as="h2" margin="0" id={headingIdentifier}>
-        Reactions
+        {heading}
       </LabelLarge>
       <Block as="ul" marginTop="0" marginBottom="0">
-        {reactions.map((reaction, index) => (
-          <HealthRecordReactionItem key={index} reaction={reaction} />
+        {parts.map((part, index) => (
+          <HealthRecordPartItem
+            key={index}
+            part={part}
+            testIdentifier={testIdentifier}
+          />
         ))}
       </Block>
     </Block>
   ) : null;
 };
 
-export default HealthRecordReactions;
+export default HealthRecordParts;

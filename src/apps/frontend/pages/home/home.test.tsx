@@ -41,6 +41,7 @@ import {
   CODE_SYSTEM,
   CONDITION_CLINICAL_STATUS,
   DIAGNOSTIC_REPORT_STATUS,
+  FAMILY_MEMBER_HISTORY_STATUS,
   GOAL_LIFECYCLE_STATUS,
   HUMAN_NAME_USE,
   IMMUNIZATION_STATUS,
@@ -102,6 +103,7 @@ import {
   networkFailure,
   newPatient,
   oakDermatology,
+  policyWithoutFamilyHistory,
   readSearchRequest,
   RECEIVED_AT,
   receiveRecordsAt,
@@ -252,6 +254,7 @@ const RECORD_TYPES_WITH_PATIENT_PARAMETER = [
   [RESOURCE_TYPE.CARE_TEAM, SEARCH_PARAMETER.PATIENT],
   [RESOURCE_TYPE.CONDITION, SEARCH_PARAMETER.PATIENT],
   [RESOURCE_TYPE.DIAGNOSTIC_REPORT, SEARCH_PARAMETER.PATIENT],
+  [RESOURCE_TYPE.FAMILY_MEMBER_HISTORY, SEARCH_PARAMETER.PATIENT],
   [RESOURCE_TYPE.GOAL, SEARCH_PARAMETER.PATIENT],
   [RESOURCE_TYPE.IMMUNIZATION, SEARCH_PARAMETER.PATIENT],
   [RESOURCE_TYPE.MEDICATION_REQUEST, SEARCH_PARAMETER.PATIENT],
@@ -1022,6 +1025,29 @@ describe("Home", () => {
         sortRules: [{ code: SEARCH_PARAMETER.LAST_UPDATED, descending: true }],
       })),
     );
+  });
+
+  it("leaves out of the batch a type of record that the account's access policy does not let it search, which Medplum would refuse", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    vi.spyOn(medplum, "getAccessPolicy").mockReturnValue(
+      policyWithoutFamilyHistory,
+    );
+    const executeBatch = vi.spyOn(medplum, "executeBatch");
+
+    renderHome(medplum);
+    await screen.findByTestId("last-received");
+    await waitFor(() => expect(executeBatch).toHaveBeenCalledTimes(2));
+
+    for (const [bundle] of executeBatch.mock.calls) {
+      expect(
+        listBatchSearches(bundle).map(({ resourceType }) => resourceType),
+      ).toEqual(
+        PATIENT_RECORD_SEARCHES.map(({ resourceType }) => resourceType).filter(
+          (resourceType) =>
+            resourceType !== RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+        ),
+      );
+    }
   });
 
   it.each(
@@ -2352,6 +2378,12 @@ describe("Home, the welcome while the record is empty", () => {
       status: DIAGNOSTIC_REPORT_STATUS.FINAL,
       code: { text: "Vitamin D" },
       subject: riley,
+    },
+    [RESOURCE_TYPE.FAMILY_MEMBER_HISTORY]: {
+      resourceType: RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+      status: FAMILY_MEMBER_HISTORY_STATUS.COMPLETED,
+      patient: riley,
+      relationship: { text: "Mother" },
     },
     [RESOURCE_TYPE.GOAL]: {
       resourceType: RESOURCE_TYPE.GOAL,

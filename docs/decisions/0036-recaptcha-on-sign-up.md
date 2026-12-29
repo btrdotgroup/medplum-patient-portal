@@ -1,6 +1,6 @@
 # 0036. Google's reCAPTCHA on the page to create an account
 
-Status: Accepted; extended by [0037](0037-password-reset.md), under which the page that asks for a password reset loads Google's script too
+Status: Accepted; extended by [0037](0037-password-reset.md), under which the page that asks for a password reset loads Google's script too, and by [0043](0043-another-programs-recaptcha-script.md)
 Date: 2026-12-23
 
 ## Context

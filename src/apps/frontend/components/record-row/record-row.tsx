@@ -1,7 +1,7 @@
 import { Block } from "baseui/block";
 import { Tag, KIND as TAG_KIND, SIZE as TAG_SIZE } from "baseui/tag";
 import { ParagraphSmall, ParagraphXSmall } from "baseui/typography";
-import type { FC, PropsWithChildren } from "react";
+import type { FC, PropsWithChildren, ReactNode } from "react";
 
 import { joinDetails, omitRepeatedDetail } from "../../utilities";
 import DetailRow from "../detail-row/detail-row";
@@ -9,6 +9,7 @@ import DetailRow from "../detail-row/detail-row";
 interface RecordRowProperties extends PropsWithChildren {
   author: string;
   date: string;
+  details?: ReactNode;
   source: string;
   status: string;
   testIdentifier: string;
@@ -19,6 +20,7 @@ const RecordRow: FC<RecordRowProperties> = ({
   author,
   children,
   date,
+  details,
   source,
   status,
   testIdentifier,
@@ -33,6 +35,7 @@ const RecordRow: FC<RecordRowProperties> = ({
         title={title}
         details={
           <>
+            {details}
             {sourceAndDate ? (
               <ParagraphSmall margin="0" color="contentSecondary">
                 {sourceAndDate}

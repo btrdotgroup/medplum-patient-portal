@@ -49,6 +49,11 @@
       "interaction": ["search"]
     },
     {
+      "resourceType": "FamilyMemberHistory",
+      "criteria": "FamilyMemberHistory?patient=%patient",
+      "interaction": ["search"]
+    },
+    {
       "resourceType": "Goal",
       "criteria": "Goal?patient=%patient",
       "interaction": ["search"]

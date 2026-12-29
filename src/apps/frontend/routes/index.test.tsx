@@ -1,6 +1,5 @@
 import {
   ClientStorage,
-  encodeBase64Url,
   MemoryStorage,
   ReadablePromise,
   unauthorized,
@@ -55,6 +54,7 @@ import {
 import { watchPageReload } from "../test-page-reload";
 import { TestProviders } from "../test-providers";
 import { buildRecordListSearch } from "../test-record-address";
+import { createMedplumAccessToken } from "../test-sign-in";
 import { mockSignUp, signUp } from "../test-sign-up";
 import { FIRST_PAGE_WAIT } from "../test-timeouts";
 import {
@@ -80,18 +80,6 @@ const renderRoutes = (medplum: MockClient, path: InitialEntry = "/") => {
   );
   return router;
 };
-
-const createMedplumAccessToken = (secondsUntilExpiry: number) =>
-  [
-    { alg: "none" },
-    {
-      login_id: "synthetic-login",
-      exp: Math.floor(Date.now() / 1000) + secondsUntilExpiry,
-    },
-  ]
-    .map((part) => encodeBase64Url(JSON.stringify(part)))
-    .concat("synthetic-signature")
-    .join(".");
 
 const createStoredSession = (accessToken: string) => {
   const storage = new ClientStorage(new MemoryStorage());
