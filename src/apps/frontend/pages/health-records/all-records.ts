@@ -151,9 +151,11 @@ const buildAllRecordsTab = ({
   recordOwnerSubjectPronoun,
   text,
 }: AllRecordsSource): AllRecords => {
-  const isAwaitingFirstAnswer = kindTabs.some(
-    ({ isLoading, key }) => isLoading && !failedKindKeys.includes(key),
-  );
+  const isAwaitingFirstAnswer =
+    oldestListedPlace === null &&
+    kindTabs.some(
+      ({ isLoading, key }) => isLoading && !failedKindKeys.includes(key),
+    );
   const listedRecords = isAwaitingFirstAnswer
     ? []
     : mergeListableRecords(kindTabs, oldestListedPlace);

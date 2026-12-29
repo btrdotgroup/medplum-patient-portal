@@ -9,6 +9,7 @@ import type { FC } from "react";
 import { RecordListTabContent, RecordRow } from "../../components";
 import type { RecordListTab } from "../../types";
 import type { HealthRecordSummary } from "./health-record-summary";
+import RelativeConditionLines from "./relative-condition-lines";
 
 interface HealthRecordListProperties {
   onViewRecord: (record: HealthRecordSummary) => void;
@@ -29,6 +30,14 @@ const HealthRecordRow: FC<HealthRecordRowProperties> = ({
   <RecordRow
     author={record.author}
     date={record.date}
+    details={
+      record.relative ? (
+        <RelativeConditionLines
+          relative={record.relative}
+          testIdentifier={testIdentifier}
+        />
+      ) : null
+    }
     source={record.source}
     status={record.status}
     testIdentifier={testIdentifier}

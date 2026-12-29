@@ -65,7 +65,7 @@ const TOUR_PAGES: TourPage[] = [
   {
     name: "Health records",
     icon: "folder",
-    line: "Conditions, allergies, procedures, immunizations and measurements, newest first or by kind.",
+    line: "Conditions, allergies, procedures, immunizations, measurements and family history, newest first or by kind.",
     drawing: HealthRecordsDrawing,
   },
   {

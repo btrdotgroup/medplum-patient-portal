@@ -23,6 +23,7 @@ import type {
   CarePlan,
   CareTeam,
   Condition,
+  FamilyMemberHistory,
   Immunization,
   List,
   Location,
@@ -46,6 +47,7 @@ import {
   CARE_TEAM_STATUS,
   CONDITION_CLINICAL_STATUS,
   CONTACT_POINT_SYSTEM,
+  FAMILY_MEMBER_HISTORY_STATUS,
   IDENTIFIER_SYSTEM,
   IMMUNIZATION_STATUS,
   MEDICATION_REQUEST_INTENT,
@@ -54,6 +56,7 @@ import {
   PROCEDURE_STATUS,
   RESOURCE_TYPE,
   SEARCH_PARAMETER,
+  TIMING_PERIOD_UNIT,
 } from "../src/apps/frontend/constants/fhir.ts";
 import {
   assertEveryEntrySucceeded,
@@ -72,7 +75,7 @@ import {
 const LOAD_DAY = Temporal.PlainDate.from("2026-11-17");
 const SUMMER_LOAD_DAY = Temporal.PlainDate.from("2027-07-01");
 const DAYS_TO_LOAD_DAY = 19;
-const DATES_IN_EXAMPLE = 37;
+const DATES_IN_EXAMPLE = 38;
 const FIRST_DAY_OF_VISITS_TO_COME = 33;
 const LAST_DAY_OF_VISITS_TO_COME = 40;
 const TEXT_TYPES = new Set<string>([
@@ -431,6 +434,30 @@ describe("Eleanor Walsh's example data", () => {
     expect(influenzaVaccine.note).toEqual([
       { text: "One historical influenza dose is recorded." },
     ]);
+  });
+
+  it("records her mother's type 2 diabetes, from age 52, as Pine Family Clinic wrote it down, without her mother's name", () => {
+    const familyHistory = resources.filter((resource) =>
+      isResource<FamilyMemberHistory>(
+        resource,
+        RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+      ),
+    ) as FamilyMemberHistory[];
+
+    expect(familyHistory).toHaveLength(1);
+    const [mother] = familyHistory;
+    expect(mother.meta?.source).toBe("https://fhir.pine-family-clinic.example");
+    expect(mother.status).toBe(FAMILY_MEMBER_HISTORY_STATUS.COMPLETED);
+    expect(mother.date).toBe("2026-09-14");
+    expect(mother.relationship.text).toBe("Mother");
+    expect(mother.name).toBeUndefined();
+    expect(
+      mother.condition?.map(({ code, onsetAge }) => [
+        code.text,
+        onsetAge?.value,
+        onsetAge?.code,
+      ]),
+    ).toEqual([["Type 2 diabetes", 52, TIMING_PERIOD_UNIT.YEAR]]);
   });
 
   it("should record the care review as the prototype shows it, four weeks later: from Oak Dermatology, on December 1, 2026 at 10:30 AM Central, scheduled, with Dr. Mira Chen at 120 Example Lane, Austin, TX, and with its preparation", () => {

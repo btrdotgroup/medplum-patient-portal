@@ -10,6 +10,10 @@ import { CareTeamProvider } from "./care-team.provider";
 import { ConditionProvider } from "./condition.provider";
 import { DiagnosticReportProvider } from "./diagnostic-report.provider";
 import { FamilyCareProvider } from "./family-care.provider";
+import {
+  FamilyMemberHistoryAccessProvider,
+  FamilyMemberHistoryProvider,
+} from "./family-member-history.provider";
 import { GoalProvider } from "./goal.provider";
 import { ImmunizationProvider } from "./immunization.provider";
 import { InactivityProvider } from "./inactivity.provider";
@@ -34,6 +38,8 @@ export {
   ConditionProvider,
   DiagnosticReportProvider,
   FamilyCareProvider,
+  FamilyMemberHistoryAccessProvider,
+  FamilyMemberHistoryProvider,
   GoalProvider,
   ImmunizationProvider,
   InactivityProvider,

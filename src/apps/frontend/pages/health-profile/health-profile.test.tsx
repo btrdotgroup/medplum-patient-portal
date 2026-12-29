@@ -52,13 +52,14 @@ import {
   SEARCH_VALUE_SEPARATOR,
 } from "../../constants/fhir";
 import { RECORD_SOURCE_TEXT } from "../../constants/record-source-text";
-import routes from "../../constants/routes";
+import routes, { HEALTH_RECORDS_TAB } from "../../constants/routes";
 import { STATUS_CHANGE_DELAY_MILLISECONDS } from "../../hooks/settled-status.hook";
 import {
   AllergyIntoleranceProvider,
   AppointmentProvider,
   BookingAccessProvider,
   CarePlanProvider,
+  FamilyMemberHistoryAccessProvider,
   MedicationRequestProvider,
   PatientProvider,
   RecordSourceProvider,
@@ -90,6 +91,8 @@ import {
   mapleDental,
   networkFailure,
   oakDermatology,
+  policyWithoutFamilyHistory,
+  portalPolicy,
   RECEIVED_AT,
   receiveRecordsAt,
 } from "../../test-medplum";
@@ -118,11 +121,13 @@ const createConfirmedAllergyIntolerance = (
   });
 
 const healthProfileWithItsProviders = (
-  <MedicationRequestProvider>
-    <AllergyIntoleranceProvider>
-      <HealthProfile />
-    </AllergyIntoleranceProvider>
-  </MedicationRequestProvider>
+  <FamilyMemberHistoryAccessProvider>
+    <MedicationRequestProvider>
+      <AllergyIntoleranceProvider>
+        <HealthProfile />
+      </AllergyIntoleranceProvider>
+    </MedicationRequestProvider>
+  </FamilyMemberHistoryAccessProvider>
 );
 
 const renderRoutes = (
@@ -1290,6 +1295,7 @@ describe("Health profile", () => {
       "Procedures",
       "Immunizations",
       "Measurements",
+      "Family history",
     ]);
     for (const tabKey of [
       "conditions",
@@ -1297,6 +1303,7 @@ describe("Health profile", () => {
       "procedures",
       "immunizations",
       "measurements",
+      HEALTH_RECORDS_TAB.FAMILY_HISTORY.key,
     ]) {
       const link = within(healthHistory).getByTestId(
         `health-history-${tabKey}`,
@@ -1307,6 +1314,28 @@ describe("Health profile", () => {
     expect(
       await screen.findByTestId("health-profile-active-allergies"),
     ).toBeInTheDocument();
+  });
+
+  it("links to family history only while the account's access policy lets it be searched", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const getAccessPolicy = vi
+      .spyOn(medplum, "getAccessPolicy")
+      .mockReturnValue(policyWithoutFamilyHistory);
+    const familyHistoryLink = `health-history-${HEALTH_RECORDS_TAB.FAMILY_HISTORY.key}`;
+
+    renderHealthProfile(medplum);
+
+    expect(
+      await screen.findByTestId(
+        `health-history-${HEALTH_RECORDS_TAB.MEASUREMENTS.key}`,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId(familyHistoryLink)).not.toBeInTheDocument();
+
+    getAccessPolicy.mockReturnValue(portalPolicy);
+    act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+
+    expect(screen.getByTestId(familyHistoryLink)).toBeInTheDocument();
   });
 });
 

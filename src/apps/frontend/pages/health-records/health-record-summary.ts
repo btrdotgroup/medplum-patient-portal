@@ -26,7 +26,11 @@ import {
   CONDITION_VERIFICATION_STATUS,
   IMMUNIZATION_STATUS,
 } from "../../constants/fhir";
-import type { HealthRecordNote, RecordSourceNames } from "../../types";
+import type {
+  HealthRecordNote,
+  Nullable,
+  RecordSourceNames,
+} from "../../types";
 import {
   formatMeasurementValue,
   formatRecordDate,
@@ -38,11 +42,21 @@ import {
   summarizeNote,
 } from "../../utilities";
 
-export interface HealthRecordReaction {
+export interface HealthRecordPart {
   description: string;
   details: string;
-  manifestation: string;
+  name: string;
   notes: HealthRecordNote[];
+}
+
+export interface RelativeCondition extends HealthRecordPart {
+  onset: string;
+}
+
+export interface HealthRecordRelative {
+  conditions: RelativeCondition[];
+  deceased: string;
+  name: string;
 }
 
 export interface HealthRecordSummary {
@@ -51,8 +65,9 @@ export interface HealthRecordSummary {
   dateTime: string | undefined;
   identifier: string;
   notes: HealthRecordNote[];
-  reactions: HealthRecordReaction[];
+  reactions: HealthRecordPart[];
   received: string;
+  relative: Nullable<HealthRecordRelative>;
   source: string;
   status: string;
   statusReasons: string[];
@@ -117,13 +132,13 @@ const summarizeReaction = ({
   note,
   onset,
   severity,
-}: AllergyIntoleranceReaction): HealthRecordReaction => ({
+}: AllergyIntoleranceReaction): HealthRecordPart => ({
   description: description ?? "",
   details: joinDetails(
     onset ? `Started ${formatRecordDate(onset)}` : "",
     severity ? REACTION_SEVERITY_WORDS[severity] : "",
   ),
-  manifestation: nameManifestations(manifestation),
+  name: nameManifestations(manifestation),
   notes: note?.map(summarizeNote) ?? [],
 });
 
@@ -245,6 +260,7 @@ export const summarizeCondition = (
   notes: [],
   reactions: [],
   received: formatRecordDateTime(condition.meta?.lastUpdated),
+  relative: null,
   source: recordSourceNames.findName(condition.meta?.source),
   status: describeClinicalRecordStatus({
     clinicalStatus: condition.clinicalStatus,
@@ -275,6 +291,7 @@ export const summarizeAllergyIntolerance = (
   notes: allergyIntolerance.note?.map(summarizeNote) ?? [],
   reactions: allergyIntolerance.reaction?.map(summarizeReaction) ?? [],
   received: formatRecordDateTime(allergyIntolerance.meta?.lastUpdated),
+  relative: null,
   source: recordSourceNames.findName(allergyIntolerance.meta?.source),
   status: describeClinicalRecordStatus({
     clinicalStatus: allergyIntolerance.clinicalStatus,
@@ -307,6 +324,7 @@ export const summarizeProcedure = (
     notes: [],
     reactions: [],
     received: formatRecordDateTime(procedure.meta?.lastUpdated),
+    relative: null,
     source: recordSourceNames.findName(procedure.meta?.source),
     status: humanizeCode(procedure.status),
     statusReasons: [],
@@ -329,6 +347,7 @@ export const summarizeImmunization = (
     notes: immunization.note?.map(summarizeNote) ?? [],
     reactions: [],
     received: formatRecordDateTime(immunization.meta?.lastUpdated),
+    relative: null,
     source: recordSourceNames.findName(immunization.meta?.source),
     status: describeImmunizationStatus(immunization),
     statusReasons: nameStatusReasons(immunization),
@@ -351,6 +370,7 @@ export const summarizeVitalSign = (
     notes: [],
     reactions: [],
     received: formatRecordDateTime(vitalSign.meta?.lastUpdated),
+    relative: null,
     source: recordSourceNames.findName(vitalSign.meta?.source),
     status: humanizeCode(vitalSign.status),
     statusReasons: [],

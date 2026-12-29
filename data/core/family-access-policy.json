@@ -33,6 +33,11 @@
       "interaction": ["search"]
     },
     {
+      "resourceType": "FamilyMemberHistory",
+      "criteria": "FamilyMemberHistory?patient=%patient&_security:not=http://terminology.hl7.org/CodeSystem/v3-Confidentiality|R&_security:not=http://terminology.hl7.org/CodeSystem/v3-Confidentiality|V",
+      "interaction": ["search"]
+    },
+    {
       "resourceType": "Goal",
       "criteria": "Goal?patient=%patient&_security:not=http://terminology.hl7.org/CodeSystem/v3-Confidentiality|R&_security:not=http://terminology.hl7.org/CodeSystem/v3-Confidentiality|V",
       "interaction": ["search"]

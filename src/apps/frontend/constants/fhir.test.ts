@@ -24,6 +24,7 @@ import type {
   Condition,
   Consent,
   DiagnosticReport,
+  FamilyMemberHistory,
   Goal,
   Immunization,
   List,
@@ -62,6 +63,8 @@ import {
   CONSENT_STATUS,
   CONTAINED_REFERENCE_PREFIX,
   DIAGNOSTIC_REPORT_STATUS,
+  FAMILY_MEMBER_HISTORY_ABSENT_REASON,
+  FAMILY_MEMBER_HISTORY_STATUS,
   FAMILY_ACCESS_POLICY,
   FAMILY_ROLE,
   GOAL_ACHIEVEMENT_STATUS,
@@ -82,6 +85,7 @@ import {
   OBSERVATION_STATUS,
   PATIENT_RECORD_SEARCHES,
   PROCEDURE_STATUS,
+  RELATIVE,
   RESOURCE_TYPE,
   SEARCH_PARAMETER,
   SERVICE_REQUEST_INTENT,
@@ -231,7 +235,17 @@ describe("CODE_SYSTEM", () => {
     expect(namedReasons).toEqual(expect.arrayContaining(definedReasons));
   });
 
-  it("names family roles, the restricted labels and opting in as HL7 version 3 names them", () => {
+  it("names every reason FHIR defines for a relative's missing history, as FHIR names it, and only those", () => {
+    const definedReasons = listHl7CodesAndNames(
+      "fhir/r4/valuesets.json",
+      CODE_SYSTEM.HISTORY_ABSENT_REASON,
+    );
+    const namedReasons = Object.values(FAMILY_MEMBER_HISTORY_ABSENT_REASON);
+    expect(namedReasons).toHaveLength(definedReasons.length);
+    expect(namedReasons).toEqual(expect.arrayContaining(definedReasons));
+  });
+
+  it("names family roles, relatives, the restricted labels and opting in as HL7 version 3 names them", () => {
     expect(
       listHl7CodesAndNames(
         "fhir/r4/v3-codesystems.json",
@@ -239,10 +253,9 @@ describe("CODE_SYSTEM", () => {
       ),
     ).toEqual(
       expect.arrayContaining(
-        Object.values(FAMILY_ROLE).map(({ code, display }) => ({
-          code,
-          display,
-        })),
+        Object.values({ ...FAMILY_ROLE, ...RELATIVE }).map(
+          ({ code, display }) => ({ code, display }),
+        ),
       ),
     );
     expect(
@@ -353,6 +366,12 @@ describe("patient access policy", () => {
       status: CARE_TEAM_STATUS.ACTIVE,
       subject: patient,
       participant: [{ member: { display: "Dr. Mira Synthetic" } }],
+    }),
+    [RESOURCE_TYPE.FAMILY_MEMBER_HISTORY]: (patient): FamilyMemberHistory => ({
+      resourceType: RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+      status: FAMILY_MEMBER_HISTORY_STATUS.COMPLETED,
+      patient,
+      relationship: { text: "Mother" },
     }),
     [RESOURCE_TYPE.GOAL]: (patient): Goal => ({
       resourceType: RESOURCE_TYPE.GOAL,
