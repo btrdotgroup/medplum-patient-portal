@@ -12,28 +12,34 @@ import { watchPageReload } from "../test-page-reload";
 import { answerPosts } from "../test-password-reset";
 import { TestProviders } from "../test-providers";
 import {
+  addForeignRecaptchaScript,
+  answerForeignScriptOnly,
+  answerWithEmptyScript,
   answerWithFirstFileOnly,
   answerWithRecaptcha,
   blockRecaptchaScript,
+  findPortalRecaptchaScripts,
   findRecaptchaScripts,
+  RECAPTCHA_SITE_KEY,
   removeRecaptcha,
   silenceRecaptchaErrors,
+  takePortalScriptOutOfPage,
 } from "../test-recaptcha";
 import { mockSignUp, signUp } from "../test-sign-up";
 import { FIRST_PAGE_WAIT } from "../test-timeouts";
 import { ApplicationRoutes } from "./index";
 import { routeObjects } from "./route-objects";
 
-vi.mock("../configuration", () => ({
-  configuration: {
-    medplumServerAddress: "http://localhost:8103/",
-    medplumProjectIdentifier: "test-project",
-    isPasswordResetEnabled: true,
-    isSignUpEnabled: true,
-    recaptchaSiteKey: "synthetic-site-key",
-    demoPatients: [],
-  },
+const mockedConfiguration = vi.hoisted(() => ({
+  medplumServerAddress: "http://localhost:8103/",
+  medplumProjectIdentifier: "test-project",
+  isPasswordResetEnabled: true,
+  isSignUpEnabled: true,
+  recaptchaSiteKey: undefined as string | undefined,
+  demoPatients: [],
 }));
+
+vi.mock("../configuration", () => ({ configuration: mockedConfiguration }));
 
 const renderPortal = (
   initialEntries: InitialEntry[],
@@ -67,6 +73,7 @@ describe("Google's reCAPTCHA outside the pages that need it", () => {
   let reload: ReturnType<typeof watchPageReload>;
 
   beforeEach(() => {
+    mockedConfiguration.recaptchaSiteKey = RECAPTCHA_SITE_KEY;
     reload = watchPageReload();
   });
 
@@ -350,6 +357,134 @@ describe("Google's reCAPTCHA outside the pages that need it", () => {
       expect(findRecaptchaScripts()).toHaveLength(0);
       expect(screen.queryByTestId("recaptcha-notice")).not.toBeInTheDocument();
       expect(reload).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("A reCAPTCHA script the portal did not add", () => {
+  let reload: ReturnType<typeof watchPageReload>;
+
+  beforeEach(() => {
+    mockedConfiguration.recaptchaSiteKey = RECAPTCHA_SITE_KEY;
+    reload = watchPageReload();
+  });
+
+  afterEach(removeRecaptcha);
+
+  describe.each([
+    ["with a site key", RECAPTCHA_SITE_KEY],
+    ["without a site key", undefined],
+  ])("in a portal %s", (_case, recaptchaSiteKey) => {
+    beforeEach(() => {
+      mockedConfiguration.recaptchaSiteKey = recaptchaSiteKey;
+    });
+
+    it.each([
+      [routes.SIGN_IN, null, "sign-in"],
+      [routes.HOME, null, "landing"],
+      [routes.HOME, HomerSimpson, "home-greeting"],
+      [routes.MEDICATIONS, HomerSimpson, "medications"],
+      [routes.RESET_PASSWORD, null, "unusable-link"],
+      [routes.SIGN_UP, null, "first-name"],
+      [routes.FORGOT_PASSWORD, null, "send-link"],
+    ])(
+      "lets the page at %s open as usual for the profile %o",
+      async (path, profile, testIdentifier) => {
+        addForeignRecaptchaScript();
+        answerForeignScriptOnly();
+
+        renderRoutes([path], new MockClient({ profile }));
+
+        expect(
+          await screen.findByTestId(testIdentifier, {}, FIRST_PAGE_WAIT),
+        ).toBeInTheDocument();
+        expect(reload).not.toHaveBeenCalled();
+      },
+    );
+
+    it("lets the next page open as usual when it is added after the first page", async () => {
+      const router = renderRoutes(
+        [routes.HOME],
+        new MockClient({ profile: HomerSimpson }),
+      );
+      await screen.findByTestId("home-greeting", {}, FIRST_PAGE_WAIT);
+      addForeignRecaptchaScript();
+
+      await act(() => router.navigate(routes.MEDICATIONS));
+
+      expect(
+        await screen.findByTestId("medications", {}, FIRST_PAGE_WAIT),
+      ).toBeInTheDocument();
+      expect(reload).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each([
+    [routes.SIGN_UP, "first-name", "before"],
+    [routes.SIGN_UP, "first-name", "after"],
+    [routes.FORGOT_PASSWORD, "send-link", "before"],
+    [routes.FORGOT_PASSWORD, "send-link", "after"],
+  ])(
+    "does not repeat the new document after %s (%s) when it is added %s the portal's own",
+    async (path, testIdentifier, order) => {
+      const user = userEvent.setup();
+      if (order === "before") {
+        addForeignRecaptchaScript();
+      }
+      const { router, unmount } = renderPortal([path]);
+      await screen.findByTestId(testIdentifier, {}, FIRST_PAGE_WAIT);
+      expect(findPortalRecaptchaScripts()).toHaveLength(1);
+      if (order === "after") {
+        addForeignRecaptchaScript();
+      }
+
+      await user.click(screen.getByTestId("sign-in-link"));
+
+      await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      expectNoPageContent();
+      const { pathname } = router.state.location;
+      unmount();
+      removeRecaptcha();
+      addForeignRecaptchaScript();
+
+      renderPortal([pathname]);
+
+      expect(await screen.findByTestId("sign-in")).toBeInTheDocument();
+      expect(reload).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("opens the next page afresh even when Google's script seemed empty and then called back", async () => {
+    const user = userEvent.setup();
+    renderRoutes([routes.SIGN_UP]);
+    await findSignUpForm();
+    await answerWithEmptyScript();
+    expect(findRecaptchaScripts()).toHaveLength(0);
+    await answerWithRecaptcha();
+
+    await user.click(screen.getByTestId("sign-in-link"));
+
+    await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+    expectNoPageContent();
+  });
+
+  it.each([
+    ["is ready", answerWithRecaptcha],
+    ["is still on its way", () => undefined],
+  ])(
+    "opens the next page afresh even when another program takes the portal's own script out of the page while it %s",
+    async (_case, answer) => {
+      const user = userEvent.setup();
+      renderRoutes([routes.SIGN_UP]);
+      await findSignUpForm();
+      await answer();
+      takePortalScriptOutOfPage();
+      expect(findRecaptchaScripts()).toHaveLength(0);
+
+      await user.click(screen.getByTestId("sign-in-link"));
+
+      await waitFor(() => expect(reload).toHaveBeenCalledOnce());
+      expectNoPageContent();
     },
   );
 });
