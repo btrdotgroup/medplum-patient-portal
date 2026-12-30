@@ -1578,6 +1578,49 @@
       }
     },
     {
+      "fullUrl": "urn:uuid:0e6a4f58-3b7d-4c19-8a52-c4d9e1f7b036",
+      "resource": {
+        "resourceType": "Device",
+        "meta": { "source": "https://fhir.maple-dental.example" },
+        "identifier": [
+          {
+            "system": "https://fhir.maple-dental.example/Device",
+            "value": "dental-implant"
+          }
+        ],
+        "udiCarrier": [
+          {
+            "deviceIdentifier": "09506000134352",
+            "issuer": "http://hl7.org/fhir/NamingSystem/gs1-di",
+            "jurisdiction": "http://hl7.org/fhir/NamingSystem/fda-udi",
+            "carrierHRF": "(01)09506000134352(10)SAMPLE42(21)1001"
+          }
+        ],
+        "status": "active",
+        "manufacturer": "Sample Dental Devices",
+        "lotNumber": "SAMPLE42",
+        "serialNumber": "1001",
+        "type": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "468993001",
+              "display": "Dental implant system"
+            }
+          ],
+          "text": "Dental implant"
+        },
+        "patient": {
+          "reference": "urn:uuid:2d5839cd-8a6b-4df9-adb3-ef949c2c2262",
+          "display": "Eleanor Walsh"
+        }
+      },
+      "request": {
+        "method": "PUT",
+        "url": "Device?identifier=https://fhir.maple-dental.example/Device|dental-implant"
+      }
+    },
+    {
       "fullUrl": "urn:uuid:59f41ead-0689-4eb1-92fa-614054e7d33c",
       "resource": {
         "resourceType": "CarePlan",

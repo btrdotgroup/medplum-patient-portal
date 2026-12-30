@@ -86,6 +86,7 @@ import {
 import {
   addListedOrganizations,
   assertValidResource,
+  buildPolicyWithout,
   codeFrom,
   createAppointment,
   createCarePlan,
@@ -103,7 +104,6 @@ import {
   networkFailure,
   newPatient,
   oakDermatology,
-  policyWithoutFamilyHistory,
   readSearchRequest,
   RECEIVED_AT,
   receiveRecordsAt,
@@ -253,6 +253,7 @@ const RECORD_TYPES_WITH_PATIENT_PARAMETER = [
   [RESOURCE_TYPE.CARE_PLAN, SEARCH_PARAMETER.SUBJECT],
   [RESOURCE_TYPE.CARE_TEAM, SEARCH_PARAMETER.PATIENT],
   [RESOURCE_TYPE.CONDITION, SEARCH_PARAMETER.PATIENT],
+  [RESOURCE_TYPE.DEVICE, SEARCH_PARAMETER.PATIENT],
   [RESOURCE_TYPE.DIAGNOSTIC_REPORT, SEARCH_PARAMETER.PATIENT],
   [RESOURCE_TYPE.FAMILY_MEMBER_HISTORY, SEARCH_PARAMETER.PATIENT],
   [RESOURCE_TYPE.GOAL, SEARCH_PARAMETER.PATIENT],
@@ -1027,28 +1028,30 @@ describe("Home", () => {
     );
   });
 
-  it("leaves out of the batch a type of record that the account's access policy does not let it search, which Medplum would refuse", async () => {
-    const medplum = new MockClient({ profile: HomerSimpson });
-    vi.spyOn(medplum, "getAccessPolicy").mockReturnValue(
-      policyWithoutFamilyHistory,
-    );
-    const executeBatch = vi.spyOn(medplum, "executeBatch");
-
-    renderHome(medplum);
-    await screen.findByTestId("last-received");
-    await waitFor(() => expect(executeBatch).toHaveBeenCalledTimes(2));
-
-    for (const [bundle] of executeBatch.mock.calls) {
-      expect(
-        listBatchSearches(bundle).map(({ resourceType }) => resourceType),
-      ).toEqual(
-        PATIENT_RECORD_SEARCHES.map(({ resourceType }) => resourceType).filter(
-          (resourceType) =>
-            resourceType !== RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
-        ),
+  it.each([RESOURCE_TYPE.DEVICE, RESOURCE_TYPE.FAMILY_MEMBER_HISTORY])(
+    "leaves %s out of the batch when the account's access policy does not let it be searched, which Medplum would refuse",
+    async (leftOutResourceType) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      vi.spyOn(medplum, "getAccessPolicy").mockReturnValue(
+        buildPolicyWithout(leftOutResourceType),
       );
-    }
-  });
+      const executeBatch = vi.spyOn(medplum, "executeBatch");
+
+      renderHome(medplum);
+      await screen.findByTestId("last-received");
+      await waitFor(() => expect(executeBatch).toHaveBeenCalledTimes(2));
+
+      for (const [bundle] of executeBatch.mock.calls) {
+        expect(
+          listBatchSearches(bundle).map(({ resourceType }) => resourceType),
+        ).toEqual(
+          PATIENT_RECORD_SEARCHES.map(
+            ({ resourceType }) => resourceType,
+          ).filter((resourceType) => resourceType !== leftOutResourceType),
+        );
+      }
+    },
+  );
 
   it.each(
     PATIENT_RECORD_SEARCHES.map(({ resourceType }, index) => [
@@ -2372,6 +2375,11 @@ describe("Home, the welcome while the record is empty", () => {
         CONDITION_CLINICAL_STATUS.ACTIVE,
       ),
       code: { text: "Eczema" },
+    },
+    [RESOURCE_TYPE.DEVICE]: {
+      resourceType: RESOURCE_TYPE.DEVICE,
+      patient: riley,
+      type: { text: "Insulin pump" },
     },
     [RESOURCE_TYPE.DIAGNOSTIC_REPORT]: {
       resourceType: RESOURCE_TYPE.DIAGNOSTIC_REPORT,

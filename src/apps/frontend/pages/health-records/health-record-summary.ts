@@ -59,10 +59,22 @@ export interface HealthRecordRelative {
   name: string;
 }
 
+export interface DeviceDetail {
+  label: string;
+  value: string;
+}
+
+export interface HealthRecordDevice {
+  details: DeviceDetail[];
+  distinction: string;
+  rowDetails: DeviceDetail[];
+}
+
 export interface HealthRecordSummary {
   author: string;
   date: string;
   dateTime: string | undefined;
+  device: Nullable<HealthRecordDevice>;
   identifier: string;
   notes: HealthRecordNote[];
   reactions: HealthRecordPart[];
@@ -256,6 +268,7 @@ export const summarizeCondition = (
   author: condition.recorder?.display ?? "",
   date: formatRecordDate(condition.recordedDate),
   dateTime: condition.recordedDate,
+  device: null,
   identifier: getReferenceString(condition),
   notes: [],
   reactions: [],
@@ -287,6 +300,7 @@ export const summarizeAllergyIntolerance = (
   author: allergyIntolerance.recorder?.display ?? "",
   date: formatRecordDate(allergyIntolerance.recordedDate),
   dateTime: allergyIntolerance.recordedDate,
+  device: null,
   identifier: getReferenceString(allergyIntolerance),
   notes: allergyIntolerance.note?.map(summarizeNote) ?? [],
   reactions: allergyIntolerance.reaction?.map(summarizeReaction) ?? [],
@@ -320,6 +334,7 @@ export const summarizeProcedure = (
     author: namePerformers(procedure.performer),
     date: formatRecordDate(dateTime),
     dateTime,
+    device: null,
     identifier: getReferenceString(procedure),
     notes: [],
     reactions: [],
@@ -343,6 +358,7 @@ export const summarizeImmunization = (
     author: namePerformers(immunization.performer),
     date: formatRecordDate(dateTime),
     dateTime,
+    device: null,
     identifier: getReferenceString(immunization),
     notes: immunization.note?.map(summarizeNote) ?? [],
     reactions: [],
@@ -366,6 +382,7 @@ export const summarizeVitalSign = (
     author: vitalSign.performer?.[0]?.display ?? "",
     date: formatRecordDate(dateTime),
     dateTime,
+    device: null,
     identifier: getReferenceString(vitalSign),
     notes: [],
     reactions: [],

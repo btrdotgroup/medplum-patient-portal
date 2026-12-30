@@ -2,14 +2,21 @@ import {
   HEALTH_RECORDS_TAB,
   type HealthRecordsKindTab,
 } from "../constants/routes";
-import { useFamilyMemberHistoryAccessContext } from "../contexts";
+import { useHealthRecordAccessContext } from "../contexts";
 
 const useHealthRecordsKindTabs = (): HealthRecordsKindTab[] => {
-  const { isFamilyHistoryAllowed } = useFamilyMemberHistoryAccessContext();
-  return Object.values(HEALTH_RECORDS_TAB).filter(
-    ({ key }) =>
-      isFamilyHistoryAllowed || key !== HEALTH_RECORDS_TAB.FAMILY_HISTORY.key,
-  );
+  const { areDevicesAllowed, isFamilyHistoryAllowed } =
+    useHealthRecordAccessContext();
+  return Object.values(HEALTH_RECORDS_TAB).filter(({ key }) => {
+    switch (key) {
+      case HEALTH_RECORDS_TAB.DEVICES.key:
+        return areDevicesAllowed;
+      case HEALTH_RECORDS_TAB.FAMILY_HISTORY.key:
+        return isFamilyHistoryAllowed;
+      default:
+        return true;
+    }
+  });
 };
 
 export default useHealthRecordsKindTabs;

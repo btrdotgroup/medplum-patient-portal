@@ -1,6 +1,6 @@
 # 0045. The family history the clinics recorded
 
-Status: Accepted
+Status: Accepted; the provider that reads what the policy allows is shared with devices by [0048](0048-devices.md)
 Date: 2026-12-29
 
 ## Context

@@ -23,6 +23,7 @@ import type {
   Coding,
   Condition,
   Consent,
+  Device,
   DiagnosticReport,
   FamilyMemberHistory,
   Goal,
@@ -63,6 +64,7 @@ import {
   CONSENT_STATUS,
   CONTAINED_REFERENCE_PREFIX,
   DIAGNOSTIC_REPORT_STATUS,
+  DEVICE_STATUS_REASON,
   FAMILY_MEMBER_HISTORY_ABSENT_REASON,
   FAMILY_MEMBER_HISTORY_STATUS,
   FAMILY_ACCESS_POLICY,
@@ -245,6 +247,22 @@ describe("CODE_SYSTEM", () => {
     expect(namedReasons).toEqual(expect.arrayContaining(definedReasons));
   });
 
+  it("names reasons for a device's status only as FHIR does", () => {
+    expect(
+      listHl7CodesAndNames(
+        "fhir/r4/valuesets.json",
+        CODE_SYSTEM.DEVICE_STATUS_REASON,
+      ),
+    ).toEqual(
+      expect.arrayContaining(
+        Object.values(DEVICE_STATUS_REASON).map(({ code, display }) => ({
+          code,
+          display,
+        })),
+      ),
+    );
+  });
+
   it("names family roles, relatives, the restricted labels and opting in as HL7 version 3 names them", () => {
     expect(
       listHl7CodesAndNames(
@@ -366,6 +384,11 @@ describe("patient access policy", () => {
       status: CARE_TEAM_STATUS.ACTIVE,
       subject: patient,
       participant: [{ member: { display: "Dr. Mira Synthetic" } }],
+    }),
+    [RESOURCE_TYPE.DEVICE]: (patient): Device => ({
+      resourceType: RESOURCE_TYPE.DEVICE,
+      type: { text: "Insulin pump" },
+      patient,
     }),
     [RESOURCE_TYPE.FAMILY_MEMBER_HISTORY]: (patient): FamilyMemberHistory => ({
       resourceType: RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
@@ -636,6 +659,20 @@ describe("patient access policy", () => {
       expect(listAllowedInteractions(harperRecord, quinnPolicy)).toEqual([]);
     },
   );
+
+  it("hides a device that names no patient, such as a clinic's own scanner, from the patient and from their family", () => {
+    const clinicScanner: Device = {
+      resourceType: RESOURCE_TYPE.DEVICE,
+      type: { text: "Ultrasound scanner" },
+    };
+
+    for (const accessPolicy of [
+      fillPolicyFor(quinn),
+      fillFamilyPolicyFor(harper, quinn),
+    ]) {
+      expect(listAllowedInteractions(clinicScanner, accessPolicy)).toEqual([]);
+    }
+  });
 
   const REQUESTED_PERSON = "person";
 

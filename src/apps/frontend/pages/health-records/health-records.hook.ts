@@ -2,12 +2,13 @@ import type { WithId } from "@medplum/core";
 import type {
   AllergyIntolerance,
   Condition,
+  Device,
   FamilyMemberHistory,
   Immunization,
   Observation,
   Procedure,
 } from "@medplum/fhirtypes";
-import type { Key } from "react";
+import { useMemo, type Key } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 
 import {
@@ -17,8 +18,9 @@ import {
 import {
   useAllergyIntoleranceContext,
   useConditionContext,
-  useFamilyMemberHistoryAccessContext,
+  useDeviceContext,
   useFamilyMemberHistoryContext,
+  useHealthRecordAccessContext,
   useImmunizationContext,
   useObservationContext,
   useProcedureContext,
@@ -42,6 +44,7 @@ import {
   readHealthRecordsTabKey,
 } from "../../utilities";
 import buildAllRecordsTab, { type RecordPlace } from "./all-records";
+import { listRepeatedDeviceNames, summarizeDevice } from "./device-summary";
 import useFailedKindKeys from "./failed-kind-keys.hook";
 import summarizeFamilyMemberHistory from "./family-history-summary";
 import {
@@ -89,6 +92,12 @@ const HEALTH_RECORD_TAB_TEXT = {
     emptyDescription:
       "Family health history is separate from the people authorized to use your account. No family history information has been shared.",
     emptyTitle: "No family history available",
+  },
+  DEVICES: {
+    ...HEALTH_RECORDS_TAB.DEVICES,
+    emptyDescription:
+      "No implanted or prescribed device information has been shared.",
+    emptyTitle: "No devices available",
   },
 } as const;
 
@@ -205,7 +214,7 @@ const useFamilyHistoryTab = ({
   recordListFilter,
   recordSourceNames,
 }: HealthRecordTabSource) => {
-  const { isFamilyHistoryAllowed } = useFamilyMemberHistoryAccessContext();
+  const { isFamilyHistoryAllowed } = useHealthRecordAccessContext();
   return useRecordListTab({
     ...useFamilyMemberHistoryContext().familyMemberHistories,
     ...recordListFilter,
@@ -221,6 +230,33 @@ const useFamilyHistoryTab = ({
   });
 };
 
+const useDeviceTab = ({
+  activeTabKey,
+  patientReference,
+  recordListFilter,
+  recordSourceNames,
+}: HealthRecordTabSource) => {
+  const { areDevicesAllowed } = useHealthRecordAccessContext();
+  const { devices } = useDeviceContext();
+  const repeatedNames = useMemo(
+    () => listRepeatedDeviceNames(devices.page?.resources ?? []),
+    [devices.page],
+  );
+  return useRecordListTab({
+    ...devices,
+    ...recordListFilter,
+    recordFilter: areDevicesAllowed ? recordListFilter.recordFilter : null,
+    activeTabKey: readKindActiveTabKey(
+      activeTabKey,
+      HEALTH_RECORD_TAB_TEXT.DEVICES,
+    ),
+    patientReference,
+    summarize: (device: WithId<Device>) =>
+      summarizeDevice(device, recordSourceNames, repeatedNames),
+    text: HEALTH_RECORD_TAB_TEXT.DEVICES,
+  });
+};
+
 const useHealthRecordKindTabs = (tabSource: HealthRecordTabSource) => {
   const kindTabs = [
     useConditionTab(tabSource),
@@ -229,6 +265,7 @@ const useHealthRecordKindTabs = (tabSource: HealthRecordTabSource) => {
     useImmunizationTab(tabSource),
     useVitalSignTab(tabSource),
     useFamilyHistoryTab(tabSource),
+    useDeviceTab(tabSource),
   ];
   const shownTabs = useHealthRecordsKindTabs();
   return kindTabs.filter((kindTab) =>

@@ -102,6 +102,9 @@ const HealthRecordDetails: FC<HealthRecordDetailsProperties> = ({
     <RecordDetail label="Patient" value={patientName} />
     <RecordDetail label="Relative's name" value={record.relative?.name ?? ""} />
     <RecordDetail label="Deceased" value={record.relative?.deceased ?? ""} />
+    {record.device?.details.map(({ label, value }) => (
+      <RecordDetail key={label} label={label} value={value} />
+    ))}
     <RecordDetail label="Source" value={record.source} />
     <RecordDetail label="Date" value={record.date} />
     <RecordDetail label="Verification" value={record.verification} />

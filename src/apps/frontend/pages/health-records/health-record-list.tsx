@@ -4,10 +4,12 @@ import {
   KIND as BUTTON_KIND,
   SIZE as BUTTON_SIZE,
 } from "baseui/button";
+import { ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
 import { RecordListTabContent, RecordRow } from "../../components";
 import type { RecordListTab } from "../../types";
+import { joinDetails } from "../../utilities";
 import type { HealthRecordSummary } from "./health-record-summary";
 import RelativeConditionLines from "./relative-condition-lines";
 
@@ -16,11 +18,37 @@ interface HealthRecordListProperties {
   tab: RecordListTab<HealthRecordSummary>;
 }
 
-interface HealthRecordRowProperties {
-  onViewRecord: (record: HealthRecordSummary) => void;
+interface HealthRecordRowDetailsProperties {
   record: HealthRecordSummary;
   testIdentifier: string;
 }
+
+interface HealthRecordRowProperties extends HealthRecordRowDetailsProperties {
+  onViewRecord: (record: HealthRecordSummary) => void;
+}
+
+const HealthRecordRowDetails: FC<HealthRecordRowDetailsProperties> = ({
+  record: { device, relative },
+  testIdentifier,
+}) => (
+  <>
+    {relative ? (
+      <RelativeConditionLines
+        relative={relative}
+        testIdentifier={testIdentifier}
+      />
+    ) : null}
+    {device?.rowDetails.map(({ label, value }) => (
+      <ParagraphSmall
+        key={label}
+        margin="0"
+        data-testid={`${testIdentifier}-device-detail`}
+      >
+        {`${label}: ${value}`}
+      </ParagraphSmall>
+    ))}
+  </>
+);
 
 const HealthRecordRow: FC<HealthRecordRowProperties> = ({
   onViewRecord,
@@ -31,12 +59,7 @@ const HealthRecordRow: FC<HealthRecordRowProperties> = ({
     author={record.author}
     date={record.date}
     details={
-      record.relative ? (
-        <RelativeConditionLines
-          relative={record.relative}
-          testIdentifier={testIdentifier}
-        />
-      ) : null
+      <HealthRecordRowDetails record={record} testIdentifier={testIdentifier} />
     }
     source={record.source}
     status={record.status}
@@ -46,7 +69,7 @@ const HealthRecordRow: FC<HealthRecordRowProperties> = ({
     <Button
       kind={BUTTON_KIND.tertiary}
       size={BUTTON_SIZE.compact}
-      aria-label={`View record: ${record.title}`}
+      aria-label={`View record: ${joinDetails(record.title, record.device?.distinction ?? "")}`}
       onClick={() => onViewRecord(record)}
       data-testid={`${testIdentifier}-view`}
     >

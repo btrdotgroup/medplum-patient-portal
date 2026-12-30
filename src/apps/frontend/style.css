@@ -2,6 +2,16 @@ body {
   margin: 0;
 }
 
+dd,
+li,
+[role="dialog"] {
+  overflow-wrap: anywhere;
+}
+
+table {
+  overflow-wrap: normal;
+}
+
 input::-ms-reveal {
   display: none;
 }

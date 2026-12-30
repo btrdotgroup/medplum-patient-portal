@@ -86,6 +86,7 @@ describe("summarizeFamilyMemberHistory", () => {
       author: "",
       date: "September 14, 2026",
       dateTime: "2026-09-14",
+      device: null,
       identifier: `${RESOURCE_TYPE.FAMILY_MEMBER_HISTORY}/mother`,
       notes: [
         {

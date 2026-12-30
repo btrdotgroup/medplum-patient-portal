@@ -8,13 +8,12 @@ import { BookingAccessProvider, BookingProvider } from "./booking.provider";
 import { CarePlanListProvider, CarePlanProvider } from "./care-plan.provider";
 import { CareTeamProvider } from "./care-team.provider";
 import { ConditionProvider } from "./condition.provider";
+import { DeviceProvider } from "./device.provider";
 import { DiagnosticReportProvider } from "./diagnostic-report.provider";
 import { FamilyCareProvider } from "./family-care.provider";
-import {
-  FamilyMemberHistoryAccessProvider,
-  FamilyMemberHistoryProvider,
-} from "./family-member-history.provider";
+import { FamilyMemberHistoryProvider } from "./family-member-history.provider";
 import { GoalProvider } from "./goal.provider";
+import { HealthRecordAccessProvider } from "./health-record-access.provider";
 import { ImmunizationProvider } from "./immunization.provider";
 import { InactivityProvider } from "./inactivity.provider";
 import { MedicationRequestProvider } from "./medication-request.provider";
@@ -36,11 +35,12 @@ export {
   CarePlanProvider,
   CareTeamProvider,
   ConditionProvider,
+  DeviceProvider,
   DiagnosticReportProvider,
   FamilyCareProvider,
-  FamilyMemberHistoryAccessProvider,
   FamilyMemberHistoryProvider,
   GoalProvider,
+  HealthRecordAccessProvider,
   ImmunizationProvider,
   InactivityProvider,
   MedicationRequestProvider,
