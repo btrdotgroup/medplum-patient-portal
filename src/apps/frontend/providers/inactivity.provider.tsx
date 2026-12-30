@@ -44,6 +44,16 @@ const readLastActivity = (): Nullable<number> => {
   return storedActivity > 0 ? storedActivity : null;
 };
 
+const updateLastActivity = (
+  lastActivityReference: MutableRefObject<number>,
+) => {
+  const lastActivity = readLastActivity() ?? lastActivityReference.current;
+  const isInFuture = lastActivity > Date.now();
+  lastActivityReference.current = isInFuture
+    ? writeLastActivity()
+    : lastActivity;
+};
+
 const hasSignOutTimePassed = (lastActivity: number): boolean =>
   Date.now() - lastActivity >= SIGN_OUT_DELAY_MILLISECONDS;
 
@@ -146,8 +156,7 @@ const startInactivityCheck = ({
 
   const checkInactivity = () => {
     clearTimeout(timeout);
-    lastActivityReference.current =
-      readLastActivity() ?? lastActivityReference.current;
+    updateLastActivity(lastActivityReference);
     const idleMilliseconds = readIdleMilliseconds();
     if (idleMilliseconds >= SIGN_OUT_DELAY_MILLISECONDS) {
       setIsSignOutWarningOpen(false);
@@ -225,8 +234,11 @@ const useSignOutIfTimeRanOut = ({
   const { isUserAuthenticated } = useAuthenticationContext();
 
   return useCallback((): boolean => {
-    const lastActivity = readLastActivity() ?? lastActivityReference.current;
-    if (!isUserAuthenticated || !hasSignOutTimePassed(lastActivity)) {
+    updateLastActivity(lastActivityReference);
+    if (
+      !isUserAuthenticated ||
+      !hasSignOutTimePassed(lastActivityReference.current)
+    ) {
       return false;
     }
     setIsSignOutWarningOpen(false);
