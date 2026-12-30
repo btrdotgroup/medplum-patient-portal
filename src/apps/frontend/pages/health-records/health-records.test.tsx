@@ -91,6 +91,7 @@ import {
   harborLaboratory,
   includeListedOrganizations,
   interceptSearches,
+  internalServerErrorResponse,
   mapleDental,
   networkFailure,
   oakDermatology,
@@ -5864,4 +5865,22 @@ describe("Health records, all records", () => {
       screen.queryByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-partly-unavailable`),
     ).not.toBeInTheDocument();
   });
+
+  it("shows the general message and Try again when Medplum fails unexpectedly", async () => {
+    renderHealthRecords(
+      new MockClient({
+        profile: HomerSimpson,
+        fetch: async () => internalServerErrorResponse(),
+      }),
+    );
+
+    expect(
+      await screen.findByTestId("health-records-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+    expect(
+      within(screen.getByTestId("health-records-error-retry")).getByRole(
+        "button",
+      ),
+    ).toBeInTheDocument();
+  }, 15000);
 });

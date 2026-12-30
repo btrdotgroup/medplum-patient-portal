@@ -1,3 +1,4 @@
+import { badRequest, ContentType } from "@medplum/core";
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -7,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import constant from "../../constants";
 import { RESOURCE_TYPE } from "../../constants/fhir";
 import { AuthenticationProvider } from "../../providers";
+import { internalServerErrorResponse } from "../../test-medplum";
 import { measureSpaceAroundEye } from "../../test-password-field";
 import { TestProviders } from "../../test-providers";
 import SignInForm from "./sign-in-form";
@@ -234,6 +236,102 @@ describe("SignInForm", () => {
       constant.DEFAULT_ERROR_MESSAGE,
     );
   });
+
+  it("shows the general message when Medplum fails unexpectedly", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({
+      profile: null,
+      fetch: async () => internalServerErrorResponse(),
+    });
+
+    renderForm(medplum);
+    await submitCredentials(user, "password");
+
+    expect(
+      await screen.findByTestId("sign-in-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+  }, 15000);
+
+  it("shows the general message when only the token request fails unexpectedly", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({
+      profile: null,
+      fetch: async (url) =>
+        String(url).endsWith("auth/login")
+          ? new Response(
+              JSON.stringify({
+                login: "synthetic-login",
+                code: "synthetic-code",
+              }),
+              {
+                status: 200,
+                headers: { "content-type": ContentType.JSON },
+              },
+            )
+          : internalServerErrorResponse(),
+    });
+
+    renderForm(medplum);
+    await submitCredentials(user, "password");
+
+    expect(
+      await screen.findByTestId("sign-in-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+  }, 15000);
+
+  it.each([
+    ["a plain text answer", "Bad gateway", 502, "text/plain"],
+    [
+      "an HTML page",
+      "<html><body>502 Bad Gateway</body></html>",
+      502,
+      "text/html",
+    ],
+    ["an empty answer", "", 503, "text/plain"],
+  ])(
+    "shows the general message when Medplum fails with %s",
+    async (_case, body, status, contentType) => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({
+        profile: null,
+        fetch: async () =>
+          new Response(body, {
+            status,
+            headers: { "content-type": contentType },
+          }),
+      });
+
+      renderForm(medplum);
+      await submitCredentials(user, "password");
+
+      expect(
+        await screen.findByTestId("sign-in-error", {}, { timeout: 5000 }),
+      ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+    },
+    15000,
+  );
+
+  it("keeps Medplum's reason when it answers the sign-in with a refusal", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({
+      profile: null,
+      fetch: async () =>
+        new Response(
+          JSON.stringify(badRequest("Email or password is invalid")),
+          {
+            status: 400,
+            headers: { "content-type": ContentType.FHIR_JSON },
+          },
+        ),
+    });
+
+    renderForm(medplum);
+    await submitCredentials(user, "password");
+
+    expect(
+      await screen.findByTestId("sign-in-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent("Email or password is invalid");
+  }, 15000);
 
   it("says so when the account needs a sign-in step the portal does not support", async () => {
     const user = userEvent.setup();

@@ -1,6 +1,7 @@
 import {
   AccessPolicyInteraction,
   badRequest,
+  ContentType,
   createReference,
   forbidden,
   getAppointmentSite,
@@ -25,6 +26,7 @@ import type {
 import { MockClient } from "@medplum/mock";
 import { describe, expect, it, vi } from "vitest";
 
+import constant from "../../constants";
 import {
   APPOINTMENT_PARTICIPANT_STATUS,
   APPOINTMENT_STATUS,
@@ -216,7 +218,7 @@ describe("BookingService", () => {
       async () =>
         new Response(JSON.stringify(serverError(new Error())), {
           status: 503,
-          headers: { "Content-Type": "application/fhir+json" },
+          headers: { "Content-Type": ContentType.FHIR_JSON },
         }),
     ],
   ])(
@@ -264,6 +266,33 @@ describe("BookingService", () => {
     ["Medplum fails", new OperationOutcomeError(serverError(new Error()))],
   ])("keeps the failure as it is when %s", async (_, failure) => {
     await expect(sendBookingThatFails(failure)).rejects.toBe(failure);
+  });
+
+  it("shows the general message for an answer that is not an OperationOutcome, and keeps a refusal's own reason", async () => {
+    const gatewayAnswer = vi.fn(
+      async () =>
+        new Response("<html><body>502 Bad Gateway</body></html>", {
+          status: 502,
+          headers: { "content-type": "text/html" },
+        }),
+    );
+    const refusalAnswer = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify(badRequest("Requested time slot is not available")),
+          {
+            status: 400,
+            headers: { "content-type": ContentType.FHIR_JSON },
+          },
+        ),
+    );
+
+    await expect(sendBookingThrough(gatewayAnswer)).rejects.toMatchObject({
+      message: constant.DEFAULT_ERROR_MESSAGE,
+    });
+    await expect(sendBookingThrough(refusalAnswer)).rejects.toMatchObject({
+      message: "Requested time slot is not available",
+    });
   });
 
   it("finds the visit booked at the time with the same clinician only for the kind of visit chosen, not another kind booked at that time", async () => {

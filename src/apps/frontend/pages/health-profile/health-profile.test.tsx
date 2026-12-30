@@ -87,6 +87,7 @@ import {
   includeListedOrganizations,
   interceptBatches,
   interceptSearches,
+  internalServerErrorResponse,
   leaveOutReceivedRecords,
   mapleDental,
   networkFailure,
@@ -2218,4 +2219,20 @@ describe("Health profile, other names on the record", () => {
         .textContent,
     ).toBe("Eleanor Walsh");
   });
+
+  it("shows the general message and Try again when Medplum fails unexpectedly", async () => {
+    renderHealthProfile(
+      new MockClient({
+        profile: HomerSimpson,
+        fetch: async () => internalServerErrorResponse(),
+      }),
+    );
+
+    expect(
+      await screen.findByTestId("health-profile-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+    expect(
+      within(screen.getByTestId("health-profile-retry")).getByRole("button"),
+    ).toBeInTheDocument();
+  }, 15000);
 });

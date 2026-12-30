@@ -96,6 +96,7 @@ import {
   includeListedOrganizations,
   interceptBatches,
   interceptSearches,
+  internalServerErrorResponse,
   leaveOutReceivedRecords,
   mapleDental,
   MINUTE_IN_MILLISECONDS,
@@ -2310,6 +2311,22 @@ describe("Home, the status of the overview", () => {
       expect(statuses).toEqual([LOADING_STATUS, LOADED_STATUS]);
     },
   );
+
+  it("shows the general message and Try again when Medplum fails unexpectedly", async () => {
+    renderHome(
+      new MockClient({
+        profile: HomerSimpson,
+        fetch: async () => internalServerErrorResponse(),
+      }),
+    );
+
+    expect(
+      await screen.findByTestId("home-overview-error", {}, { timeout: 5000 }),
+    ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
+    expect(
+      within(screen.getByTestId("home-overview-retry")).getByRole("button"),
+    ).toBeInTheDocument();
+  }, 15000);
 });
 
 describe("Home, the welcome while the record is empty", () => {
