@@ -51,6 +51,7 @@ import { KEY_CODE } from "../../test-key-code";
 import {
   assertValidResource,
   createAppointment,
+  createPatient,
   DAY_IN_MILLISECONDS,
   interceptFetch,
   interceptSearches,
@@ -74,14 +75,12 @@ interface SearchAnswers {
 
 const accountPatient = HomerSimpson as WithId<Patient>;
 
-const createPatient = (identifier: string, given: string): WithId<Patient> => ({
-  resourceType: RESOURCE_TYPE.PATIENT,
-  id: identifier,
-  name: [{ given: [given], family: "Synthetic" }],
-});
-
-const theo = createPatient("synthetic-theo", "Theo");
-const robert = createPatient("synthetic-robert", "Robert");
+const theo = createPatient("synthetic-theo", [
+  { given: ["Theo"], family: "Synthetic" },
+]);
+const robert = createPatient("synthetic-robert", [
+  { given: ["Robert"], family: "Synthetic" },
+]);
 
 const renderRoutes = (
   medplum: MockClient,
@@ -531,7 +530,9 @@ describe("People & access", () => {
   it("lists each record the account opens with the person's name and relationship, the basis, what the access covers, and when it ends", async () => {
     showDatesInChicago();
     const medplum = new MockClient({ profile: HomerSimpson });
-    const unrecorded = createPatient("synthetic-ada", "Ada");
+    const unrecorded = createPatient("synthetic-ada", [
+      { given: ["Ada"], family: "Synthetic" },
+    ]);
     await createApproval(medplum, theo);
     await createApproval(medplum, robert, {
       sourceAttachment: { title: "Healthcare power of attorney" },

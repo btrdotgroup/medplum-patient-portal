@@ -61,6 +61,7 @@ import {
   createCarePlan,
   createDiagnosticReport,
   createMedicationRequest,
+  createPatient,
   createRecordSources,
   DAY_IN_MILLISECONDS,
   harborLaboratory,
@@ -83,15 +84,6 @@ type User = ReturnType<typeof userEvent.setup>;
 const PATIENT_OPTION_TEST_IDENTIFIER = /^patient-option-/;
 
 const accountPatient = HomerSimpson as WithId<Patient>;
-
-const createPatient = (
-  identifier: string,
-  name: Patient["name"],
-): WithId<Patient> => ({
-  resourceType: RESOURCE_TYPE.PATIENT,
-  id: identifier,
-  name,
-});
 
 const theo = createPatient("synthetic-theo", [
   { given: ["Theo"], family: "Synthetic" },

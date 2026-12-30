@@ -19,6 +19,9 @@ import RecaptchaService from "../recaptcha/recaptcha.service";
 
 const SIGN_OUT_TIME_LIMIT_IN_MILLISECONDS = 5 * 1000;
 
+const isAborted = (thrown: unknown): boolean =>
+  thrown instanceof DOMException && thrown.name === "AbortError";
+
 export default class AuthenticationService extends MedplumService {
   private readonly recaptchaService = new RecaptchaService();
 
@@ -40,12 +43,15 @@ export default class AuthenticationService extends MedplumService {
   signIn = async (
     email: string,
     password: string,
-  ): Promise<ServiceResponse<ProfileResource>> =>
-    this.startSession(email, password, Date.now());
+  ): Promise<ServiceResponse<ProfileResource>> => {
+    this.endUnfinishedSignIn();
+    return this.startSession(email, password, Date.now());
+  };
 
   signUp = async (
     parameters: SignUpParameters,
   ): Promise<ServiceResponse<ProfileResource>> => {
+    this.endUnfinishedSignIn();
     const requestedAt = Date.now();
     const loginIdentifier =
       parameters.loginIdentifier ?? (await this.createUser(parameters));
@@ -74,17 +80,19 @@ export default class AuthenticationService extends MedplumService {
         "true",
       );
     }
+    const accessToken = this.medplumClient.getAccessToken();
     try {
       await this.medplumClient.signOut();
     } catch (error) {
       // The session must end on this device even when the server cannot be reached to revoke it.
       console.error(error);
-      this.medplumClient.clear();
+      this.endSession(accessToken);
     }
     return new ServiceResponse<void>();
   };
 
   signOutWithTimeLimit = async (): Promise<ServiceResponse<void>> => {
+    const accessToken = this.medplumClient.getAccessToken();
     try {
       await this.medplumClient.post(
         this.medplumClient.getLogoutUrl(),
@@ -95,7 +103,7 @@ export default class AuthenticationService extends MedplumService {
     } catch (error) {
       console.error(error);
     } finally {
-      this.medplumClient.clear();
+      this.endSession(accessToken);
     }
     return new ServiceResponse<void>();
   };
@@ -107,6 +115,21 @@ export default class AuthenticationService extends MedplumService {
     window.addEventListener("storage", onChange);
     return () => window.removeEventListener("storage", onChange);
   };
+
+  private endUnfinishedSignIn() {
+    if (
+      this.medplumClient.getAccessToken() !== undefined ||
+      !this.medplumClient.getActiveLogin()
+    ) {
+      this.medplumClient.clearActiveLogin();
+    }
+  }
+
+  private endSession(accessToken: string | undefined) {
+    if (this.medplumClient.getAccessToken() === accessToken) {
+      this.medplumClient.clear();
+    }
+  }
 
   private async startSession(
     email: string,
@@ -188,7 +211,9 @@ export default class AuthenticationService extends MedplumService {
       localStorage.removeItem(constant.PATIENT_SIGN_OUT_STORAGE_KEY);
       return new ServiceResponse(profile);
     } catch (error) {
-      this.medplumClient.clear();
+      if (!isAborted(error)) {
+        this.medplumClient.clear();
+      }
       throw error instanceof OperationOutcomeError && error.cause
         ? new AsynchronousOperationError(constant.DEFAULT_ERROR_MESSAGE, {
             cause: error.cause,

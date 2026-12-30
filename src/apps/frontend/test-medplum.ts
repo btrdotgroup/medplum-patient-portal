@@ -182,6 +182,15 @@ export const newPatient: Patient = {
   name: [{ given: ["Riley"], family: "Synthetic" }],
 };
 
+export const createPatient = (
+  identifier: string,
+  name: Patient["name"],
+): WithId<Patient> => ({
+  resourceType: RESOURCE_TYPE.PATIENT,
+  id: identifier,
+  name,
+});
+
 export const codeFrom = (system: string, code: string): CodeableConcept => ({
   coding: [{ system, code }],
 });
