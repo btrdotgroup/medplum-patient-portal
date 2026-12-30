@@ -1,6 +1,6 @@
 # 0032. Sign-out after a period without activity
 
-Status: Accepted; where the session is stored, and the last activity removed when it ends, superseded by [0034](0034-page-after-sign-in.md); extended by [0041](0041-focus-when-a-session-ends.md) and [0044](0044-signing-in-counts-as-activity.md)
+Status: Accepted; where the session is stored, and the last activity removed when it ends, superseded by [0034](0034-page-after-sign-in.md); extended by [0041](0041-focus-when-a-session-ends.md), [0044](0044-signing-in-counts-as-activity.md) and [0046](0046-last-activity-in-the-future.md)
 Date: 2026-12-16
 
 ## Context

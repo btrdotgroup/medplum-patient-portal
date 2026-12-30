@@ -71,6 +71,8 @@ const WARNING_DELAY =
 const WARNING_LENGTH =
   constant.INACTIVITY_WARNING_MINUTES * MINUTE_IN_MILLISECONDS;
 const SIGN_OUT_DELAY = WARNING_DELAY + WARNING_LENGTH;
+const TWO_HOURS = 120 * MINUTE_IN_MILLISECONDS;
+const THIRTY_DAYS = 30 * 24 * 60 * MINUTE_IN_MILLISECONDS;
 const NOTICE_TEXT = "You were signed out after 15 minutes without activity.";
 
 type SignOutAnswer = (options?: MedplumRequestOptions) => Promise<unknown>;
@@ -97,6 +99,8 @@ const answerSignOutRequest = (
   });
   return signOutRequest;
 };
+
+type SignOutRequest = ReturnType<typeof answerSignOutRequest>;
 
 const createSignedInClient = (answer?: SignOutAnswer) => {
   const medplum = createPortalClient({ profile: HomerSimpson });
@@ -140,6 +144,45 @@ const renderSignedIn = async (path: InitialEntry = routes.HOME) => {
 
 const passTime = (milliseconds: number) =>
   act(() => vi.advanceTimersByTimeAsync(milliseconds));
+
+const passTimeUntil = (time: number) => passTime(time - Date.now());
+
+const setClockBack = (milliseconds: number) =>
+  vi.setSystemTime(Date.now() - milliseconds);
+
+const readStoredActivity = () =>
+  Number(localStorage.getItem(constant.LAST_ACTIVITY_STORAGE_KEY));
+
+const readCountStartedSince = (earliestStart: number) => {
+  const countStart = readStoredActivity();
+  expect(countStart).toBeGreaterThanOrEqual(earliestStart);
+  expect(countStart).toBeLessThanOrEqual(Date.now());
+  return countStart;
+};
+
+const checkAgainWhenShown = () =>
+  act(async () => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+
+const expectWarningAndSignOutCountedFrom = async (
+  countStart: number,
+  signOutRequest: SignOutRequest,
+) => {
+  await passTimeUntil(countStart + WARNING_DELAY / 2);
+  await checkAgainWhenShown();
+  await passTimeUntil(countStart + WARNING_DELAY - 1000);
+  expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
+  await passTime(1000);
+  expect(await screen.findByTestId("sign-out-warning")).toBeInTheDocument();
+  await passTimeUntil(countStart + SIGN_OUT_DELAY - 1000);
+  expect(signOutRequest).not.toHaveBeenCalled();
+  await passTime(1000);
+  expect(
+    await screen.findByTestId("inactivity-sign-out-notice"),
+  ).toHaveTextContent(NOTICE_TEXT);
+  expect(signOutRequest).toHaveBeenCalledOnce();
+};
 
 const recordActivityInAnotherTab = (time = Date.now()) => {
   localStorage.setItem(constant.LAST_ACTIVITY_STORAGE_KEY, String(time));
@@ -638,12 +681,199 @@ describe("Sign-out after a period without activity", () => {
     const openedAt = Date.now();
     const { signOutRequest } = await renderSignedIn();
 
-    expect(
-      Number(localStorage.getItem(constant.LAST_ACTIVITY_STORAGE_KEY)),
-    ).toBeGreaterThanOrEqual(openedAt);
+    expect(readStoredActivity()).toBeGreaterThanOrEqual(openedAt);
     await passTime(WARNING_DELAY - 1000);
     expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument();
     expect(signOutRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      stored: "a moment ahead",
+      createStoredTime: () => String(Date.now() + 5 * 1000),
+    },
+    {
+      stored: "two hours ahead",
+      createStoredTime: () => String(Date.now() + TWO_HOURS),
+    },
+    {
+      stored: "30 days ahead",
+      createStoredTime: () => String(Date.now() + THIRTY_DAYS),
+    },
+    { stored: "endlessly far ahead", createStoredTime: () => "Infinity" },
+    { stored: "not a number", createStoredTime: () => "yesterday" },
+  ])(
+    "counts once, from when the tab opens, a stored session whose last activity is $stored",
+    async ({ createStoredTime }) => {
+      const openedAt = Date.now();
+      localStorage.setItem(
+        constant.LAST_ACTIVITY_STORAGE_KEY,
+        createStoredTime(),
+      );
+
+      const { signOutRequest } = await renderSignedIn();
+
+      const countStart = readCountStartedSince(openedAt);
+      await expectWarningAndSignOutCountedFrom(countStart, signOutRequest);
+    },
+  );
+
+  it.each([
+    { change: "5 seconds", milliseconds: 5 * 1000 },
+    { change: "two hours", milliseconds: TWO_HOURS },
+    { change: "30 days", milliseconds: THIRTY_DAYS },
+  ])(
+    "counts a key press made after the clock was set back by $change while the portal is open",
+    async ({ milliseconds }) => {
+      const { signOutRequest } = await renderSignedIn();
+      await passTime(WARNING_LENGTH);
+      fireEvent.keyDown(document.body, { key: "a" });
+
+      setClockBack(milliseconds);
+      const pressedAt = Date.now();
+      fireEvent.keyDown(document.body, { key: "b" });
+
+      const countStart = readCountStartedSince(pressedAt);
+      await expectWarningAndSignOutCountedFrom(countStart, signOutRequest);
+    },
+  );
+
+  it("warns and signs out a patient who left the portal open before the clock was set back, counted from the next check", async () => {
+    const { signOutRequest } = await renderSignedIn();
+    const lastActivity = readStoredActivity();
+
+    setClockBack(TWO_HOURS);
+    await passTimeUntil(lastActivity - TWO_HOURS + WARNING_DELAY);
+
+    const countStart = readCountStartedSince(Date.now() - 1000);
+    await expectWarningAndSignOutCountedFrom(countStart, signOutRequest);
+  });
+
+  it("closes an open warning nobody answers when the clock was set back, then warns and signs out counted from that check", async () => {
+    const { signOutRequest } = await renderSignedIn();
+    await passTime(WARNING_DELAY);
+    await screen.findByTestId("sign-out-warning");
+
+    setClockBack(TWO_HOURS);
+    await passTime(WARNING_LENGTH);
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument(),
+    );
+    expect(signOutRequest).not.toHaveBeenCalled();
+    const countStart = readCountStartedSince(Date.now() - WARNING_LENGTH);
+    await expectWarningAndSignOutCountedFrom(countStart, signOutRequest);
+  });
+
+  it("keeps the patient signed in when they choose Stay signed in after the clock was set back", async () => {
+    const { signOutRequest } = await renderSignedIn();
+    await passTime(WARNING_DELAY);
+    const staySignedIn = await screen.findByTestId("stay-signed-in");
+
+    setClockBack(TWO_HOURS);
+    const pressedAt = Date.now();
+    fireEvent.click(staySignedIn);
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("sign-out-warning")).not.toBeInTheDocument(),
+    );
+    const countStart = readCountStartedSince(pressedAt);
+    await expectWarningAndSignOutCountedFrom(countStart, signOutRequest);
+  });
+
+  it("replaces a time in the future that another tab saves", async () => {
+    const { signOutRequest } = await renderSignedIn();
+    await passTime(WARNING_LENGTH);
+
+    const heardAt = Date.now();
+    await act(async () => recordActivityInAnotherTab(heardAt + TWO_HOURS));
+
+    const countStart = readCountStartedSince(heardAt);
+    await expectWarningAndSignOutCountedFrom(countStart, signOutRequest);
+  });
+
+  it("replaces a time only a millisecond in the future", async () => {
+    await renderSignedIn();
+
+    const heardAt = Date.now();
+    recordActivityInAnotherTab(heardAt + 1);
+
+    expect(readStoredActivity()).toBe(heardAt);
+  });
+
+  it("replaces a time in the future when a visitor presses a key on the sign-in page after the clock was set back", async () => {
+    renderPortal(createPortalClient({ profile: null }), routes.SIGN_IN);
+    await screen.findByTestId("email", {}, FIRST_PAGE_WAIT);
+    fireEvent.keyDown(document.body, { key: "a" });
+
+    setClockBack(TWO_HOURS);
+    const pressedAt = Date.now();
+    fireEvent.keyDown(document.body, { key: "b" });
+
+    readCountStartedSince(pressedAt);
+  });
+
+  it("follows the time another tab saved in place of the one in the future, and saves none of its own", async () => {
+    const { signOutRequest } = await renderSignedIn();
+    setClockBack(TWO_HOURS);
+    await passTime(WARNING_LENGTH);
+
+    const replacedAt = Date.now() - 1000;
+    await act(async () => recordActivityInAnotherTab(replacedAt));
+
+    expect(readStoredActivity()).toBe(replacedAt);
+    await expectWarningAndSignOutCountedFrom(replacedAt, signOutRequest);
+    expect(readStoredActivity()).toBe(replacedAt);
+  });
+
+  it("does not check again and again when the last activity is 30 days ahead", async () => {
+    localStorage.setItem(
+      constant.LAST_ACTIVITY_STORAGE_KEY,
+      String(Date.now() + THIRTY_DAYS),
+    );
+    await renderSignedIn();
+    const getItem = vi.spyOn(Storage.prototype, "getItem");
+
+    await passTime(1000);
+
+    expect(
+      getItem.mock.calls.filter(
+        ([key]) => key === constant.LAST_ACTIVITY_STORAGE_KEY,
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("warns and signs out, after the clock was set back, in a browser that refuses to save the time", async () => {
+    refuseToStoreLastActivity();
+    const { signOutRequest } = await renderSignedIn();
+
+    setClockBack(TWO_HOURS);
+    await checkAgainWhenShown();
+    const countStart = Date.now();
+
+    expect(localStorage.getItem(constant.LAST_ACTIVITY_STORAGE_KEY)).toBeNull();
+    await expectWarningAndSignOutCountedFrom(countStart, signOutRequest);
+  });
+
+  it("counts from when the session starts when the clock was set back after the patient pressed Sign in", async () => {
+    let finishRequest = () => {};
+    const { signOutRequest } = renderVisitorAfterBreak(
+      routes.SIGN_IN,
+      (medplum) => {
+        answerSignIn(medplum);
+        finishRequest = holdFirstAnswer(medplum, "startLogin");
+      },
+    );
+    await signInWithoutActivity();
+    await passTime(1000);
+
+    setClockBack(TWO_HOURS);
+    const startedAt = Date.now();
+    await act(async () => finishRequest());
+    await screen.findByTestId("sign-out", {}, FIRST_PAGE_WAIT);
+
+    const countStart = readCountStartedSince(startedAt);
+    await expectWarningAndSignOutCountedFrom(countStart, signOutRequest);
   });
 
   it("signs out a tab whose timer was held back, as soon as it is shown again", async () => {
@@ -685,9 +915,7 @@ describe("Sign-out after a period without activity", () => {
 
     fireEvent.keyDown(document.body, { key: "ArrowDown" });
 
-    expect(
-      Number(localStorage.getItem(constant.LAST_ACTIVITY_STORAGE_KEY)),
-    ).toBeGreaterThan(Date.now() - SIGN_OUT_DELAY);
+    expect(readStoredActivity()).toBeGreaterThan(Date.now() - SIGN_OUT_DELAY);
     await passTime(constant.INACTIVITY_NOTICE_DELAY_MILLISECONDS);
     expect(signOutRequest).not.toHaveBeenCalled();
     expect(
