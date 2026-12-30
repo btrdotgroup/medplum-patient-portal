@@ -1,6 +1,6 @@
 # 0044. Signing in counts as activity
 
-Status: Accepted
+Status: Accepted; extended by [0046](0046-last-activity-in-the-future.md)
 Date: 2026-12-29
 
 ## Context
