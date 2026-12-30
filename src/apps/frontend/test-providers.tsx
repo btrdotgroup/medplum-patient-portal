@@ -1,4 +1,4 @@
-import type { MockClient } from "@medplum/mock";
+import type { MedplumClient } from "@medplum/core";
 import { MedplumProvider } from "@medplum/react-hooks";
 import { BaseProvider, LightTheme } from "baseui";
 import type { FC, PropsWithChildren } from "react";
@@ -6,7 +6,7 @@ import { Client as Styletron } from "styletron-engine-monolithic";
 import { Provider as StyletronProvider } from "styletron-react";
 
 interface TestProvidersProperties {
-  medplum: MockClient;
+  medplum: MedplumClient;
 }
 
 const styletronEngine = new Styletron();

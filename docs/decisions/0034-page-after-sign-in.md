@@ -1,6 +1,6 @@
 # 0034. The page a patient lands on after signing in
 
-Status: Accepted; extended by [0041](0041-focus-when-a-session-ends.md) and [0042](0042-page-titles-and-focus-after-sign-in.md); point 7 corrected by [0044](0044-signing-in-counts-as-activity.md)
+Status: Accepted; extended by [0041](0041-focus-when-a-session-ends.md), [0042](0042-page-titles-and-focus-after-sign-in.md) and [0047](0047-requests-end-with-their-session.md); point 7 corrected by [0044](0044-signing-in-counts-as-activity.md)
 Date: 2026-12-17
 
 ## Context
