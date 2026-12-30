@@ -184,6 +184,56 @@ describe("summarizeDevice", () => {
       [{ carrierAIDC: "MDEwOTUwNjAwMDEzNDM1Mg==" }],
       [],
     ],
+    [
+      "the model's part of another carrier when it only matches a full identifier's serial number",
+      [
+        {
+          carrierHRF: `(01)00312345678906(21)${deviceIdentifier}`,
+          deviceIdentifier: "00312345678906",
+        },
+        { deviceIdentifier },
+      ],
+      [
+        [
+          "Unique device identifier",
+          `(01)00312345678906(21)${deviceIdentifier}`,
+        ],
+        ["Device identifier", deviceIdentifier],
+      ],
+    ],
+    [
+      "the model's part of another carrier when it is only the start of a longer one",
+      [{ carrierHRF: "+M320SAMPLE1/7" }, { deviceIdentifier: "M320SAMPLE" }],
+      [
+        ["Unique device identifier", "+M320SAMPLE1/7"],
+        ["Device identifier", "M320SAMPLE"],
+      ],
+    ],
+    ...[
+      ["GS1", `(17)281130(01)${deviceIdentifier}(21)1001`, deviceIdentifier],
+      [
+        "GS1, with no brackets",
+        `01${deviceIdentifier}211001`,
+        deviceIdentifier,
+      ],
+      ["HIBCC", "+M320SAMPLE1/$$7LOT42", "M320SAMPLE1"],
+      ["ICCBBA", "=/A9999XYZ100T0474=,000025", "A9999XYZ100T0474"],
+    ].map(
+      ([agency, carrierHRF, modelPart]): [
+        string,
+        Device["udiCarrier"],
+        [string, string][],
+      ] => [
+        `the full identifier alone when it holds another carrier's model part, as ${agency} writes it`,
+        [{ carrierHRF }, { deviceIdentifier: modelPart }],
+        [["Unique device identifier", carrierHRF]],
+      ],
+    ),
+    [
+      "the full identifier alone when its own model part is written in a form of its own",
+      [{ carrierHRF: "SAMPLE-7-1001", deviceIdentifier: "SAMPLE-7" }],
+      [["Unique device identifier", "SAMPLE-7-1001"]],
+    ],
   ])("shows as identifiers %s", (_case, udiCarrier, identifiers) => {
     expect(
       summarize({ udiCarrier }).device?.rowDetails.map(({ label, value }) => [

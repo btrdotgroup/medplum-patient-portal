@@ -1,6 +1,6 @@
 # 0007. Authentication
 
-Status: Accepted; sending no reCAPTCHA token superseded by [0036](0036-recaptcha-on-sign-up.md); extended by [0037](0037-password-reset.md), which decides password recovery
+Status: Accepted; sending no reCAPTCHA token superseded by [0036](0036-recaptcha-on-sign-up.md); extended by [0037](0037-password-reset.md), which decides password recovery, and [0047](0047-requests-end-with-their-session.md), which decides what a late answer may change
 Date: 2026-11-03
 
 ## Context
@@ -25,7 +25,7 @@ Source: Medplum's [Authentication Decision Guide](https://www.medplum.com/docs/d
 - Medplum, not the app, decides who may sign in.
 - The SDK keeps the session in browser storage and restores it on reload. The app shows its loading screen only while that first restore runs, waiting on `getProfileAsync` rather than `loading`. A session that cannot be restored, because it expired or the server cannot be reached, leaves the patient on the sign-in page.
 - While a sign-in is in progress, the sign-in page stays on screen, so an error at any step is shown. A sign-in that fails after the password is accepted leaves no session behind.
-- Sign out with `signOut`, which revokes the token on the server. The session ends on this device even when the server cannot be reached to revoke it.
+- Sign out with `signOut`, which revokes the token on the server. The session ends on this device even when the server cannot be reached to revoke it. An answer that arrives after sign-out changes nothing: the portal ends every open request with the session that sent it ([0047](0047-requests-end-with-their-session.md)).
 - No refresh token is requested, so a session lasts as long as Medplum's access token, one hour by default. After that the patient signs in again.
 - Not supported: multi-factor authentication, email verification and choosing between several memberships. When Medplum asks for one of these steps, the app says that the account needs a sign-in step the portal does not support.
 - A person creates their own account on "Create your account", linked from the sign-in page: a first name, a last name, an email and a password. The portal calls `startNewUser` and `startNewPatient`, then signs the person in with the code as sign-in does, and the public route guard takes them to Home.

@@ -18,6 +18,13 @@ import type {
   HealthRecordSummary,
 } from "./health-record-summary";
 
+const MODEL_PART_PATTERNS = [
+  /\(01\)(\d{14})/,
+  /^01(\d{14})/,
+  /^\+([^/]+)/,
+  /^=\/([^=]+)/,
+];
+
 const listDistinct = (values: string[]): string[] => [
   ...new Set(values.filter(Boolean)),
 ];
@@ -25,16 +32,24 @@ const listDistinct = (values: string[]): string[] => [
 const listConceptNames = (concepts: CodeableConcept[] = []): string[] =>
   listDistinct(concepts.map(nameCodeableConcept));
 
+const findModelPart = (uniqueIdentifier: string): string | undefined =>
+  MODEL_PART_PATTERNS.map(
+    (pattern) => pattern.exec(uniqueIdentifier)?.[1],
+  ).find(Boolean);
+
 const listIdentifiers = ({ udiCarrier = [] }: Device): DeviceDetail[] => {
   const uniqueIdentifiers = listDistinct(
     udiCarrier.map(({ carrierHRF }) => carrierHRF ?? ""),
   );
   const modelIdentifiers = listDistinct(
-    udiCarrier.map(({ deviceIdentifier }) => deviceIdentifier ?? ""),
+    udiCarrier.map(({ carrierHRF = "", deviceIdentifier = "" }) =>
+      carrierHRF.includes(deviceIdentifier) ? "" : deviceIdentifier,
+    ),
   ).filter(
     (modelIdentifier) =>
-      !uniqueIdentifiers.some((uniqueIdentifier) =>
-        uniqueIdentifier.includes(modelIdentifier),
+      !uniqueIdentifiers.some(
+        (uniqueIdentifier) =>
+          findModelPart(uniqueIdentifier) === modelIdentifier,
       ),
   );
   return [

@@ -3,12 +3,12 @@ import {
   escapeSearchValue,
   formatSearchQuery,
   getReferenceString,
-  MedplumClient,
   OperationOutcomeError,
   Operator,
   type AccessPolicyInteraction,
   type Filter,
   type IncludeTarget,
+  type MedplumClient,
   type MedplumRequestOptions,
   type SearchRequest,
   type WithId,
@@ -45,6 +45,7 @@ import {
 } from "../../types";
 import { replaceStorageItem } from "../../utilities";
 import { replaceUnexpectedFailureResponses } from "./failure-response";
+import SessionBoundMedplumClient from "./session-bound-medplum-client";
 
 interface NewestFirstSearch {
   dateParameter: string;
@@ -105,7 +106,7 @@ export default class MedplumService {
 
   static createMedplumClient(): MedplumClient {
     MedplumService.moveStoredSessionUnderPrefix();
-    return new MedplumClient({
+    return new SessionBoundMedplumClient({
       baseUrl: configuration.medplumServerAddress,
       storagePrefix: constant.MEDPLUM_STORAGE_PREFIX,
     });

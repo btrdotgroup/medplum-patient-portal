@@ -38,11 +38,14 @@ export const endSession = (medplum: MockClient) =>
 export const readAddress = ({ state: { location } }: Router) =>
   `${location.pathname}${location.search}${location.hash}`;
 
-export const createMedplumAccessToken = (secondsUntilExpiry: number) =>
+export const createMedplumAccessToken = (
+  secondsUntilExpiry: number,
+  loginIdentifier = "synthetic-login",
+) =>
   [
     { alg: "none" },
     {
-      login_id: "synthetic-login",
+      login_id: loginIdentifier,
       exp: Math.floor(Date.now() / 1000) + secondsUntilExpiry,
     },
   ]
@@ -64,8 +67,11 @@ export const answerSignIn = (
   });
 };
 
-export const fillSignInForm = async (user: User) => {
-  await user.type(await screen.findByTestId("email"), "patient@example.com");
+export const fillSignInForm = async (
+  user: User,
+  email = "patient@example.com",
+) => {
+  await user.type(await screen.findByTestId("email"), email);
   await user.type(screen.getByTestId("password"), "password");
   await user.click(screen.getByTestId("sign-in"));
 };

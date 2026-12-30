@@ -3,7 +3,7 @@ import {
   getReferenceString,
   type WithId,
 } from "@medplum/core";
-import type { Consent, Patient } from "@medplum/fhirtypes";
+import type { Consent } from "@medplum/fhirtypes";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -19,21 +19,12 @@ import {
   REFERENCE_HISTORY_SEGMENT,
   RESOURCE_TYPE,
 } from "../../constants/fhir";
-import { assertValidResource } from "../../test-medplum";
+import { assertValidResource, createPatient } from "../../test-medplum";
 import { showDatesInTimeZone } from "../../test-time-zone";
 import {
   summarizeFamilyMembers,
   summarizeRequests,
 } from "./family-member-summary";
-
-const createPatient = (
-  identifier: string,
-  name: Patient["name"],
-): WithId<Patient> => ({
-  resourceType: RESOURCE_TYPE.PATIENT,
-  id: identifier,
-  name,
-});
 
 const account = createPatient("synthetic-account", [
   { given: ["Eleanor"], family: "Synthetic" },
