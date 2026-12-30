@@ -5,6 +5,7 @@ import { describeActiveCarePlans, summarizeCarePlan } from "./care-plan-text";
 import { findContainedResource } from "./contained-resource";
 import { describeCount, describeMinutes } from "./count-text";
 import { joinDetails, omitRepeatedDetail } from "./detail-line";
+import { listDeviceNames, nameDevice } from "./device-name";
 import {
   describeAccess,
   findAccessConsent,
@@ -88,9 +89,11 @@ export {
   isTimeUnit,
   joinDetails,
   keepReturnLocation,
+  listDeviceNames,
   nameAccountOwner,
   nameAllergyIntolerance,
   nameCodeableConcept,
+  nameDevice,
   nameRecordReference,
   nameReference,
   nameTimeUnit,

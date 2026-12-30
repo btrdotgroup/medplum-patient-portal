@@ -5,10 +5,12 @@ import BookingService from "./booking/booking.service";
 import CarePlanService from "./care-plan/care-plan.service";
 import CareTeamService from "./care-team/care-team.service";
 import ConditionService from "./condition/condition.service";
+import DeviceService from "./device/device.service";
 import DiagnosticReportService from "./diagnostic-report/diagnostic-report.service";
 import FamilyCareService from "./family-care/family-care.service";
 import FamilyMemberHistoryService from "./family-member-history/family-member-history.service";
 import GoalService from "./goal/goal.service";
+import HealthRecordAccessService from "./health-record-access/health-record-access.service";
 import ImmunizationService from "./immunization/immunization.service";
 import MedicationRequestService from "./medication-request/medication-request.service";
 import MedplumService from "./medplum/medplum.service";
@@ -27,10 +29,12 @@ export {
   CarePlanService,
   CareTeamService,
   ConditionService,
+  DeviceService,
   DiagnosticReportService,
   FamilyCareService,
   FamilyMemberHistoryService,
   GoalService,
+  HealthRecordAccessService,
   ImmunizationService,
   MedicationRequestService,
   MedplumService,

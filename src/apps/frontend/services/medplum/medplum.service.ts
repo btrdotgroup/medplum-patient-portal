@@ -28,6 +28,8 @@ import {
   BUNDLE_TYPE,
   RESOURCE_TYPE,
   SEARCH_ENTRY_MODE,
+  SEARCH_FILTER_OPERATOR,
+  SEARCH_FILTER_PARAMETER,
   SEARCH_PARAMETER,
   SEARCH_TOTAL,
   SEARCH_VALUE_SEPARATOR,
@@ -76,6 +78,8 @@ interface PageWithIncludedResources<PageResource> {
   includedResources: WithId<Resource>[];
   page: SearchPage<PageResource>;
 }
+
+const QUOTED_CHARACTERS_TO_ESCAPE = /["\\]/g;
 
 const PROFILE_REFRESHED_EVENT = "profileRefreshed";
 
@@ -428,6 +432,30 @@ export default class MedplumService {
         ]
       : [];
     return [...MedplumService.toSourceFilters(recordFilter), ...textFilters];
+  }
+
+  protected static toAnyParameterFilters(
+    { text }: RecordFilter,
+    textSearchParameters: string[],
+  ): Filter[] {
+    const escapedText = escapeSearchValue(text).replaceAll(
+      QUOTED_CHARACTERS_TO_ESCAPE,
+      String.raw`\$&`,
+    );
+    return text
+      ? [
+          {
+            code: SEARCH_FILTER_PARAMETER,
+            operator: Operator.EQUALS,
+            value: textSearchParameters
+              .map(
+                (searchParameter) =>
+                  `${searchParameter} ${SEARCH_FILTER_OPERATOR.CONTAINS} "${escapedText}"`,
+              )
+              .join(` ${SEARCH_FILTER_OPERATOR.OR} `),
+          },
+        ]
+      : [];
   }
 
   protected static toSourceFilters({

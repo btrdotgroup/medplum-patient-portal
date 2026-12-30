@@ -13,6 +13,7 @@ import type {
   Annotation,
   Bundle,
   Condition,
+  Device,
   FamilyMemberHistory,
   FamilyMemberHistoryCondition,
   Immunization,
@@ -50,6 +51,8 @@ import {
   CODE_SYSTEM,
   CONDITION_CLINICAL_STATUS,
   CONDITION_VERIFICATION_STATUS,
+  DEVICE_NAME_TYPE,
+  DEVICE_STATUS,
   FAMILY_MEMBER_HISTORY_STATUS,
   IDENTIFIER_SYSTEM,
   IMMUNIZATION_STATUS,
@@ -74,8 +77,9 @@ import routes, {
 import {
   AllergyIntoleranceProvider,
   ConditionProvider,
-  FamilyMemberHistoryAccessProvider,
+  DeviceProvider,
   FamilyMemberHistoryProvider,
+  HealthRecordAccessProvider,
   ImmunizationProvider,
   ObservationProvider,
   PatientProvider,
@@ -84,6 +88,7 @@ import {
 } from "../../providers";
 import {
   addListedOrganizations,
+  buildPolicyWithout,
   codeFrom,
   createAllergyIntolerance,
   createRecordSources,
@@ -95,7 +100,6 @@ import {
   mapleDental,
   networkFailure,
   oakDermatology,
-  policyWithoutFamilyHistory,
   portalPolicy,
   readSearchRequest,
   RECEIVED_AT,
@@ -136,11 +140,13 @@ const renderHealthRecords = (
               <ProcedureProvider>
                 <ImmunizationProvider>
                   <ObservationProvider>
-                    <FamilyMemberHistoryAccessProvider>
+                    <HealthRecordAccessProvider>
                       <FamilyMemberHistoryProvider>
-                        <HealthRecords />
+                        <DeviceProvider>
+                          <HealthRecords />
+                        </DeviceProvider>
                       </FamilyMemberHistoryProvider>
-                    </FamilyMemberHistoryAccessProvider>
+                    </HealthRecordAccessProvider>
                   </ObservationProvider>
                 </ImmunizationProvider>
               </ProcedureProvider>
@@ -331,6 +337,19 @@ const createFamilyMemberHistory = (
     ...overrides,
   });
 
+const createDevice = (
+  medplum: MockClient,
+  type: string,
+  overrides: Partial<Device> = {},
+): Promise<Device> =>
+  medplum.createResource<Device>({
+    resourceType: RESOURCE_TYPE.DEVICE,
+    status: DEVICE_STATUS.ACTIVE,
+    patient: homer,
+    type: { text: type },
+    ...overrides,
+  });
+
 const showDatesInChicago = () => {
   vi.stubEnv("TZ", "America/Chicago");
   onTestFinished(() => {
@@ -430,6 +449,7 @@ describe("Health records", () => {
       "Immunizations",
       "Measurements",
       "Family history",
+      "Devices",
     ]);
     expect(
       screen.getByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-tab`),
@@ -1561,6 +1581,13 @@ describe("Health records", () => {
     ).toHaveTextContent(
       "No family history availableFamily health history is separate from the people authorized to use your account. No family history information has been shared.",
     );
+    expect(
+      await within(
+        await openTab(user, HEALTH_RECORDS_TAB.DEVICES.key),
+      ).findByTestId(`${HEALTH_RECORDS_TAB.DEVICES.key}-empty`),
+    ).toHaveTextContent(
+      "No devices availableNo implanted or prescribed device information has been shared.",
+    );
   });
 
   it("titles each empty tab with a level 2 heading under the page's title, inside the status a screen reader announces", async () => {
@@ -1575,6 +1602,7 @@ describe("Health records", () => {
       ["immunizations", "No immunizations available"],
       ["measurements", "No measurements available"],
       [HEALTH_RECORDS_TAB.FAMILY_HISTORY.key, "No family history available"],
+      [HEALTH_RECORDS_TAB.DEVICES.key, "No devices available"],
     ]) {
       const panel = await openTab(user, tabKey);
       const status = within(panel).getByTestId(`${tabKey}-status`);
@@ -1989,6 +2017,9 @@ describe("Health records", () => {
     await within(
       await openTab(user, HEALTH_RECORDS_TAB.FAMILY_HISTORY.key),
     ).findByTestId(`${HEALTH_RECORDS_TAB.FAMILY_HISTORY.key}-empty`);
+    await within(
+      await openTab(user, HEALTH_RECORDS_TAB.DEVICES.key),
+    ).findByTestId(`${HEALTH_RECORDS_TAB.DEVICES.key}-empty`);
 
     expect(
       new Set(search.mock.calls.map(([resourceType]) => resourceType)),
@@ -2000,14 +2031,13 @@ describe("Health records", () => {
         RESOURCE_TYPE.IMMUNIZATION,
         RESOURCE_TYPE.OBSERVATION,
         RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+        RESOURCE_TYPE.DEVICE,
         RESOURCE_TYPE.LIST,
       ]),
     );
     for (const [resourceType, query, options] of search.mock.calls) {
       expect(options).toEqual(expect.objectContaining({ cache: "reload" }));
-      const searchRequest = parseSearchRequest(
-        `${resourceType}${String(query)}`,
-      );
+      const searchRequest = readSearchRequest(medplum, resourceType, query);
       const searchParameterNames = [
         ...(searchRequest.filters ?? []).map(({ code }) => code),
         ...(searchRequest.sortRules ?? []).map(({ code }) => code),
@@ -4726,164 +4756,627 @@ describe("Health records, family history", () => {
       screen.queryByTestId("health-records-error"),
     ).not.toBeInTheDocument();
   });
+});
+
+describe("Health records, devices", () => {
+  const { key: devicesKey } = HEALTH_RECORDS_TAB.DEVICES;
+  const devicesPath = `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.TAB}=${devicesKey}`;
+  const pacemakerIdentifier = "(01)09506000134352(10)SAMPLE42(21)1001";
+
+  const createMoreDevicesThanOnePage = async (medplum: MockClient) => {
+    const deviceNames = Array.from(
+      { length: constant.SEARCH_PAGE_SIZE + 1 },
+      (_, index) => `Sensor ${String(index + 1).padStart(3, "0")}`,
+    );
+    for (const deviceName of deviceNames.toReversed()) {
+      await createDevice(medplum, deviceName);
+    }
+    return deviceNames;
+  };
+
+  const answerDevicePages = (
+    medplum: MockClient,
+    isPageReachable: (offset: number) => boolean = () => true,
+  ) =>
+    interceptSearches(medplum, async (search, resourceType, query) => {
+      if (resourceType !== RESOURCE_TYPE.DEVICE) {
+        return search();
+      }
+      const searchRequest = readSearchRequest(medplum, resourceType, query);
+      const { count = 0, offset = 0 } = searchRequest;
+      if (!isPageReachable(offset)) {
+        throw networkFailure();
+      }
+      const devicePage = await search();
+      const nextOffset = offset + count;
+      const nextPage = medplum.fhirSearchUrl(
+        resourceType,
+        formatSearchQuery({ ...searchRequest, offset: nextOffset }),
+      );
+      return {
+        ...devicePage,
+        link:
+          nextOffset < (devicePage.total ?? 0)
+            ? [
+                {
+                  relation: BUNDLE_LINK_RELATION.NEXT,
+                  url: nextPage.toString(),
+                },
+              ]
+            : [],
+      };
+    });
+
+  const openFirstDevice = async (panel: HTMLElement) => {
+    await userEvent
+      .setup()
+      .click(
+        (await within(panel).findAllByTestId(`${devicesKey}-record-view`))[0],
+      );
+    return screen.findByTestId("health-record-dialog");
+  };
+
+  it("lists each device by name, with its unique device identifier only where the clinic recorded one, the clinic and the status", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [pineFamilyClinic]);
+    includeListedOrganizations(medplum);
+    const fromPine = { meta: { source: pineFamilyClinic.address } };
+    await createDevice(medplum, "Walking frame", {
+      ...fromPine,
+      status: undefined,
+    });
+    await createDevice(medplum, "Cardiac pacemaker", {
+      ...fromPine,
+      udiCarrier: [{ carrierHRF: pacemakerIdentifier }],
+    });
+    await createDevice(medplum, "Insulin pump", {
+      ...fromPine,
+      status: DEVICE_STATUS.INACTIVE,
+    });
+
+    renderHealthRecords(medplum, devicesPath);
+    const panel = screen.getByTestId(`${devicesKey}-panel`);
+
+    await waitFor(() =>
+      expect(listRecordTexts(panel, devicesKey)).toEqual([
+        `Cardiac pacemakerUnique device identifier: ${pacemakerIdentifier}Pine Synthetic Family ClinicActiveView record`,
+        "Insulin pumpPine Synthetic Family ClinicInactiveView record",
+        "Walking framePine Synthetic Family ClinicView record",
+      ]),
+    );
+    expect(
+      within(panel).getAllByTestId(`${devicesKey}-record-device-detail`),
+    ).toHaveLength(1);
+  });
+
+  it("asks Medplum for the patient's own devices, leaving out what was entered in error, in an order that keeps its pages apart", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const search = vi.spyOn(medplum, "search");
+
+    renderHealthRecords(medplum, devicesPath);
+    await screen.findByTestId(`${devicesKey}-empty`);
+
+    const [[resourceType, query]] = search.mock.calls.filter(
+      ([searchedResourceType]) => searchedResourceType === RESOURCE_TYPE.DEVICE,
+    );
+    const { filters, sortRules } = readSearchRequest(
+      medplum,
+      resourceType,
+      query,
+    );
+    expect(filters).toEqual([
+      {
+        code: SEARCH_PARAMETER.PATIENT,
+        operator: Operator.EQUALS,
+        value: getReferenceString(HomerSimpson),
+      },
+      {
+        code: SEARCH_PARAMETER.STATUS,
+        operator: Operator.NOT,
+        value: DEVICE_STATUS.ENTERED_IN_ERROR,
+      },
+    ]);
+    expect(sortRules?.map(({ code }) => code)).toEqual([SEARCH_PARAMETER.ID]);
+  });
+
+  it("leaves out a device entered in error, another patient's, and one that names no patient, and keeps one with no status", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const otherPatient = await medplum.createResource<Patient>({
+      resourceType: RESOURCE_TYPE.PATIENT,
+      name: [{ given: ["Harper"], family: "Synthetic" }],
+    });
+    await createDevice(medplum, "Hearing aid", { status: undefined });
+    await createDevice(medplum, "Knee implant", {
+      status: DEVICE_STATUS.UNKNOWN,
+    });
+    await createDevice(medplum, "Mistaken pacemaker", {
+      status: DEVICE_STATUS.ENTERED_IN_ERROR,
+    });
+    await createDevice(medplum, "Harper's insulin pump", {
+      patient: createReference(otherPatient),
+    });
+    await createDevice(medplum, "Clinic's scanner", { patient: undefined });
+    answerAsServer(medplum);
+
+    renderHealthRecords(medplum, devicesPath);
+    const list = await screen.findByTestId(`${devicesKey}-list`);
+
+    expect(listRecordTitles(list, devicesKey)).toEqual([
+      "Hearing aid",
+      "Knee implant",
+    ]);
+  });
+
+  it("orders devices by the name each row shows, whichever of its names was recorded first", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createDevice(medplum, "walking frame");
+    await createDevice(medplum, "Cardiac pacemaker", {
+      deviceName: [
+        { name: "AAA-100", type: DEVICE_NAME_TYPE.MODEL_NAME },
+        { name: "My pacemaker", type: DEVICE_NAME_TYPE.USER_FRIENDLY_NAME },
+      ],
+    });
+    await createDevice(medplum, "Hearing aid");
+
+    renderHealthRecords(medplum, devicesPath);
+    const list = await screen.findByTestId(`${devicesKey}-list`);
+
+    expect(listRecordTitles(list, devicesKey)).toEqual([
+      "Hearing aid",
+      "My pacemaker",
+      "walking frame",
+    ]);
+  });
+
+  it("opens a device in a dialog with its identifier, type, other names, safety, maker's numbers, the clinic's notes, the reasons for its status and the clinic, and no date", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    showDatesInChicago();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createRecordSources(medplum, [pineFamilyClinic]);
+    includeListedOrganizations(medplum);
+    await createDevice(medplum, "Cardiac pacemaker", {
+      meta: { source: pineFamilyClinic.address },
+      status: DEVICE_STATUS.INACTIVE,
+      statusReason: [{ text: "Battery replaced" }, { text: "Lead moved" }],
+      udiCarrier: [{ carrierHRF: pacemakerIdentifier }],
+      deviceName: [
+        { name: "SDR-7", type: DEVICE_NAME_TYPE.MODEL_NAME },
+        { name: "Sample Pacer", type: DEVICE_NAME_TYPE.USER_FRIENDLY_NAME },
+      ],
+      safety: [{ text: "MR Conditional" }],
+      manufacturer: "Sample Cardiac Devices",
+      modelNumber: "SDR7",
+      lotNumber: "SAMPLE42",
+      serialNumber: "1001",
+      note: [{ text: "Left side of the chest." }],
+    });
+
+    renderHealthRecords(medplum, devicesPath);
+    const panel = screen.getByTestId(`${devicesKey}-panel`);
+    await waitFor(() =>
+      expect(
+        within(panel).getByTestId(`${devicesKey}-record`),
+      ).toHaveTextContent(pineFamilyClinic.name),
+    );
+    const dialog = await openFirstDevice(panel);
+
+    expect(dialog).toHaveAccessibleName("Sample Pacer");
+    expect(within(dialog).getByTestId("health-record-status").textContent).toBe(
+      "Inactive",
+    );
+    expect(listStatusReasons(dialog)).toEqual([
+      "Reason: Battery replaced",
+      "Reason: Lead moved",
+    ]);
+    expect(listNoteTexts(dialog)).toEqual(["Left side of the chest."]);
+    expect(
+      within(dialog).getByTestId("health-record-details").textContent,
+    ).toBe(
+      `PatientHomer SimpsonUnique device identifier${pacemakerIdentifier}TypeCardiac pacemakerOther namesSDR-7SafetyMR ConditionalManufacturerSample Cardiac DevicesModel numberSDR7Lot numberSAMPLE42Serial number1001SourcePine Synthetic Family ClinicReceivedOctober 28, 2026 · 4:10 PM Central Time`,
+    );
+  });
+
+  it("shows no empty field in the record of a device with only a type", async () => {
+    receiveRecordsAt(RECEIVED_AT);
+    showDatesInChicago();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createDevice(medplum, "Walking frame", { status: undefined });
+
+    renderHealthRecords(medplum, devicesPath);
+    const dialog = await openFirstDevice(
+      screen.getByTestId(`${devicesKey}-panel`),
+    );
+
+    expect(
+      within(dialog).queryByTestId("health-record-status"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(dialog).getByTestId("health-record-details").textContent,
+    ).toBe(
+      "PatientHomer SimpsonReceivedOctober 28, 2026 · 4:10 PM Central Time",
+    );
+  });
+
+  it("writes an identifier in one piece, which a screen reader reads as one", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createDevice(medplum, "Cardiac pacemaker", {
+      udiCarrier: [{ carrierHRF: pacemakerIdentifier }],
+    });
+
+    renderHealthRecords(medplum, devicesPath);
+    const row = await screen.findByTestId(`${devicesKey}-record-device-detail`);
+
+    expect(Array.from(row.childNodes, ({ nodeValue }) => nodeValue)).toEqual([
+      `Unique device identifier: ${pacemakerIdentifier}`,
+    ]);
+  });
+
+  it("tells two devices of the same name apart on their rows and in their buttons' names", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createDevice(medplum, "Hip implant", { serialNumber: "1001" });
+    await createDevice(medplum, "Hip implant", { modelNumber: "HX-2" });
+    await createDevice(medplum, "Insulin pump", { serialNumber: "1003" });
+
+    renderHealthRecords(medplum, devicesPath);
+    const list = await screen.findByTestId(`${devicesKey}-list`);
+
+    expect(listRecordTexts(list, devicesKey).toSorted()).toEqual([
+      "Hip implantModel number: HX-2ActiveView record",
+      "Hip implantSerial number: 1001ActiveView record",
+      "Insulin pumpActiveView record",
+    ]);
+    expect(
+      within(list)
+        .getAllByTestId(`${devicesKey}-record-view`)
+        .map((button) => button.getAttribute("aria-label"))
+        .toSorted(),
+    ).toEqual([
+      "View record: Hip implant · Model number HX-2",
+      "View record: Hip implant · Serial number 1001",
+      "View record: Insulin pump",
+    ]);
+  });
+
+  it("lists only the chosen source's devices, at the source's address", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const pine = await createClinic(medplum, pineFamilyClinic);
+    const oak = await createClinic(medplum, oakDermatology);
+    await listClinics(medplum, [pine, oak]);
+    await createDevice(medplum, "Cardiac pacemaker", {
+      meta: { source: pineFamilyClinic.address },
+    });
+    await createDevice(medplum, "Insulin pump", {
+      meta: { source: oakDermatology.address },
+    });
+    const search = answerAsServer(medplum);
+    renderHealthRecords(medplum, devicesPath);
+    const panel = screen.getByTestId(`${devicesKey}-panel`);
+    await within(panel).findByTestId(`${devicesKey}-list`);
+
+    await chooseRecordSource(user, pineFamilyClinic.name);
+
+    await waitFor(() =>
+      expect(listRecordTitles(panel, devicesKey)).toEqual([
+        "Cardiac pacemaker",
+      ]),
+    );
+
+    await chooseRecordSource(user, oakDermatology.name);
+
+    await waitFor(() =>
+      expect(listRecordTitles(panel, devicesKey)).toEqual(["Insulin pump"]),
+    );
+    expect(
+      listFilterValues(
+        medplum,
+        search,
+        RESOURCE_TYPE.DEVICE,
+        isSourceFilter,
+      ).filter((value) => value !== undefined),
+    ).toEqual(
+      expect.arrayContaining([
+        escapeSearchValue(pineFamilyClinic.address),
+        escapeSearchValue(oakDermatology.address),
+      ]),
+    );
+  });
+
+  it("finds a device by any part of any of its names or of its type, ignoring case", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createDevice(medplum, "Cardiac pacemaker", {
+      deviceName: [
+        { name: "Sample Pacer", type: DEVICE_NAME_TYPE.USER_FRIENDLY_NAME },
+        { name: "SDR-7", type: DEVICE_NAME_TYPE.MODEL_NAME },
+      ],
+    });
+    await createDevice(medplum, "Insulin pump");
+    answerAsServer(medplum);
+    renderHealthRecords(medplum, devicesPath);
+    const panel = screen.getByTestId(`${devicesKey}-panel`);
+    await within(panel).findByTestId(`${devicesKey}-list`);
+
+    for (const [text, title] of [
+      ["sdr", "Sample Pacer"],
+      ["INSULIN", "Insulin pump"],
+      ["pacemaker", "Sample Pacer"],
+    ]) {
+      await searchRecords(user, text);
+
+      await waitFor(() =>
+        expect(listRecordTitles(panel, devicesKey)).toEqual([title]),
+      );
+    }
+
+    await searchRecords(user, "zzz");
+
+    expect(
+      await within(panel).findByTestId(`${devicesKey}-no-match`),
+    ).toBeInTheDocument();
+  });
 
   it.each([
-    ["All records", routes.HEALTH_RECORDS],
-    ["the tab's own address", familyHistoryPath],
+    ["the lot number in its full identifier", "sample42", "Cardiac pacemaker"],
+    ["the part that names the model", "m320", "Insulin pump"],
+  ])("finds a device by %s, ignoring case", async (_, text, title) => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createDevice(medplum, "Cardiac pacemaker", {
+      udiCarrier: [{ carrierHRF: pacemakerIdentifier }],
+    });
+    await createDevice(medplum, "Insulin pump", {
+      udiCarrier: [{ deviceIdentifier: "M320SAMPLE1" }],
+    });
+    answerAsServer(medplum);
+
+    renderHealthRecords(
+      medplum,
+      `${devicesPath}&${ROUTE_SEARCH_PARAMETER.SEARCH}=${text}`,
+    );
+    const list = await screen.findByTestId(`${devicesKey}-list`);
+
+    expect(listRecordTitles(list, devicesKey)).toEqual([title]);
+  });
+
+  it("lists more devices than one page together, by name, with nothing more to ask for", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const deviceNames = await createMoreDevicesThanOnePage(medplum);
+    answerDevicePages(medplum);
+
+    renderHealthRecords(medplum, devicesPath);
+    const list = await screen.findByTestId(`${devicesKey}-list`);
+
+    expect(listRecordTitles(list, devicesKey)).toEqual(deviceNames);
+    expect(screen.queryByTestId(`${devicesKey}-more`)).not.toBeInTheDocument();
+    expect(screen.getByTestId(`${devicesKey}-status`).textContent).toBe(
+      `${deviceNames.length} records shown`,
+    );
+  });
+
+  it.each([
+    ["the first page", 0],
+    ["a later page", constant.SEARCH_PAGE_SIZE],
   ])(
-    "shows no Family history tab and asks nothing about it on %s until the account's access policy lets it be searched",
-    async (_, path) => {
+    "shows an error and marks Devices when %s could not be read, and lists every device once the patient tries again",
+    async (_, failingOffset) => {
+      const user = userEvent.setup();
       const medplum = new MockClient({ profile: HomerSimpson });
-      await createCondition(medplum, "Eczema", "2026-10-20");
-      await createFamilyMemberHistory(medplum, "Mother", "2026-09-14");
-      const getAccessPolicy = vi
-        .spyOn(medplum, "getAccessPolicy")
-        .mockReturnValue(policyWithoutFamilyHistory);
-      const search = vi.spyOn(medplum, "search");
-      const listSearchedTypes = () =>
-        search.mock.calls.map(([resourceType]) => resourceType);
-
-      renderHealthRecords(medplum, path);
-
-      const allRecords = await screen.findByTestId(
-        `${ALL_HEALTH_RECORDS_TAB.key}-list`,
+      const deviceNames = await createMoreDevicesThanOnePage(medplum);
+      let isReachable = false;
+      answerDevicePages(
+        medplum,
+        (offset) => isReachable || offset !== failingOffset,
       );
+
+      renderHealthRecords(medplum, devicesPath);
+      const panel = screen.getByTestId(`${devicesKey}-panel`);
+
       expect(
-        screen.getByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-tab`),
-      ).toHaveAttribute("aria-selected", "true");
-      expect(listRecordTitles(allRecords, ALL_HEALTH_RECORDS_TAB.key)).toEqual([
-        "Eczema",
-      ]);
+        await screen.findByTestId("health-records-error"),
+      ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
       expect(
-        screen.queryByTestId(`${familyHistoryKey}-tab`),
+        within(panel).getByTestId(`${devicesKey}-unavailable`),
+      ).toHaveTextContent("Could not load");
+      expect(
+        within(panel).queryByTestId(`${devicesKey}-list`),
       ).not.toBeInTheDocument();
+      isReachable = true;
+      await user.click(
+        within(screen.getByTestId("health-records-error-retry")).getByRole(
+          "button",
+        ),
+      );
+
+      expect(
+        listRecordTitles(
+          await within(panel).findByTestId(`${devicesKey}-list`),
+          devicesKey,
+        ),
+      ).toEqual(deviceNames);
       expect(
         screen.queryByTestId("health-records-error"),
       ).not.toBeInTheDocument();
-      expect(listSearchedTypes()).toContain(RESOURCE_TYPE.CONDITION);
-      expect(listSearchedTypes()).not.toContain(
-        RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+    },
+  );
+});
+
+describe.each([
+  {
+    kindTab: HEALTH_RECORDS_TAB.DEVICES,
+    resourceType: RESOURCE_TYPE.DEVICE,
+    titlesOnceAllowed: ["Eczema", "Insulin pump"],
+    createRecord: (medplum: MockClient) =>
+      createDevice(medplum, "Insulin pump"),
+  },
+  {
+    kindTab: HEALTH_RECORDS_TAB.FAMILY_HISTORY,
+    resourceType: RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+    titlesOnceAllowed: ["Mother", "Eczema"],
+    createRecord: (medplum: MockClient) =>
+      createFamilyMemberHistory(medplum, "Mother", "2026-10-21"),
+  },
+])(
+  "Health records, whether the access policy allows $kindTab.title",
+  ({
+    createRecord,
+    kindTab: { key: kindKey },
+    resourceType,
+    titlesOnceAllowed,
+  }) => {
+    const kindPath = `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.TAB}=${kindKey}`;
+    const policyWithoutKind = buildPolicyWithout(resourceType);
+
+    it.each([
+      ["All records", routes.HEALTH_RECORDS],
+      ["the tab's own address", kindPath],
+    ])(
+      "shows no tab for it and asks nothing about it on %s until the account's access policy lets it be searched",
+      async (_, path) => {
+        const medplum = new MockClient({ profile: HomerSimpson });
+        await createCondition(medplum, "Eczema", "2026-10-20");
+        await createRecord(medplum);
+        const getAccessPolicy = vi
+          .spyOn(medplum, "getAccessPolicy")
+          .mockReturnValue(policyWithoutKind);
+        const search = vi.spyOn(medplum, "search");
+        const listSearchedTypes = () =>
+          search.mock.calls.map(
+            ([searchedResourceType]) => searchedResourceType,
+          );
+
+        renderHealthRecords(medplum, path);
+
+        const allRecords = await screen.findByTestId(
+          `${ALL_HEALTH_RECORDS_TAB.key}-list`,
+        );
+        expect(
+          screen.getByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-tab`),
+        ).toHaveAttribute("aria-selected", "true");
+        expect(
+          listRecordTitles(allRecords, ALL_HEALTH_RECORDS_TAB.key),
+        ).toEqual(["Eczema"]);
+        expect(screen.queryByTestId(`${kindKey}-tab`)).not.toBeInTheDocument();
+        expect(
+          screen.queryByTestId("health-records-error"),
+        ).not.toBeInTheDocument();
+        expect(listSearchedTypes()).toContain(RESOURCE_TYPE.CONDITION);
+        expect(listSearchedTypes()).not.toContain(resourceType);
+
+        getAccessPolicy.mockReturnValue(portalPolicy);
+        act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+
+        expect(screen.getByTestId(`${kindKey}-tab`)).toBeInTheDocument();
+        await waitFor(() =>
+          expect(listSearchedTypes()).toContain(resourceType),
+        );
+      },
+    );
+
+    it.each([
+      ["its own tab", kindPath, kindKey],
+      ["All records", routes.HEALTH_RECORDS, ALL_HEALTH_RECORDS_TAB.key],
+    ])(
+      "closes its record opened from %s, and lets the page scroll again, once a policy stops allowing it, and does not open it again when the policy allows it again",
+      async (_, path, tabKey) => {
+        const user = userEvent.setup();
+        const medplum = new MockClient({ profile: HomerSimpson });
+        await createRecord(medplum);
+        const getAccessPolicy = vi
+          .spyOn(medplum, "getAccessPolicy")
+          .mockReturnValue(portalPolicy);
+        const refreshProfileUnder = (accessPolicy: typeof portalPolicy) => {
+          getAccessPolicy.mockReturnValue(accessPolicy);
+          act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+        };
+        renderHealthRecords(medplum, path);
+        await user.click(await screen.findByTestId(`${tabKey}-record-view`));
+        const dialog = await screen.findByTestId("health-record-dialog");
+        expect(
+          within(dialog).getByTestId("health-record-details"),
+        ).toBeInTheDocument();
+
+        expect(document.body).toHaveStyle({ overflow: "hidden" });
+
+        refreshProfileUnder(policyWithoutKind);
+
+        expect(
+          screen.queryByTestId("health-record-dialog"),
+        ).not.toBeInTheDocument();
+        expect(document.body).not.toHaveStyle({ overflow: "hidden" });
+
+        refreshProfileUnder(portalPolicy);
+
+        expect(await screen.findByTestId(`${kindKey}-tab`)).toBeInTheDocument();
+        expect(
+          screen.queryByTestId("health-record-dialog"),
+        ).not.toBeInTheDocument();
+      },
+    );
+
+    it("keeps the record of another kind open when a policy stops allowing it", async () => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createCondition(medplum, "Eczema", "2026-10-20");
+      const getAccessPolicy = vi
+        .spyOn(medplum, "getAccessPolicy")
+        .mockReturnValue(portalPolicy);
+      renderHealthRecords(medplum, routes.HEALTH_RECORDS);
+      await user.click(
+        await screen.findByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-record-view`),
+      );
+      const dialog = await screen.findByTestId("health-record-dialog");
+
+      getAccessPolicy.mockReturnValue(policyWithoutKind);
+      act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+
+      expect(screen.queryByTestId(`${kindKey}-tab`)).not.toBeInTheDocument();
+      expect(dialog).toHaveAccessibleName("Eczema");
+      expect(
+        within(dialog).getByTestId("health-record-details"),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps the records already listed on All records while it loads after a policy starts to allow it", async () => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createCondition(medplum, "Eczema", "2026-10-20");
+      await createRecord(medplum);
+      const getAccessPolicy = vi
+        .spyOn(medplum, "getAccessPolicy")
+        .mockReturnValue(policyWithoutKind);
+      const kindAnswer = createDeferred();
+      const search = answerAsServer(medplum, (searchedResourceType) =>
+        searchedResourceType === resourceType
+          ? kindAnswer.promise
+          : Promise.resolve(),
+      );
+      renderHealthRecords(medplum, routes.HEALTH_RECORDS);
+      const list = await screen.findByTestId(
+        `${ALL_HEALTH_RECORDS_TAB.key}-list`,
       );
 
       getAccessPolicy.mockReturnValue(portalPolicy);
       act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
-
-      expect(screen.getByTestId(`${familyHistoryKey}-tab`)).toBeInTheDocument();
       await waitFor(() =>
-        expect(listSearchedTypes()).toContain(
-          RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+        expect(
+          search.mock.calls.map(
+            ([searchedResourceType]) => searchedResourceType,
+          ),
+        ).toContain(resourceType),
+      );
+
+      expect(list).toBeInTheDocument();
+      expect(listRecordTitles(list, ALL_HEALTH_RECORDS_TAB.key)).toEqual([
+        "Eczema",
+      ]);
+      kindAnswer.resolve();
+      await waitFor(() =>
+        expect(listRecordTitles(list, ALL_HEALTH_RECORDS_TAB.key)).toEqual(
+          titlesOnceAllowed,
         ),
       );
-    },
-  );
-
-  it.each([
-    ["its own tab", familyHistoryPath, familyHistoryKey],
-    ["All records", routes.HEALTH_RECORDS, ALL_HEALTH_RECORDS_TAB.key],
-  ])(
-    "closes a relative's record opened from %s, and lets the page scroll again, once a policy stops allowing family history, and does not open it again when the policy allows it again",
-    async (_, path, tabKey) => {
-      const user = userEvent.setup();
-      const medplum = new MockClient({ profile: HomerSimpson });
-      await createFamilyMemberHistory(medplum, "Mother", "2026-09-14");
-      const getAccessPolicy = vi
-        .spyOn(medplum, "getAccessPolicy")
-        .mockReturnValue(portalPolicy);
-      const refreshProfileUnder = (accessPolicy: typeof portalPolicy) => {
-        getAccessPolicy.mockReturnValue(accessPolicy);
-        act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
-      };
-      renderHealthRecords(medplum, path);
-      await user.click(await screen.findByTestId(`${tabKey}-record-view`));
-      const dialog = await screen.findByTestId("health-record-dialog");
-      expect(
-        within(dialog).getByTestId("health-record-details"),
-      ).toBeInTheDocument();
-
-      expect(document.body).toHaveStyle({ overflow: "hidden" });
-
-      refreshProfileUnder(policyWithoutFamilyHistory);
-
-      expect(
-        screen.queryByTestId("health-record-dialog"),
-      ).not.toBeInTheDocument();
-      expect(document.body).not.toHaveStyle({ overflow: "hidden" });
-
-      refreshProfileUnder(portalPolicy);
-
-      expect(
-        await screen.findByTestId(`${familyHistoryKey}-tab`),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByTestId("health-record-dialog"),
-      ).not.toBeInTheDocument();
-    },
-  );
-
-  it("keeps the record of another kind open when a policy stops allowing family history", async () => {
-    const user = userEvent.setup();
-    const medplum = new MockClient({ profile: HomerSimpson });
-    await createCondition(medplum, "Eczema", "2026-10-20");
-    const getAccessPolicy = vi
-      .spyOn(medplum, "getAccessPolicy")
-      .mockReturnValue(portalPolicy);
-    renderHealthRecords(medplum, routes.HEALTH_RECORDS);
-    await user.click(
-      await screen.findByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-record-view`),
-    );
-    const dialog = await screen.findByTestId("health-record-dialog");
-
-    getAccessPolicy.mockReturnValue(policyWithoutFamilyHistory);
-    act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
-
-    expect(
-      screen.queryByTestId(`${familyHistoryKey}-tab`),
-    ).not.toBeInTheDocument();
-    expect(dialog).toHaveAccessibleName("Eczema");
-    expect(
-      within(dialog).getByTestId("health-record-details"),
-    ).toBeInTheDocument();
-  });
-
-  it("keeps the records already listed on All records while family history loads after a policy starts to allow it", async () => {
-    const medplum = new MockClient({ profile: HomerSimpson });
-    await createCondition(medplum, "Eczema", "2026-10-20");
-    await createFamilyMemberHistory(medplum, "Mother", "2026-10-21");
-    const getAccessPolicy = vi
-      .spyOn(medplum, "getAccessPolicy")
-      .mockReturnValue(policyWithoutFamilyHistory);
-    const familyHistoryAnswer = createDeferred();
-    const search = answerAsServer(medplum, (resourceType) =>
-      resourceType === RESOURCE_TYPE.FAMILY_MEMBER_HISTORY
-        ? familyHistoryAnswer.promise
-        : Promise.resolve(),
-    );
-    renderHealthRecords(medplum, routes.HEALTH_RECORDS);
-    const list = await screen.findByTestId(
-      `${ALL_HEALTH_RECORDS_TAB.key}-list`,
-    );
-
-    getAccessPolicy.mockReturnValue(portalPolicy);
-    act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
-    await waitFor(() =>
-      expect(search.mock.calls.map(([resourceType]) => resourceType)).toContain(
-        RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
-      ),
-    );
-
-    expect(list).toBeInTheDocument();
-    expect(listRecordTitles(list, ALL_HEALTH_RECORDS_TAB.key)).toEqual([
-      "Eczema",
-    ]);
-    familyHistoryAnswer.resolve();
-    await waitFor(() =>
-      expect(listRecordTitles(list, ALL_HEALTH_RECORDS_TAB.key)).toEqual([
-        "Mother",
-        "Eczema",
-      ]),
-    );
-  });
-});
+    });
+  },
+);
 
 describe("Health records, all records", () => {
   const fromOak = { meta: { source: oakDermatology.address } };
@@ -4917,6 +5410,10 @@ describe("Health records, all records", () => {
     await createFamilyMemberHistory(medplum, "Mother", "2023-09-14", {
       ...fromPine,
       condition: [{ code: { text: "Type 2 diabetes" } }],
+    });
+    await createDevice(medplum, "Insulin pump", {
+      ...fromPine,
+      udiCarrier: [{ deviceIdentifier: "M320SAMPLE1" }],
     });
     await createCondition(medplum, "Old injury", undefined, fromPine);
   };
@@ -4960,11 +5457,13 @@ describe("Health records, all records", () => {
       "Skin biopsy",
       "Mother",
       "Old injury",
+      "Insulin pump",
     ]);
     expect(
       search.mock.calls
         .filter(
           ([resourceType, query]) =>
+            resourceType === RESOURCE_TYPE.DEVICE ||
             readSearchRequest(medplum, resourceType, query).filters?.find(
               ({ operator }) => operator === Operator.MISSING,
             )?.value === String(false),
@@ -4975,6 +5474,7 @@ describe("Health records, all records", () => {
       [
         RESOURCE_TYPE.ALLERGY_INTOLERANCE,
         RESOURCE_TYPE.CONDITION,
+        RESOURCE_TYPE.DEVICE,
         RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
         RESOURCE_TYPE.IMMUNIZATION,
         RESOURCE_TYPE.OBSERVATION,
@@ -4982,6 +5482,7 @@ describe("Health records, all records", () => {
       ].sort(),
     );
     const allRecordTexts = listRecordTexts(panel, ALL_HEALTH_RECORDS_TAB.key);
+    expect(allRecordTexts.at(-1)).toContain("Device identifier: M320SAMPLE1");
     const kindRecordTexts: (string | null)[] = [];
     for (const tabKey of kindTabKeys) {
       const kindPanel = await openTab(user, tabKey);
@@ -5044,6 +5545,9 @@ describe("Health records, all records", () => {
       "2026-10-26",
       { status: FAMILY_MEMBER_HISTORY_STATUS.ENTERED_IN_ERROR },
     );
+    await createDevice(medplum, "Pacemaker, entered by mistake", {
+      status: DEVICE_STATUS.ENTERED_IN_ERROR,
+    });
     answerAsServer(medplum);
 
     const { panel } = await renderAllRecords(medplum);
@@ -5092,6 +5596,9 @@ describe("Health records, all records", () => {
       "2026-10-26",
       { patient: otherPatient },
     );
+    await createDevice(medplum, "Another patient's pacemaker", {
+      patient: otherPatient,
+    });
     answerAsServer(medplum);
 
     const { panel } = await renderAllRecords(medplum);
@@ -5171,9 +5678,13 @@ describe("Health records, all records", () => {
     }
   });
 
-  it.each(["mother", "diabetes"])(
-    "finds a relative among every kind of record by searching for %s",
-    async (text) => {
+  it.each([
+    ["a relative", "mother", "Mother"],
+    ["a relative", "diabetes", "Mother"],
+    ["a device", "insulin", "Insulin pump"],
+  ])(
+    "finds %s among every kind of record by searching for %s",
+    async (_, text, title) => {
       const medplum = new MockClient({ profile: HomerSimpson });
       await createRecordOfEveryKind(medplum);
       answerAsServer(medplum);
@@ -5188,7 +5699,7 @@ describe("Health records, all records", () => {
           await screen.findByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-list`),
           ALL_HEALTH_RECORDS_TAB.key,
         ),
-      ).toEqual(["Mother"]);
+      ).toEqual([title]);
     },
   );
 
@@ -5199,6 +5710,7 @@ describe("Health records, all records", () => {
     [HEALTH_RECORDS_TAB.IMMUNIZATIONS.key, "Influenza vaccine", 2],
     [HEALTH_RECORDS_TAB.MEASUREMENTS.key, "Blood pressure", 0],
     [HEALTH_RECORDS_TAB.FAMILY_HISTORY.key, "Mother", 5],
+    [HEALTH_RECORDS_TAB.DEVICES.key, "Insulin pump", 7],
   ])(
     "opens a record from %s with the same details as on its own tab",
     async (tabKey, title, positionInAllRecords) => {
@@ -5424,7 +5936,7 @@ describe("Health records, all records", () => {
         everyTitle,
       ),
     );
-    expect(everyTitle).toHaveLength(7);
+    expect(everyTitle).toHaveLength(8);
     expect(getSearchBox()).toHaveValue("");
     expect(getSearchBox()).toHaveFocus();
   });

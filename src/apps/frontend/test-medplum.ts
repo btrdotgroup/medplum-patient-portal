@@ -75,12 +75,14 @@ import {
 
 export const portalPolicy = patientAccessPolicy as AccessPolicy;
 
-export const policyWithoutFamilyHistory: AccessPolicy = {
+export const buildPolicyWithout = (
+  leftOutResourceType: ResourceType,
+): AccessPolicy => ({
   ...portalPolicy,
   resource: portalPolicy.resource?.filter(
-    ({ resourceType }) => resourceType !== RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+    ({ resourceType }) => resourceType !== leftOutResourceType,
   ),
-};
+});
 
 export const bookingPolicy: AccessPolicy = {
   ...portalPolicy,
@@ -409,11 +411,16 @@ const listCodeNames = (
   resource: Resource,
   searchParameterName: string,
 ): string[] =>
-  (listSearchedValues(resource, searchParameterName) as CodeableConcept[])
-    .flatMap(({ coding = [], text }) => [
-      text,
-      ...coding.map(({ display }) => display),
-    ])
+  (
+    listSearchedValues(resource, searchParameterName) as (
+      CodeableConcept | string
+    )[]
+  )
+    .flatMap((value) =>
+      typeof value === "string"
+        ? [value]
+        : [value.text, ...(value.coding ?? []).map(({ display }) => display)],
+    )
     .filter((name): name is string => Boolean(name))
     .map((name) => name.toLowerCase());
 

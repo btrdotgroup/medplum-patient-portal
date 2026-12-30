@@ -15,6 +15,8 @@ import type {
   ConsentPolicy,
   ConsentProvision,
   ContactPoint,
+  Device,
+  DeviceDeviceName,
   DiagnosticReport,
   ElementDefinitionType,
   FamilyMemberHistory,
@@ -48,6 +50,7 @@ export const RESOURCE_TYPE = {
   CARE_TEAM: "CareTeam",
   CONDITION: "Condition",
   CONSENT: "Consent",
+  DEVICE: "Device",
   DIAGNOSTIC_REPORT: "DiagnosticReport",
   DOCUMENT_REFERENCE: "DocumentReference",
   FAMILY_MEMBER_HISTORY: "FamilyMemberHistory",
@@ -169,6 +172,22 @@ export const DIAGNOSTIC_REPORT_STATUS = {
   REGISTERED: "registered",
   UNKNOWN: "unknown",
 } as const satisfies Record<string, DiagnosticReport["status"]>;
+
+export const DEVICE_STATUS = {
+  ACTIVE: "active",
+  ENTERED_IN_ERROR: "entered-in-error",
+  INACTIVE: "inactive",
+  UNKNOWN: "unknown",
+} as const satisfies Record<string, Device["status"]>;
+
+export const DEVICE_NAME_TYPE = {
+  MANUFACTURER_NAME: "manufacturer-name",
+  MODEL_NAME: "model-name",
+  OTHER: "other",
+  PATIENT_REPORTED_NAME: "patient-reported-name",
+  UDI_LABEL_NAME: "udi-label-name",
+  USER_FRIENDLY_NAME: "user-friendly-name",
+} as const satisfies Record<string, DeviceDeviceName["type"]>;
 
 export const FAMILY_MEMBER_HISTORY_STATUS = {
   COMPLETED: "completed",
@@ -312,6 +331,8 @@ export const CODE_SYSTEM = {
     "http://terminology.hl7.org/CodeSystem/condition-ver-status",
   CONFIDENTIALITY: "http://terminology.hl7.org/CodeSystem/v3-Confidentiality",
   CONSENT_SCOPE: "http://terminology.hl7.org/CodeSystem/consentscope",
+  DEVICE_STATUS_REASON:
+    "http://terminology.hl7.org/CodeSystem/device-status-reason",
   DIAGNOSTIC_SERVICE_SECTION: "http://terminology.hl7.org/CodeSystem/v2-0074",
   GOAL_ACHIEVEMENT: "http://terminology.hl7.org/CodeSystem/goal-achievement",
   HISTORY_ABSENT_REASON:
@@ -331,6 +352,32 @@ export const CODE_SYSTEM = {
     "http://terminology.hl7.org/CodeSystem/v3-GTSAbbreviation",
   UNIFIED_CODE_FOR_UNITS_OF_MEASURE: "http://unitsofmeasure.org",
 } as const;
+
+export const DEVICE_STATUS_REASON = {
+  HARDWARE_DISCONNECTED: {
+    system: CODE_SYSTEM.DEVICE_STATUS_REASON,
+    code: "hw-discon",
+    display: "Hardware Disconnected",
+  },
+  OFF: {
+    system: CODE_SYSTEM.DEVICE_STATUS_REASON,
+    code: "off",
+    display: "Off",
+  },
+} as const satisfies Record<string, Coding>;
+
+export const DEVICE_TYPE = {
+  DENTAL_IMPLANT_ABUTMENT: {
+    system: CODE_SYSTEM.SNOMED_CLINICAL_TERMS,
+    code: "1373572004",
+    display: "Dental implant abutment",
+  },
+  DENTAL_IMPLANT_SYSTEM: {
+    system: CODE_SYSTEM.SNOMED_CLINICAL_TERMS,
+    code: "468993001",
+    display: "Dental implant system",
+  },
+} as const satisfies Record<string, Coding>;
 
 export const CONSENT_CODING = {
   OPT_IN: { system: CODE_SYSTEM.ACT_CODE, code: "OPTIN", display: "opt-in" },
@@ -618,6 +665,7 @@ export const SEARCH_PARAMETER = {
   CLINICAL_STATUS: "clinical-status",
   CODE: "code",
   DATE: "date",
+  DEVICE_NAME: "device-name",
   EMAIL: "email",
   END: "end",
   ENTITY: "entity",
@@ -642,6 +690,8 @@ export const SEARCH_PARAMETER = {
   START_DATE: "start-date",
   STATUS: "status",
   SUBJECT: "subject",
+  UDI_CARRIER: "udi-carrier",
+  UDI_DEVICE_IDENTIFIER: "udi-di",
   USER: "user",
   VACCINE_CODE: "vaccine-code",
   VERIFICATION_STATUS: "verification-status",
@@ -850,6 +900,10 @@ export const PATIENT_RECORD_SEARCHES = [
   },
   {
     resourceType: RESOURCE_TYPE.CONDITION,
+    patientParameter: SEARCH_PARAMETER.PATIENT,
+  },
+  {
+    resourceType: RESOURCE_TYPE.DEVICE,
     patientParameter: SEARCH_PARAMETER.PATIENT,
   },
   {

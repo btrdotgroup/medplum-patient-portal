@@ -75,6 +75,7 @@ export const HEALTH_RECORDS_TAB = {
   IMMUNIZATIONS: { key: "immunizations", title: "Immunizations" },
   MEASUREMENTS: { key: "measurements", title: "Measurements" },
   FAMILY_HISTORY: { key: "family-history", title: "Family history" },
+  DEVICES: { key: "devices", title: "Devices" },
 } as const;
 
 export type HealthRecordsKindTab =

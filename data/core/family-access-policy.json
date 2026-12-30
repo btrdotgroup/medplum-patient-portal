@@ -28,6 +28,11 @@
       "interaction": ["search"]
     },
     {
+      "resourceType": "Device",
+      "criteria": "Device?patient=%patient&_security:not=http://terminology.hl7.org/CodeSystem/v3-Confidentiality|R&_security:not=http://terminology.hl7.org/CodeSystem/v3-Confidentiality|V",
+      "interaction": ["search"]
+    },
+    {
       "resourceType": "DiagnosticReport",
       "criteria": "DiagnosticReport?patient=%patient&_security:not=http://terminology.hl7.org/CodeSystem/v3-Confidentiality|R&_security:not=http://terminology.hl7.org/CodeSystem/v3-Confidentiality|V",
       "interaction": ["search"]

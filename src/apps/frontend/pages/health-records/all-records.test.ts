@@ -35,6 +35,7 @@ const summarizeTitle = (
   author: "",
   date: "",
   dateTime,
+  device: null,
   identifier: `${resourceType}/${title}`,
   notes: [],
   reactions: [],

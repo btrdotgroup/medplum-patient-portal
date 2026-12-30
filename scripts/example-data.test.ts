@@ -23,6 +23,7 @@ import type {
   CarePlan,
   CareTeam,
   Condition,
+  Device,
   FamilyMemberHistory,
   Immunization,
   List,
@@ -47,6 +48,7 @@ import {
   CARE_TEAM_STATUS,
   CONDITION_CLINICAL_STATUS,
   CONTACT_POINT_SYSTEM,
+  DEVICE_STATUS,
   FAMILY_MEMBER_HISTORY_STATUS,
   IDENTIFIER_SYSTEM,
   IMMUNIZATION_STATUS,
@@ -458,6 +460,21 @@ describe("Eleanor Walsh's example data", () => {
         onsetAge?.code,
       ]),
     ).toEqual([["Type 2 diabetes", 52, TIMING_PERIOD_UNIT.YEAR]]);
+  });
+
+  it("records her dental implant, as Maple Dental wrote it down, with an identifier that agrees with its lot and serial numbers", () => {
+    const devices = resources.filter((resource) =>
+      isResource<Device>(resource, RESOURCE_TYPE.DEVICE),
+    ) as Device[];
+
+    expect(devices).toHaveLength(1);
+    const [implant] = devices;
+    expect(implant.meta?.source).toBe("https://fhir.maple-dental.example");
+    expect(implant.status).toBe(DEVICE_STATUS.ACTIVE);
+    expect(implant.type?.text).toBe("Dental implant");
+    expect(implant.udiCarrier?.map(({ carrierHRF }) => carrierHRF)).toEqual([
+      `(01)${implant.udiCarrier?.[0].deviceIdentifier}(10)${implant.lotNumber}(21)${implant.serialNumber}`,
+    ]);
   });
 
   it("should record the care review as the prototype shows it, four weeks later: from Oak Dermatology, on December 1, 2026 at 10:30 AM Central, scheduled, with Dr. Mira Chen at 120 Example Lane, Austin, TX, and with its preparation", () => {

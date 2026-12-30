@@ -46,6 +46,7 @@ import type {
   ListConditionsParameters,
 } from "./condition";
 import type { DemoPatient } from "./demo-patient";
+import type { DevicePage, DeviceSearch, ListDevicesParameters } from "./device";
 import type {
   DiagnosticReportKind,
   DiagnosticReportPage,
@@ -162,6 +163,8 @@ export {
   type ConditionSearch,
   type CreateFamilyCareRequestParameters,
   type DemoPatient,
+  type DevicePage,
+  type DeviceSearch,
   type DiagnosticReportKind,
   type DiagnosticReportPage,
   type DiagnosticReportSearch,
@@ -187,6 +190,7 @@ export {
   type ListCarePlansParameters,
   type ListCareTeamsParameters,
   type ListConditionsParameters,
+  type ListDevicesParameters,
   type ListDiagnosticReportsParameters,
   type ListFamilyCareConsentsParameters,
   type ListFamilyMemberHistoriesParameters,

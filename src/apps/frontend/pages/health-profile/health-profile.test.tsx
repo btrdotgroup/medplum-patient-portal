@@ -59,7 +59,7 @@ import {
   AppointmentProvider,
   BookingAccessProvider,
   CarePlanProvider,
-  FamilyMemberHistoryAccessProvider,
+  HealthRecordAccessProvider,
   MedicationRequestProvider,
   PatientProvider,
   RecordSourceProvider,
@@ -78,6 +78,7 @@ import {
 } from "../../test-load-status";
 import {
   addListedOrganizations,
+  buildPolicyWithout,
   codeFrom,
   createAllergyIntolerance,
   createCarePlan,
@@ -92,7 +93,6 @@ import {
   mapleDental,
   networkFailure,
   oakDermatology,
-  policyWithoutFamilyHistory,
   portalPolicy,
   RECEIVED_AT,
   receiveRecordsAt,
@@ -122,13 +122,13 @@ const createConfirmedAllergyIntolerance = (
   });
 
 const healthProfileWithItsProviders = (
-  <FamilyMemberHistoryAccessProvider>
+  <HealthRecordAccessProvider>
     <MedicationRequestProvider>
       <AllergyIntoleranceProvider>
         <HealthProfile />
       </AllergyIntoleranceProvider>
     </MedicationRequestProvider>
-  </FamilyMemberHistoryAccessProvider>
+  </HealthRecordAccessProvider>
 );
 
 const renderRoutes = (
@@ -1297,6 +1297,7 @@ describe("Health profile", () => {
       "Immunizations",
       "Measurements",
       "Family history",
+      "Devices",
     ]);
     for (const tabKey of [
       "conditions",
@@ -1305,6 +1306,7 @@ describe("Health profile", () => {
       "immunizations",
       "measurements",
       HEALTH_RECORDS_TAB.FAMILY_HISTORY.key,
+      HEALTH_RECORDS_TAB.DEVICES.key,
     ]) {
       const link = within(healthHistory).getByTestId(
         `health-history-${tabKey}`,
@@ -1317,27 +1319,33 @@ describe("Health profile", () => {
     ).toBeInTheDocument();
   });
 
-  it("links to family history only while the account's access policy lets it be searched", async () => {
-    const medplum = new MockClient({ profile: HomerSimpson });
-    const getAccessPolicy = vi
-      .spyOn(medplum, "getAccessPolicy")
-      .mockReturnValue(policyWithoutFamilyHistory);
-    const familyHistoryLink = `health-history-${HEALTH_RECORDS_TAB.FAMILY_HISTORY.key}`;
+  it.each([
+    [HEALTH_RECORDS_TAB.DEVICES, RESOURCE_TYPE.DEVICE],
+    [HEALTH_RECORDS_TAB.FAMILY_HISTORY, RESOURCE_TYPE.FAMILY_MEMBER_HISTORY],
+  ])(
+    "links to $title only while the account's access policy lets it be searched",
+    async ({ key }, resourceType) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const getAccessPolicy = vi
+        .spyOn(medplum, "getAccessPolicy")
+        .mockReturnValue(buildPolicyWithout(resourceType));
 
-    renderHealthProfile(medplum);
+      renderHealthProfile(medplum);
 
-    expect(
-      await screen.findByTestId(
-        `health-history-${HEALTH_RECORDS_TAB.MEASUREMENTS.key}`,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByTestId(familyHistoryLink)).not.toBeInTheDocument();
+      const healthHistory = await screen.findByTestId("health-history");
+      const kindCount = Object.keys(HEALTH_RECORDS_TAB).length;
+      expect(healthHistory.children).toHaveLength(kindCount - 1);
+      expect(
+        screen.queryByTestId(`health-history-${key}`),
+      ).not.toBeInTheDocument();
 
-    getAccessPolicy.mockReturnValue(portalPolicy);
-    act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
+      getAccessPolicy.mockReturnValue(portalPolicy);
+      act(() => medplum.dispatchEvent({ type: "profileRefreshed" }));
 
-    expect(screen.getByTestId(familyHistoryLink)).toBeInTheDocument();
-  });
+      expect(healthHistory.children).toHaveLength(kindCount);
+      expect(screen.getByTestId(`health-history-${key}`)).toBeInTheDocument();
+    },
+  );
 });
 
 describe("Health profile, where the record comes from", () => {

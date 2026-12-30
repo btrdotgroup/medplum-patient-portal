@@ -1,19 +1,24 @@
 import { deepEquals } from "@medplum/core";
 import { useState } from "react";
 
-import { useFamilyMemberHistoryAccessContext } from "../../contexts";
+import { useHealthRecordAccessContext } from "../../contexts";
 import type { Nullable } from "../../types";
 import type { HealthRecordSummary } from "./health-record-summary";
 
 const useViewedRecord = (listedRecords: HealthRecordSummary[]) => {
-  const { isFamilyHistoryAllowed } = useFamilyMemberHistoryAccessContext();
+  const { areDevicesAllowed, isFamilyHistoryAllowed } =
+    useHealthRecordAccessContext();
   const [openedRecord, setOpenedRecord] =
     useState<Nullable<HealthRecordSummary>>(null);
   const [isRecordOpen, setIsRecordOpen] = useState(false);
+  const isAboutDevice = openedRecord !== null && openedRecord.device !== null;
   const isAboutRelative =
     openedRecord !== null && openedRecord.relative !== null;
 
-  if (isAboutRelative && !isFamilyHistoryAllowed) {
+  if (
+    (isAboutDevice && !areDevicesAllowed) ||
+    (isAboutRelative && !isFamilyHistoryAllowed)
+  ) {
     setOpenedRecord(null);
     setIsRecordOpen(false);
   }

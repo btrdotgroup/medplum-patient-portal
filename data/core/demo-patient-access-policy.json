@@ -33,6 +33,11 @@
       "interaction": ["search"]
     },
     {
+      "resourceType": "Device",
+      "criteria": "Device?patient=%patient",
+      "interaction": ["search"]
+    },
+    {
       "resourceType": "DiagnosticReport",
       "criteria": "DiagnosticReport?patient=%patient",
       "interaction": ["search"]

@@ -26,18 +26,21 @@ import {
 } from "./care-plan.context";
 import { CareTeamContext, useCareTeamContext } from "./care-team.context";
 import { ConditionContext, useConditionContext } from "./condition.context";
+import { DeviceContext, useDeviceContext } from "./device.context";
 import {
   DiagnosticReportContext,
   useDiagnosticReportContext,
 } from "./diagnostic-report.context";
 import { FamilyCareContext, useFamilyCareContext } from "./family-care.context";
 import {
-  FamilyMemberHistoryAccessContext,
   FamilyMemberHistoryContext,
-  useFamilyMemberHistoryAccessContext,
   useFamilyMemberHistoryContext,
 } from "./family-member-history.context";
 import { GoalContext, useGoalContext } from "./goal.context";
+import {
+  HealthRecordAccessContext,
+  useHealthRecordAccessContext,
+} from "./health-record-access.context";
 import {
   ImmunizationContext,
   useImmunizationContext,
@@ -77,11 +80,12 @@ export {
   CarePlanListContext,
   CareTeamContext,
   ConditionContext,
+  DeviceContext,
   DiagnosticReportContext,
   FamilyCareContext,
-  FamilyMemberHistoryAccessContext,
   FamilyMemberHistoryContext,
   GoalContext,
+  HealthRecordAccessContext,
   ImmunizationContext,
   InactivityContext,
   MedicationRequestContext,
@@ -101,11 +105,12 @@ export {
   useCarePlanListContext,
   useCareTeamContext,
   useConditionContext,
+  useDeviceContext,
   useDiagnosticReportContext,
   useFamilyCareContext,
-  useFamilyMemberHistoryAccessContext,
   useFamilyMemberHistoryContext,
   useGoalContext,
+  useHealthRecordAccessContext,
   useImmunizationContext,
   useInactivityContext,
   useMedicationRequestContext,

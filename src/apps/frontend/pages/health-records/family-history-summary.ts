@@ -248,6 +248,7 @@ const summarizeFamilyMemberHistory = (
   author: "",
   date: formatRecordDate(familyMemberHistory.date),
   dateTime: familyMemberHistory.date,
+  device: null,
   identifier: getReferenceString(familyMemberHistory),
   notes: familyMemberHistory.note?.map(summarizeNote) ?? [],
   reactions: [],
