@@ -372,6 +372,22 @@ describe("A sign-in that Medplum refuses", () => {
     expectSignedOut(medplum);
   });
 
+  it("says why when Medplum refuses the session after a failed first try", async () => {
+    const { medplum, server } = await startServer();
+    server.holdRequests(isPath(REQUEST_PATH.TOKEN));
+    const outcome = Promise.allSettled([signInAs(medplum, liam)]);
+    await vi.waitFor(() => expect(server.heldRequests).toHaveLength(1));
+
+    server.heldRequests[0].answer(answerWith(503, {}));
+    await vi.waitFor(() => expect(server.heldRequests).toHaveLength(2));
+    server.heldRequests[1].answer(refuseToken("Synthetic reason"));
+
+    expect(await outcome).toMatchObject([
+      { reason: { message: "Failed to fetch tokens: Synthetic reason" } },
+    ]);
+    expectSignedOut(medplum);
+  });
+
   it("leaves a session that another tab has started since", async () => {
     const { medplum, server } = await startServer();
     server.storeSession(eleanor);

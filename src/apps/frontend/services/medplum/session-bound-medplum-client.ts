@@ -74,12 +74,11 @@ export default class SessionBoundMedplumClient extends MedplumClient {
     url: string,
     request: RequestInit,
   ): Promise<Response> {
-    if (request.signal) {
-      return fetch(url, request);
-    }
-    request.signal = this.readSessionSignal();
+    request.signal ??= this.readSessionSignal();
     const response = await fetch(url, request);
-    return response.ok ? response : keepReadableAfterSession(response);
+    return response.ok || url !== this.getTokenUrl()
+      ? response
+      : keepReadableAfterSession(response);
   }
 
   private readSessionSignal(): AbortSignal {
