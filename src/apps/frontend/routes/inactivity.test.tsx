@@ -24,6 +24,7 @@ import routes, { ROUTE_SEARCH_PARAMETER } from "../constants/routes";
 import "../pages/landing/landing.page";
 import { AuthenticationProvider } from "../providers";
 import { AuthenticationService } from "../services";
+import { demoPatient } from "../test-demo-patient";
 import { MINUTE_IN_MILLISECONDS, newPatient } from "../test-medplum";
 import { buildLinkPath } from "../test-password-reset";
 import { TestProviders } from "../test-providers";
@@ -43,27 +44,21 @@ import {
 } from "../test-sign-in";
 import { mockSignUp, SIGN_UP_DETAILS } from "../test-sign-up";
 import { FIRST_PAGE_WAIT } from "../test-timeouts";
+import type { DemoPatient } from "../types";
 import { ApplicationRoutes } from "./index";
 import { routeObjects } from "./route-objects";
 
-vi.mock("../configuration", () => ({
-  configuration: {
-    medplumServerAddress: "http://localhost:8103/",
-    medplumProjectIdentifier: "test-project",
-    isPasswordResetEnabled: true,
-    isSignUpEnabled: true,
-    demoPatients: [
-      {
-        name: "Eleanor Walsh",
-        journey: "Three clinics",
-        record: "Eczema care.",
-        sources: ["Oak Dermatology"],
-        email: "eleanor.walsh@example.com",
-        password: "synthetic-password",
-      },
-    ],
-  },
+const mockedConfiguration = vi.hoisted(() => ({
+  medplumServerAddress: "http://localhost:8103/",
+  medplumProjectIdentifier: "test-project",
+  isPasswordResetEnabled: true,
+  isSignUpEnabled: true,
+  demoPatients: [] as DemoPatient[],
 }));
+
+vi.mock("../configuration", () => ({ configuration: mockedConfiguration }));
+
+mockedConfiguration.demoPatients = [demoPatient];
 
 const WARNING_DELAY =
   (constant.INACTIVITY_SIGN_OUT_MINUTES - constant.INACTIVITY_WARNING_MINUTES) *

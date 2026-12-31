@@ -3,6 +3,7 @@ import {
   createReference,
   MedplumClient,
   OperationOutcomeError,
+  unauthorizedTokenExpired,
 } from "@medplum/core";
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -10,8 +11,16 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 import constant from "../../constants";
 import { RESOURCE_TYPE } from "../../constants/fhir";
 import { MINUTE_IN_MILLISECONDS, newPatient } from "../../test-medplum";
+import {
+  answerWith,
+  eleanor,
+  readPatientEmail,
+  REQUEST_PATH,
+  startMedplumServer,
+} from "../../test-medplum-server";
 import { answerSignIn, createMedplumAccessToken } from "../../test-sign-in";
 import { mockSignUp, SIGN_UP_DETAILS } from "../../test-sign-up";
+import MedplumService from "../medplum/medplum.service";
 import AuthenticationService from "./authentication.service";
 
 describe("AuthenticationService.signOut", () => {
@@ -289,5 +298,89 @@ describe("The time of the last activity", () => {
     expect(fetch.mock.calls.length).toBeGreaterThan(requestCount);
     expect(medplum.getProfile()).toEqual(HomerSimpson);
     expect(readLastActivity()).toBe(lastActivity);
+  });
+});
+
+const startHeldSignIn = async (
+  heldPath: typeof REQUEST_PATH.LOGIN | typeof REQUEST_PATH.TOKEN,
+) => {
+  onTestFinished(() => void vi.useRealTimers());
+  const server = startMedplumServer();
+  server.holdRequests(({ path }) => path === heldPath);
+  const medplum = MedplumService.createMedplumClient();
+  const signingIn = Promise.allSettled([
+    new AuthenticationService(medplum).signIn(
+      readPatientEmail(eleanor),
+      "synthetic-password",
+    ),
+  ]);
+  await vi.waitFor(() => expect(server.heldRequests).toHaveLength(1));
+  server.answerAtOnce();
+  const [{ answer }] = server.heldRequests;
+  const readRefusal = async (): Promise<unknown> => {
+    const [outcome] = await signingIn;
+    expect(medplum.getActiveLogin()).toBeUndefined();
+    return outcome.status === "rejected" ? outcome.reason : undefined;
+  };
+  return { answer, readRefusal };
+};
+
+const answerTokenIssuedAt = (issuedAt: number) =>
+  answerWith(200, {
+    access_token: createMedplumAccessToken(
+      HOUR_IN_MILLISECONDS / 1000,
+      "synthetic-login",
+      issuedAt,
+    ),
+    profile: createReference(eleanor),
+  });
+
+describe("A new token refused as expired", () => {
+  it("keeps Medplum's reason when its server refuses it", async () => {
+    const { answer, readRefusal } = await startHeldSignIn(REQUEST_PATH.TOKEN);
+
+    answer(answerWith(400, unauthorizedTokenExpired));
+
+    const refusal = await readRefusal();
+    expect(refusal).toBeInstanceOf(OperationOutcomeError);
+    expect(refusal).toHaveProperty("outcome", unauthorizedTokenExpired);
+  });
+
+  it.each([
+    {
+      cause: "the clock when the token was on its way for less than its hour",
+      secondsFast: 5,
+      secondsWaited: 3598,
+      message: constant.DEVICE_CLOCK_ERROR,
+    },
+    {
+      cause: "no clock when a right one reached the token's end on the way",
+      secondsFast: 0,
+      secondsWaited: 3599.5,
+      message: constant.DEFAULT_ERROR_MESSAGE,
+    },
+  ])("blames $cause", async ({ message, secondsFast, secondsWaited }) => {
+    const issuedAt = Date.parse("2026-12-31T10:00:00.600Z");
+    const pressedAt = issuedAt + secondsFast * 1000;
+    vi.setSystemTime(pressedAt);
+    const { answer, readRefusal } = await startHeldSignIn(REQUEST_PATH.TOKEN);
+
+    vi.setSystemTime(pressedAt + secondsWaited * 1000);
+    answer(answerTokenIssuedAt(issuedAt));
+
+    expect(await readRefusal()).toMatchObject({ message });
+  });
+
+  it("blames the clock when the hour passed before the token was asked for", async () => {
+    const pressedAt = Date.now() + 2 * HOUR_IN_MILLISECONDS;
+    vi.setSystemTime(pressedAt);
+    const { answer, readRefusal } = await startHeldSignIn(REQUEST_PATH.LOGIN);
+
+    vi.setSystemTime(pressedAt + HOUR_IN_MILLISECONDS);
+    answer();
+
+    expect(await readRefusal()).toMatchObject({
+      message: constant.DEVICE_CLOCK_ERROR,
+    });
   });
 });

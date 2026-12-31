@@ -1,5 +1,6 @@
 import {
   OperationOutcomeError,
+  unauthorizedTokenExpired,
   type NewUserRequest,
   type ProfileResource,
 } from "@medplum/core";
@@ -17,10 +18,47 @@ import { replaceStorageItem, writeLastActivity } from "../../utilities";
 import MedplumService from "../medplum/medplum.service";
 import RecaptchaService from "../recaptcha/recaptcha.service";
 
+const TOKEN_LIFETIME_IN_SECONDS = 60 * 60;
+const TOKEN_END_ROUNDING_IN_SECONDS = 1;
+const SHORTEST_TOKEN_LIFETIME_IN_MILLISECONDS =
+  (TOKEN_LIFETIME_IN_SECONDS - TOKEN_END_ROUNDING_IN_SECONDS) * 1000;
 const SIGN_OUT_TIME_LIMIT_IN_MILLISECONDS = 5 * 1000;
+
+class DeviceClockError extends AsynchronousOperationError {}
 
 const isAborted = (thrown: unknown): boolean =>
   thrown instanceof DOMException && thrown.name === "AbortError";
+
+const createExchangeError = (
+  thrown: unknown,
+  exchangeStartedAt: number,
+): unknown => {
+  if (!(thrown instanceof OperationOutcomeError)) {
+    return thrown;
+  }
+  if (thrown.outcome === unauthorizedTokenExpired) {
+    const couldExpireOnTheWay =
+      Date.now() - exchangeStartedAt >= SHORTEST_TOKEN_LIFETIME_IN_MILLISECONDS;
+    return couldExpireOnTheWay
+      ? new AsynchronousOperationError(constant.DEFAULT_ERROR_MESSAGE)
+      : new DeviceClockError(constant.DEVICE_CLOCK_ERROR);
+  }
+  return thrown.cause
+    ? new AsynchronousOperationError(constant.DEFAULT_ERROR_MESSAGE, {
+        cause: thrown.cause,
+      })
+    : thrown;
+};
+
+const describeUnfinishedSignUp = (
+  thrown: unknown,
+): AsynchronousOperationError =>
+  thrown instanceof DeviceClockError
+    ? new AsynchronousOperationError(constant.INCOMPLETE_SIGN_UP_CLOCK_ERROR)
+    : AsynchronousOperationError.fromUnknown(
+        thrown,
+        constant.DEFAULT_ERROR_MESSAGE,
+      );
 
 export default class AuthenticationService extends MedplumService {
   private readonly recaptchaService = new RecaptchaService();
@@ -64,10 +102,7 @@ export default class AuthenticationService extends MedplumService {
     } catch (thrown) {
       throw new IncompleteSignUpError(
         loginIdentifier,
-        AsynchronousOperationError.fromUnknown(
-          thrown,
-          constant.DEFAULT_ERROR_MESSAGE,
-        ),
+        describeUnfinishedSignUp(thrown),
       );
     }
   };
@@ -206,6 +241,7 @@ export default class AuthenticationService extends MedplumService {
       );
     }
     writeLastActivity(requestedAt);
+    const exchangeStartedAt = Date.now();
     try {
       const profile = await this.medplumClient.processCode(code);
       localStorage.removeItem(constant.PATIENT_SIGN_OUT_STORAGE_KEY);
@@ -214,11 +250,7 @@ export default class AuthenticationService extends MedplumService {
       if (!isAborted(error)) {
         this.medplumClient.clear();
       }
-      throw error instanceof OperationOutcomeError && error.cause
-        ? new AsynchronousOperationError(constant.DEFAULT_ERROR_MESSAGE, {
-            cause: error.cause,
-          })
-        : error;
+      throw createExchangeError(error, exchangeStartedAt);
     }
   }
 }

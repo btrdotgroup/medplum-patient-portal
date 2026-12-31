@@ -29,6 +29,7 @@ export const REQUEST_PATH = {
   NEW_PATIENT: "/auth/newpatient",
   NEW_USER: "/auth/newuser",
   PROFILE: "/auth/me",
+  SET_PASSWORD: "/auth/setpassword",
   TOKEN: "/oauth2/token",
 } as const;
 
@@ -82,6 +83,7 @@ const createSessions = () => {
       const accessToken = createMedplumAccessToken(
         HOUR_IN_SECONDS,
         `synthetic-login-${startedSessionCount}`,
+        vi.getRealSystemTime(),
       );
       patientsByAccessToken.set(accessToken, patient);
       return {
