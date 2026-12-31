@@ -3368,6 +3368,96 @@ describe("Health records, procedures", () => {
     expect(dialog).not.toHaveTextContent("Completed");
   });
 
+  it("says in a procedure's record why it was not done, under its status, then each note in the clinic's order with who wrote it and when, and not in the list", async () => {
+    showDatesInChicago();
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createProcedure(medplum, "Patch testing", "2024-03-12", {
+      status: PROCEDURE_STATUS.NOT_DONE,
+      statusReason: { text: "Patient declined" },
+      note: [
+        {
+          authorReference: doctor,
+          time: "2024-03-12",
+          text: "Wants to discuss with family first.",
+        },
+        {
+          authorString: "Nurse Ana Synthetic",
+          time: "2024-03-14T03:30:00Z",
+          text: "Rebook in two weeks.",
+        },
+      ],
+    });
+
+    renderHealthRecords(medplum, "/health-records?tab=procedures");
+    const panel = screen.getByTestId("procedures-panel");
+    const row = await within(panel).findByTestId("procedures-record");
+    expect(row).toHaveTextContent(
+      /^Patch testingMarch 12, 2024Dr\. Mira SyntheticNot doneView record$/,
+    );
+    await user.click(within(row).getByTestId("procedures-record-view"));
+
+    const dialog = await screen.findByTestId("health-record-dialog");
+    expect(listStatusReasons(dialog)).toEqual(["Reason: Patient declined"]);
+    expect(listNoteTexts(dialog)).toEqual([
+      "Wants to discuss with family first.",
+      "Rebook in two weeks.",
+    ]);
+    expect(dialog).toHaveTextContent(
+      "Not doneReason: Patient declinedWants to discuss with family first.By Dr. Mira Synthetic, March 12, 2024Rebook in two weeks.By Nurse Ana Synthetic, March 13, 2024Patient",
+    );
+  });
+
+  it("shows the notes on a completed procedure with no reason line, keeping their line breaks", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const note = "Sample sent to pathology.\nStitches out in 10 days.";
+    await createProcedure(medplum, "Skin biopsy", "2024-03-12", {
+      note: [{ text: note }],
+    });
+
+    renderHealthRecords(medplum, "/health-records?tab=procedures");
+    await user.click(await screen.findByTestId("procedures-record-view"));
+
+    const dialog = await screen.findByTestId("health-record-dialog");
+    expect(listStatusReasons(dialog)).toEqual([]);
+    const [paragraph] = within(dialog).getAllByTestId("health-record-note");
+    expect(paragraph.textContent).toBe(note);
+    expect(paragraph).toHaveStyle({ whiteSpace: "pre-line" });
+  });
+
+  it("shows only the status of a procedure with neither a reason nor notes, also after one with both", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createProcedure(medplum, "Patch testing", "2024-03-13", {
+      status: PROCEDURE_STATUS.STOPPED,
+      statusReason: { text: "Patient felt unwell" },
+      note: [{ text: "Rebook in two weeks." }],
+    });
+    await createProcedure(medplum, "Skin biopsy", "2024-03-12");
+
+    renderHealthRecords(medplum, "/health-records?tab=procedures");
+    const [patchTesting, skinBiopsy] = await screen.findAllByTestId(
+      "procedures-record-view",
+    );
+    await user.click(patchTesting);
+    expect(await screen.findByTestId("health-record-dialog")).toHaveTextContent(
+      "StoppedReason: Patient felt unwellRebook in two weeks.Patient",
+    );
+    await user.click(screen.getByTestId("health-record-close"));
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("health-record-dialog"),
+      ).not.toBeInTheDocument(),
+    );
+    await user.click(skinBiopsy);
+
+    const dialog = await screen.findByTestId("health-record-dialog");
+    expect(listStatusReasons(dialog)).toEqual([]);
+    expect(listNoteTexts(dialog)).toEqual([]);
+    expect(dialog).toHaveTextContent("CompletedPatient");
+  });
+
   it("dates a procedure performed over a period by the day it started", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
