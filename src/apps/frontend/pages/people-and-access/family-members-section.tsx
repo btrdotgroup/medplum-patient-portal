@@ -18,6 +18,7 @@ const FamilyMembersContent: FC<FamilyMembersContentProperties> = ({
   familyMembers,
   hasAccessFailed,
   hasAnswers,
+  hasFailedAgain,
   isRequestAllowed,
   isRetrying,
   requests,
@@ -28,6 +29,7 @@ const FamilyMembersContent: FC<FamilyMembersContentProperties> = ({
   return (
     <>
       <RetryNotice
+        hasFailedAgain={hasFailedAgain}
         isRetrying={isRetrying}
         label="Family members error"
         message={hasAccessFailed ? ERROR_MESSAGE : null}

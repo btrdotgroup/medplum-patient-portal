@@ -15,19 +15,23 @@ const useRetryNotice = ({
   const failedRequests = requests.filter(({ error }) => error !== null);
   const failureMessage = failedRequests[0]?.error?.message ?? null;
   const [messageOnRetry, setMessageOnRetry] = useState(failureMessage);
-  const { isRetrying, retryWithFocus } = useFocusAfterRetry({
+  const { isRetrying, retryFailures, retryWithFocus } = useFocusAfterRetry({
     focusTargetReference,
     hasFailed: failureMessage !== null,
-    retry: () => Promise.allSettled(failedRequests.map(({ retry }) => retry())),
+    retries: failedRequests.map(({ retry }) => retry),
   });
   const message = isRetrying ? messageOnRetry : failureMessage;
+  const hasFailedAgain = failedRequests.some(
+    ({ error }) =>
+      retryFailures.includes(error) && error?.message === failureMessage,
+  );
 
   const retryWithNotice = async () => {
     setMessageOnRetry(message);
     await retryWithFocus();
   };
 
-  return { isRetrying, message, retry: retryWithNotice };
+  return { hasFailedAgain, isRetrying, message, retry: retryWithNotice };
 };
 
 export default useRetryNotice;

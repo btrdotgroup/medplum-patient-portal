@@ -21,7 +21,7 @@ const useFamilyMembers = () => {
   }, [listConsents]);
 
   const familyMembersHeadingReference = useRef<HTMLHeadingElement>(null);
-  const { isRetrying, message, retry } = useRetryNotice({
+  const { hasFailedAgain, isRetrying, message, retry } = useRetryNotice({
     focusTargetReference: familyMembersHeadingReference,
     requests: [
       { error: patientList.error, retry: listPatients },
@@ -41,6 +41,7 @@ const useFamilyMembers = () => {
     familyMembersHeadingReference,
     hasAccessFailed: message !== null,
     hasAnswers,
+    hasFailedAgain,
     isRequestAllowed,
     isRetrying,
     requests: summaryPatient

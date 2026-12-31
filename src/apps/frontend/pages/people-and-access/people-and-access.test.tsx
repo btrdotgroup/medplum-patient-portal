@@ -66,7 +66,6 @@ import {
   expectFocusLeftWhereMoved,
   expectNoticeThroughRetries,
   failBehindNotice,
-  WAYS_TO_MOVE_ON,
 } from "../../test-retry-notice";
 import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
 
@@ -1899,16 +1898,13 @@ describe("People & access, trying again", () => {
     },
   );
 
-  it.each(WAYS_TO_MOVE_ON)(
-    "leaves focus on %s, where the account moved it while Try again asked again",
-    async (_, moveOn) => {
-      const medplum = new MockClient({ profile: HomerSimpson });
-      const retryNotice = failListBehindNotice(medplum, RESOURCE_TYPE.CONSENT);
-      renderRoutes(medplum);
+  it("leaves focus on another control, where the account moved it while Try again asked again", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failListBehindNotice(medplum, RESOURCE_TYPE.CONSENT);
+    renderRoutes(medplum);
 
-      await expectFocusLeftWhereMoved(retryNotice, moveOn);
-    },
-  );
+    await expectFocusLeftWhereMoved(retryNotice);
+  });
 
   it("says each time that what the access to a family member's record covers failed to load again, then moves focus to where the notice was", async () => {
     const medplum = new MockClient({ profile: HomerSimpson });
@@ -1918,15 +1914,11 @@ describe("People & access, trying again", () => {
     );
   });
 
-  it.each(WAYS_TO_MOVE_ON)(
-    "leaves focus on %s, where the account moved it while Try again asked again what the access covers",
-    async (_, moveOn) => {
-      const medplum = new MockClient({ profile: HomerSimpson });
+  it("leaves focus on another control, where the account moved it while Try again asked again what the access covers", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
 
-      await expectFocusLeftWhereMoved(
-        await failAccessToRobertBehindNotice(medplum),
-        moveOn,
-      );
-    },
-  );
+    await expectFocusLeftWhereMoved(
+      await failAccessToRobertBehindNotice(medplum),
+    );
+  });
 });

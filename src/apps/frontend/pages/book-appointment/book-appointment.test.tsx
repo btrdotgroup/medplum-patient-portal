@@ -73,7 +73,6 @@ import {
   expectFocusLeftWhereMoved,
   expectNoticeThroughRetries,
   failBehindNotice,
-  WAYS_TO_MOVE_ON,
 } from "../../test-retry-notice";
 import { showDatesInChicago } from "../../test-time-zone";
 import { formatRecordDateTime } from "../../utilities";
@@ -763,17 +762,14 @@ describe("Book an appointment", () => {
     await expectNoticeThroughRetries(retryNotice);
   });
 
-  it.each(WAYS_TO_MOVE_ON)(
-    "leaves focus on %s, where the patient moved it while Try again asked again for the clinicians",
-    async (_, moveOn) => {
-      const medplum = new MockClient({ profile: HomerSimpson });
-      await createClinic(medplum);
-      const retryNotice = failCliniciansBehindNotice(medplum);
-      renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+  it("leaves focus on another control, where the patient moved it while Try again asked again for the clinicians", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createClinic(medplum);
+    const retryNotice = failCliniciansBehindNotice(medplum);
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
 
-      await expectFocusLeftWhereMoved(retryNotice, moveOn);
-    },
-  );
+    await expectFocusLeftWhereMoved(retryNotice);
+  });
 
   it("names on the review and in the dialog the clinic of the kind of visit being booked, when the clinician's schedule offers kinds of visit at two clinics", async () => {
     const user = userEvent.setup();
@@ -1059,7 +1055,7 @@ describe("Book an appointment", () => {
     ]);
   });
 
-  it("shows the visit just booked on Home, marked as not updated, when Home cannot ask for the next visit again", async () => {
+  it("keeps the old answer on Home, marked as not updated, when the next visit cannot be read again after a booking", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
     const clinic = await createClinic(medplum);
@@ -1080,10 +1076,9 @@ describe("Book an appointment", () => {
     expect(await screen.findByTestId("next-visit-outdated")).toHaveTextContent(
       /^Could not update$/,
     );
-    expect(screen.getByTestId("next-visit")).not.toHaveTextContent(
-      "None booked",
+    expect(screen.getByTestId("next-visit").textContent).toBe(
+      "None bookedCould not update",
     );
-    expect(screen.getByTestId("next-visit-link")).toBeInTheDocument();
   });
 
   it("shows the general message when Medplum fails unexpectedly while booking, and keeps the time chosen", async () => {

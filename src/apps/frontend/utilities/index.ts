@@ -2,6 +2,7 @@ import { nameAccountOwner } from "./account-owner";
 import { replaceStorageItem } from "./browser-storage";
 import { formatCalendarDate, hasEnded } from "./calendar-date";
 import { describeActiveCarePlans, summarizeCarePlan } from "./care-plan-text";
+import { collectFailures } from "./collect-failures";
 import { findContainedResource } from "./contained-resource";
 import { describeCount, describeMinutes } from "./count-text";
 import { joinDetails, omitRepeatedDetail } from "./detail-line";
@@ -59,6 +60,7 @@ export {
   buildHealthRecordsTabPath,
   buildHealthRecordsTabSearch,
   chooseNameInUse,
+  collectFailures,
   describeAccess,
   describeActiveCarePlans,
   describeAddress,

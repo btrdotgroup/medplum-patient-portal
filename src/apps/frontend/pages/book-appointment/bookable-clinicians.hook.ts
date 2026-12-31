@@ -27,10 +27,10 @@ const useBookableClinicians = () => {
   }, [chosenClinician]);
 
   const listHeadingReference = useRef<HTMLHeadingElement>(null);
-  const { isRetrying, retryWithFocus } = useFocusAfterRetry({
+  const { isRetrying, retryFailures, retryWithFocus } = useFocusAfterRetry({
     focusTargetReference: listHeadingReference,
     hasFailed: error !== null,
-    retry: () => Promise.allSettled([listBookingDirectory()]),
+    retries: [listBookingDirectory],
   });
 
   const chooseClinician = (
@@ -50,6 +50,7 @@ const useBookableClinicians = () => {
     closeDialog: () => setChosenClinician(null),
     hasAnswer,
     hasFailed: error !== null || isRetrying,
+    hasFailedAgain: retryFailures.includes(error),
     isRetrying,
     listHeadingReference,
     retry: retryWithFocus,

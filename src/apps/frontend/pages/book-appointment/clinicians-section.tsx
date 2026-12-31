@@ -15,6 +15,7 @@ type CliniciansContentProperties = Pick<
   | "clinicians"
   | "hasAnswer"
   | "hasFailed"
+  | "hasFailedAgain"
   | "isRetrying"
   | "retry"
 >;
@@ -24,11 +25,13 @@ const CliniciansContent: FC<CliniciansContentProperties> = ({
   clinicians,
   hasAnswer,
   hasFailed,
+  hasFailedAgain,
   isRetrying,
   retry,
 }) => (
   <>
     <RetryNotice
+      hasFailedAgain={hasFailedAgain}
       isRetrying={isRetrying}
       label="Clinicians error"
       message={hasFailed ? ERROR_MESSAGE : null}

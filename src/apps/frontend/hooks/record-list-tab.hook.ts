@@ -106,9 +106,7 @@ const useRecordListTab = <
   const listPage = useCallback(
     async (previousPage: Nullable<Page>) => {
       if (recordFilter) {
-        await Promise.allSettled([
-          list({ patientReference, previousPage, recordFilter }),
-        ]);
+        await list({ patientReference, previousPage, recordFilter });
       }
     },
     [list, patientReference, recordFilter],
@@ -119,7 +117,7 @@ const useRecordListTab = <
 
   useEffect(() => {
     if (isOpen && isNotRequestedYet) {
-      void listPage(null);
+      void Promise.allSettled([listPage(null)]);
     }
   }, [isNotRequestedYet, isOpen, listPage]);
 
@@ -132,7 +130,7 @@ const useRecordListTab = <
     isFiltered,
     isLoading: currentPage === null && !hasFailed,
     isRequesting: isCurrentRequest && isRequesting,
-    listMoreRecords: () => void listPage(currentPage),
+    listMoreRecords: () => void Promise.allSettled([listPage(currentPage)]),
     recordOwnerSubjectPronoun: subjectPronoun,
     records: currentPage
       ? currentPage.resources.map((resource) =>

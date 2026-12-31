@@ -68,11 +68,12 @@ const useLimitedAccessNotice = () => {
   }, [isAccountRecord, listConsents]);
 
   const noticeReference = useRef<HTMLDivElement>(null);
-  const { hasRetried, isRetrying, retryWithFocus } = useFocusAfterRetry({
-    focusTargetReference: noticeReference,
-    hasFailed: error !== null,
-    retry: () => Promise.allSettled([listConsents()]),
-  });
+  const { hasRetried, isRetrying, retryFailures, retryWithFocus } =
+    useFocusAfterRetry({
+      focusTargetReference: noticeReference,
+      hasFailed: error !== null,
+      retries: [listConsents],
+    });
   const recordName = fullName ? `${fullName}'s record` : "this record";
 
   const noticeState = isAccountRecord
@@ -87,6 +88,7 @@ const useLimitedAccessNotice = () => {
   const isAccessLoaded = hasAnswer && !noticeState.notice && !isAccountRecord;
   return {
     ...noticeState,
+    hasFailedAgain: retryFailures.includes(error),
     isRetrying,
     loadedStatus:
       hasRetried && isAccessLoaded

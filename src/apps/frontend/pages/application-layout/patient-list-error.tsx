@@ -5,15 +5,15 @@ import type { FC, Ref } from "react";
 
 import { RetryStatus } from "../../components";
 
-const MESSAGE = "Could not load the records you can open.";
-
 interface PatientListErrorProperties {
+  hasFailedAgain: boolean;
   isRetrying: boolean;
   onRetry: () => void;
   retryButtonReference: Ref<HTMLButtonElement>;
 }
 
 const PatientListError: FC<PatientListErrorProperties> = ({
+  hasFailedAgain,
   isRetrying,
   onRetry,
   retryButtonReference,
@@ -27,7 +27,7 @@ const PatientListError: FC<PatientListErrorProperties> = ({
       data-testid="patient-switcher-error"
     >
       <ParagraphSmall margin="0" color="contentSecondary">
-        {MESSAGE}
+        Could not load the records you can open.
       </ParagraphSmall>
       <Button
         ref={retryButtonReference}
@@ -41,9 +41,9 @@ const PatientListError: FC<PatientListErrorProperties> = ({
       </Button>
     </Block>
     <RetryStatus
+      hasFailedAgain={hasFailedAgain}
       hasLoadingButton
       isRetrying={isRetrying}
-      message={MESSAGE}
       testIdentifier="patient-switcher-retry-status"
     />
   </>

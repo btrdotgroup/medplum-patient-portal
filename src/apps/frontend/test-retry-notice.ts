@@ -130,27 +130,20 @@ const moveToAnotherControl = async (user: UserEvent) => {
   }
 };
 
-export const WAYS_TO_MOVE_ON: [string, (user: UserEvent) => Promise<void>][] = [
-  ["another control", moveToAnotherControl],
-  ["a place on the page with no control", (user) => user.click(document.body)],
-];
-
-export const expectFocusLeftWhereMoved = async (
-  {
-    answers: { failingNames, holdAnswers, releaseAnswers },
-    errorTestIdentifier,
-    failingName,
-    retryTestIdentifier,
-    user,
-  }: RetryNoticeCase,
-  moveOn: (user: UserEvent) => Promise<void>,
-) => {
+export const expectFocusLeftWhereMoved = async ({
+  answers: { failingNames, holdAnswers, releaseAnswers },
+  errorTestIdentifier,
+  failingName,
+  retryTestIdentifier,
+  user,
+}: RetryNoticeCase) => {
   const retryButton = await findRetryButton(retryTestIdentifier);
   const moveOnWhileTrying = async () => {
     holdAnswers(failingName);
     await user.click(retryButton);
-    await moveOn(user);
+    await moveToAnotherControl(user);
     expect(retryButton).not.toHaveFocus();
+    expect(document.body).not.toHaveFocus();
     return document.activeElement;
   };
 

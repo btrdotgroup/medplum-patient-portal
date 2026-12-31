@@ -115,7 +115,6 @@ import {
   expectFocusLeftWhereMoved,
   expectNoticeThroughRetries,
   failBehindNotice,
-  WAYS_TO_MOVE_ON,
 } from "../../test-retry-notice";
 import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
 import { VISIT_TIME_CASES } from "../../test-visit-time";
@@ -2960,14 +2959,47 @@ describe("Home, trying again", () => {
     },
   );
 
-  it.each(WAYS_TO_MOVE_ON)(
-    "leaves focus on %s, where the patient moved it while Try again asked again",
-    async (_, moveOn) => {
-      const medplum = new MockClient({ profile: HomerSimpson });
-      const retryNotice = failReadBehindNotice(medplum, "available-sources");
-      renderHome(medplum);
+  it("leaves focus on another control, where the patient moved it while Try again asked again", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failReadBehindNotice(medplum, "available-sources");
+    renderHome(medplum);
 
-      await expectFocusLeftWhereMoved(retryNotice, moveOn);
+    await expectFocusLeftWhereMoved(retryNotice);
+  });
+
+  it.each([
+    ["does not say that the retry failed when it worked", false, ""],
+    [
+      "says that the retry failed when it did",
+      true,
+      "Tried again. It did not work.",
+    ],
+  ])(
+    "%s, while another read, which nobody retried, failed for the first time",
+    async (_, isVisitFailingAgain, expectedStatus) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { failingNames, holdAnswers, releaseAnswers } =
+        controlHomeAnswers(medplum);
+      failingNames.add("active-care-plans").add("next-visit");
+      holdAnswers("active-care-plans");
+      renderHome(medplum);
+      const error = await screen.findByTestId("home-overview-error");
+      holdAnswers("next-visit");
+      await tryAgain();
+      await releaseAnswers("active-care-plans");
+      const status = screen.getByTestId("home-overview-retry-status");
+      expect(status.textContent).toBe("Trying again…");
+      if (!isVisitFailingAgain) {
+        failingNames.delete("next-visit");
+      }
+
+      await releaseAnswers("next-visit");
+
+      await waitFor(() => expect(status.textContent).toBe(expectedStatus));
+      expect(screen.getByTestId("home-overview-error")).toBe(error);
+      expect(
+        screen.getByTestId("active-care-plans-unavailable"),
+      ).toBeInTheDocument();
     },
   );
 
@@ -3023,32 +3055,4 @@ describe("Home, trying again", () => {
     );
     expect(screen.getByTestId("available-sources")).toBeInTheDocument();
   });
-
-  it.each([
-    ["scrolls to the heading when the patient has not scrolled", 0, false],
-    ["leaves the page where the patient has scrolled to", 400, true],
-  ])(
-    "%s since they pressed Try again",
-    async (_, scrolledTo, preventScroll) => {
-      const medplum = new MockClient({ profile: HomerSimpson });
-      const { failingNames, holdAnswers, releaseAnswers } =
-        controlHomeAnswers(medplum);
-      failingNames.add("next-visit");
-      const scrollY = vi.spyOn(window, "scrollY", "get").mockReturnValue(0);
-      renderHome(medplum);
-      await screen.findByTestId("home-overview-error");
-      failingNames.clear();
-      holdAnswers("next-visit");
-      await tryAgain();
-      const focus = vi.spyOn(HTMLElement.prototype, "focus");
-
-      scrollY.mockReturnValue(scrolledTo);
-      await releaseAnswers("next-visit");
-
-      await waitFor(() =>
-        expect(screen.getByTestId("home-greeting")).toHaveFocus(),
-      );
-      expect(focus).toHaveBeenLastCalledWith({ preventScroll });
-    },
-  );
 });

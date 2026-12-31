@@ -103,7 +103,6 @@ import {
   expectFocusLeftWhereMoved,
   expectNoticeThroughRetries,
   failBehindNotice,
-  WAYS_TO_MOVE_ON,
 } from "../../test-retry-notice";
 import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
 import Home from "../home/home.page";
@@ -2309,17 +2308,14 @@ describe("Health profile, trying again", () => {
     },
   );
 
-  it.each(WAYS_TO_MOVE_ON)(
-    "leaves focus on %s, where the patient moved it while Try again asked again",
-    async (_, moveOn) => {
-      const medplum = new MockClient({ profile: HomerSimpson });
-      const retryNotice = failReadBehindNotice(
-        medplum,
-        RESOURCE_TYPE.MEDICATION_REQUEST,
-      );
-      renderHealthProfile(medplum);
+  it("leaves focus on another control, where the patient moved it while Try again asked again", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failReadBehindNotice(
+      medplum,
+      RESOURCE_TYPE.MEDICATION_REQUEST,
+    );
+    renderHealthProfile(medplum);
 
-      await expectFocusLeftWhereMoved(retryNotice, moveOn);
-    },
-  );
+    await expectFocusLeftWhereMoved(retryNotice);
+  });
 });

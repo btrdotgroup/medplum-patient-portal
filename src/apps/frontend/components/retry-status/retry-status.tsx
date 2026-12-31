@@ -1,40 +1,21 @@
 import { ParagraphSmall } from "baseui/typography";
-import { useState, type FC } from "react";
-
-import type { Nullable } from "../../types";
+import type { FC } from "react";
 
 interface RetryStatusProperties {
+  hasFailedAgain: boolean;
   hasLoadingButton?: boolean;
   isRetrying: boolean;
-  message: string;
   testIdentifier: string;
 }
 
-interface LastTry {
-  failureMessage: Nullable<string>;
-  isRetrying: boolean;
-}
-
-const useHasFailedAgain = (isRetrying: boolean, message: string): boolean => {
-  const [lastTry, setLastTry] = useState<LastTry>({
-    failureMessage: null,
-    isRetrying: false,
-  });
-  if (isRetrying !== lastTry.isRetrying) {
-    setLastTry({ failureMessage: isRetrying ? null : message, isRetrying });
-  }
-  return !isRetrying && lastTry.failureMessage === message;
-};
-
 const RetryStatus: FC<RetryStatusProperties> = ({
+  hasFailedAgain,
   hasLoadingButton = false,
   isRetrying,
-  message,
   testIdentifier,
 }) => {
-  const outcome = useHasFailedAgain(isRetrying, message)
-    ? "Tried again. It did not work."
-    : "";
+  const outcome =
+    hasFailedAgain && !isRetrying ? "Tried again. It did not work." : "";
 
   if (hasLoadingButton) {
     return (

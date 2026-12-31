@@ -26,12 +26,13 @@ const describeRecordFreshness = (lastReceived: Nullable<string>): string =>
 const useLastReceivedRequest = (patientReference: string): RetryableRequest => {
   const { findLastReceived, lastReceivedError } = useRecordSourceContext();
 
-  const loadLastReceived = useCallback(async () => {
-    await Promise.allSettled([findLastReceived({ patientReference })]);
-  }, [findLastReceived, patientReference]);
+  const loadLastReceived = useCallback(
+    () => findLastReceived({ patientReference }),
+    [findLastReceived, patientReference],
+  );
 
   useEffect(() => {
-    void loadLastReceived();
+    void Promise.allSettled([loadLastReceived()]);
   }, [loadLastReceived]);
 
   return { error: lastReceivedError, retry: loadLastReceived };

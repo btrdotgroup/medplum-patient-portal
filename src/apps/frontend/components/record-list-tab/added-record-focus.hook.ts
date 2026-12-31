@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 
-import { useFocusRecovery } from "../../hooks";
 import type { Nullable, RecordListTab, RecordSummary } from "../../types";
 import { findRecordTitle } from "./record-title";
 
@@ -20,7 +19,6 @@ const useAddedRecordFocus = <Summary extends RecordSummary>({
   listMoreRecords,
   records,
 }: RecordListTab<Summary>) => {
-  const { recoverFocus, rememberPlace } = useFocusRecovery();
   const recordListReference = useRef<HTMLDivElement>(null);
   const lastRecordIdentifier = records[records.length - 1].identifier;
   const lastListedIdentifier = useRef<Nullable<string>>(
@@ -33,14 +31,17 @@ const useAddedRecordFocus = <Summary extends RecordSummary>({
     }
     const identifierBeforeRequest = lastListedIdentifier.current;
     lastListedIdentifier.current = null;
-    if (identifierBeforeRequest !== null && !hasMoreRecords) {
+    if (
+      identifierBeforeRequest !== null &&
+      !hasMoreRecords &&
+      document.activeElement === document.body
+    ) {
       const { identifier } = findRecordAfter(records, identifierBeforeRequest);
-      recoverFocus(findRecordTitle(recordListReference.current, identifier));
+      findRecordTitle(recordListReference.current, identifier)?.focus();
     }
-  }, [hasMoreRecords, isRequesting, records, recoverFocus]);
+  }, [hasMoreRecords, isRequesting, records]);
 
   const showMoreRecords = () => {
-    rememberPlace();
     lastListedIdentifier.current = lastRecordIdentifier;
     listMoreRecords();
   };

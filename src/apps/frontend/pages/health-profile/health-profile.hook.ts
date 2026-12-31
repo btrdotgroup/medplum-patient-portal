@@ -1,4 +1,4 @@
-import { useCallback, useEffect, type RefObject } from "react";
+import { useEffect, type RefObject } from "react";
 
 import {
   useAllergyIntoleranceContext,
@@ -96,34 +96,25 @@ const useActiveAllergyRow = (): HealthProfileRow => {
   };
 };
 
-const useLoadRows = () => {
-  const { patientReference } = useRecordOwner();
-  return useCallback(
-    async (loads: RowLoad[]) => {
-      await Promise.allSettled(loads.map((load) => load(patientReference)));
-    },
-    [patientReference],
-  );
-};
-
 const useHealthProfile = (headingReference: RefObject<HTMLHeadingElement>) => {
   const activeCarePlans = useActiveCarePlanRow();
   const activePrescriptions = useActivePrescriptionRow();
   const activeAllergies = useActiveAllergyRow();
   const { recordSourceRequests, ...aboutFacts } = useRecordSourceFacts();
-  const loadRows = useLoadRows();
+  const { patientReference } = useRecordOwner();
 
   useEffect(() => {
-    void loadRows([
+    const loads = [
       activeCarePlans.load,
       activePrescriptions.load,
       activeAllergies.load,
-    ]);
+    ];
+    void Promise.allSettled(loads.map((load) => load(patientReference)));
   }, [
     activeAllergies.load,
     activeCarePlans.load,
     activePrescriptions.load,
-    loadRows,
+    patientReference,
   ]);
 
   const rows = [activeCarePlans, activePrescriptions, activeAllergies];
@@ -132,7 +123,7 @@ const useHealthProfile = (headingReference: RefObject<HTMLHeadingElement>) => {
     requests: [
       ...rows.map(({ error, load }) => ({
         error,
-        retry: () => loadRows([load]),
+        retry: () => load(patientReference),
       })),
       ...recordSourceRequests,
     ],

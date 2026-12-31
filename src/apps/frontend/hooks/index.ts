@@ -3,7 +3,6 @@ import useAsynchronousResult from "./asynchronous-result.hook";
 import useAsynchronous from "./asynchronous.hook";
 import useDemoSignIn from "./demo-sign-in.hook";
 import useFocusAfterRetry from "./focus-after-retry.hook";
-import useFocusRecovery from "./focus-recovery.hook";
 import useHeadingFocus from "./heading-focus.hook";
 import useHealthRecordsKindTabs from "./health-records-kind-tabs.hook";
 import useOpenedRecord from "./opened-record.hook";
@@ -30,7 +29,6 @@ export {
   useAsynchronousResultState,
   useDemoSignIn,
   useFocusAfterRetry,
-  useFocusRecovery,
   useHeadingFocus,
   useHealthRecordsKindTabs,
   useOpenedRecord,

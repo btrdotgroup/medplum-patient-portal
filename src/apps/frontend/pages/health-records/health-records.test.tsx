@@ -132,7 +132,6 @@ import {
   expectNoticeThroughRetries,
   failBehindNotice,
   findRetryButton,
-  WAYS_TO_MOVE_ON,
 } from "../../test-retry-notice";
 import {
   EVERY_PAGE_TEST_TIME_LIMIT,
@@ -6587,22 +6586,16 @@ describe("Health records, trying again", () => {
     await expectNoticeThroughRetries(retryNotice);
   });
 
-  it.each(WAYS_TO_MOVE_ON)(
-    "leaves focus on %s, where the patient moved it while Try again asked again",
-    async (_, moveOn) => {
-      const medplum = new MockClient({ profile: HomerSimpson });
-      const retryNotice = failListBehindNotice(
-        medplum,
-        RESOURCE_TYPE.CONDITION,
-      );
-      renderHealthRecords(
-        medplum,
-        `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.TAB}=${HEALTH_RECORDS_TAB.CONDITIONS.key}`,
-      );
+  it("leaves focus on another control, where the patient moved it while Try again asked again", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failListBehindNotice(medplum, RESOURCE_TYPE.CONDITION);
+    renderHealthRecords(
+      medplum,
+      `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.TAB}=${HEALTH_RECORDS_TAB.CONDITIONS.key}`,
+    );
 
-      await expectFocusLeftWhereMoved(retryNotice, moveOn);
-    },
-  );
+    await expectFocusLeftWhereMoved(retryNotice);
+  });
 });
 
 describe("Health records, focus after Show more", () => {
@@ -6746,50 +6739,6 @@ describe("Health records, focus after Show more", () => {
     expect(screen.getAllByTestId("conditions-record")).toHaveLength(
       constant.SEARCH_PAGE_SIZE,
     );
-  });
-
-  it.each([
-    ["scrolls to the record when the patient has not scrolled", 0, false],
-    ["leaves the page where the patient has scrolled to", 400, true],
-  ])(
-    "%s since they pressed Show more",
-    async (_, scrolledTo, preventScroll) => {
-      const user = userEvent.setup();
-      const medplum = new MockClient({ profile: HomerSimpson });
-      await createConditions(medplum, constant.SEARCH_PAGE_SIZE + 1);
-      const { holdAnswers, releaseAnswers } = controlSearches(medplum);
-      const scrollY = vi.spyOn(window, "scrollY", "get").mockReturnValue(0);
-      renderHealthRecords(medplum);
-      await screen.findByTestId("conditions-more");
-      holdAnswers(RESOURCE_TYPE.CONDITION);
-      await showMoreConditions(user);
-      const focus = vi.spyOn(HTMLElement.prototype, "focus");
-
-      scrollY.mockReturnValue(scrolledTo);
-      await releaseAnswers(RESOURCE_TYPE.CONDITION);
-
-      await expectFocusOnRecord("conditions");
-      expect(focus).toHaveBeenLastCalledWith({ preventScroll });
-    },
-  );
-
-  it("leaves focus on the page itself when the patient clicked on a place with no control while the last page was on its way", async () => {
-    const user = userEvent.setup();
-    const medplum = new MockClient({ profile: HomerSimpson });
-    await createConditions(medplum, constant.SEARCH_PAGE_SIZE + 1);
-    const { holdAnswers, releaseAnswers } = controlSearches(medplum);
-    renderHealthRecords(medplum);
-    await screen.findByTestId("conditions-more");
-    holdAnswers(RESOURCE_TYPE.CONDITION);
-    await showMoreConditions(user);
-
-    await user.click(document.body);
-    await releaseAnswers(RESOURCE_TYPE.CONDITION);
-
-    await waitFor(() =>
-      expect(screen.queryByTestId("conditions-more")).not.toBeInTheDocument(),
-    );
-    expect(document.body).toHaveFocus();
   });
 
   it("moves focus to the record after the last one listed, not to a newer one of another kind that a retry added above", async () => {

@@ -7,12 +7,14 @@ import { RetryStatus } from "../../components";
 import useLimitedAccessNotice from "./limited-access-notice.hook";
 
 interface NoticeErrorProperties {
+  hasFailedAgain: boolean;
   isRetrying: boolean;
   notice: string;
   onRetry: () => void;
 }
 
 const NoticeError: FC<NoticeErrorProperties> = ({
+  hasFailedAgain,
   isRetrying,
   notice,
   onRetry,
@@ -47,9 +49,9 @@ const NoticeError: FC<NoticeErrorProperties> = ({
       </Banner>
     </Block>
     <RetryStatus
+      hasFailedAgain={hasFailedAgain}
       hasLoadingButton
       isRetrying={isRetrying}
-      message={notice}
       testIdentifier="limited-access-notice-retry-status"
     />
   </>
@@ -58,6 +60,7 @@ const NoticeError: FC<NoticeErrorProperties> = ({
 const LimitedAccessNotice: FC = () => {
   const {
     hasFailed,
+    hasFailedAgain,
     isRetrying,
     isUnrecorded,
     loadedStatus,
@@ -74,6 +77,7 @@ const LimitedAccessNotice: FC = () => {
     >
       {hasFailed ? (
         <NoticeError
+          hasFailedAgain={hasFailedAgain}
           isRetrying={isRetrying}
           notice={notice}
           onRetry={() => void retryConsentList()}

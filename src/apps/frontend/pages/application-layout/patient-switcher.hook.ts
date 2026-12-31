@@ -6,10 +6,14 @@ import usePatientOptions from "./patient-options.hook";
 
 const usePatientSwitcher = () => {
   const { listPatients } = usePatientContext();
-  const { patients, ...patientOptions } = usePatientOptions();
+  const { patientListError, patients, ...patientOptions } = usePatientOptions();
   const choosePatient = useChoosePatient(patients);
-  const { isRetrying, retryPatientList, switcherControlReference } =
-    usePatientListRetry(listPatients);
+  const {
+    isRetrying,
+    retryFailures,
+    retryPatientList,
+    switcherControlReference,
+  } = usePatientListRetry(listPatients);
   const { retryButtonReference, trackSwitcherBlur, trackSwitcherFocus } =
     useFocusOnListError(
       !patientOptions.hasPatientList &&
@@ -19,6 +23,7 @@ const usePatientSwitcher = () => {
   return {
     ...patientOptions,
     choosePatient,
+    hasFailedAgain: retryFailures.includes(patientListError),
     isRetrying,
     retryButtonReference,
     retryPatientList,

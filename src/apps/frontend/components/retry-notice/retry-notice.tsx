@@ -6,6 +6,7 @@ import type { Nullable } from "../../types";
 import RetryStatus from "../retry-status/retry-status";
 
 interface RetryNoticeProperties {
+  hasFailedAgain: boolean;
   isRetrying: boolean;
   label: string;
   message: Nullable<string>;
@@ -15,6 +16,7 @@ interface RetryNoticeProperties {
 }
 
 const RetryNotice: FC<RetryNoticeProperties> = ({
+  hasFailedAgain,
   isRetrying,
   label,
   message,
@@ -39,8 +41,8 @@ const RetryNotice: FC<RetryNoticeProperties> = ({
         </Banner>
       </Block>
       <RetryStatus
+        hasFailedAgain={hasFailedAgain}
         isRetrying={isRetrying}
-        message={message}
         testIdentifier={`${retryTestIdentifier}-status`}
       />
     </>

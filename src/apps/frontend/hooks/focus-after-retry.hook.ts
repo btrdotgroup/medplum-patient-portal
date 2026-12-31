@@ -1,45 +1,44 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 
-import useFocusRecovery from "./focus-recovery.hook";
+import { collectFailures } from "../utilities";
 
 interface FocusAfterRetrySource {
   focusTargetReference: RefObject<HTMLElement>;
   hasFailed: boolean;
-  retry: () => Promise<unknown>;
+  retries: (() => Promise<unknown>)[];
 }
 
 const useFocusAfterRetry = ({
   focusTargetReference,
   hasFailed,
-  retry,
+  retries,
 }: FocusAfterRetrySource) => {
-  const { recoverFocus, rememberPlace } = useFocusRecovery();
   const [isRetrying, setIsRetrying] = useState(false);
   const [hasRetried, setHasRetried] = useState(false);
+  const [retryFailures, setRetryFailures] = useState<unknown[]>([]);
   const isFocusDue = useRef(false);
 
   useEffect(() => {
     if (!isRetrying && isFocusDue.current) {
       isFocusDue.current = false;
-      if (!hasFailed) {
-        recoverFocus(focusTargetReference.current);
+      if (!hasFailed && document.activeElement === document.body) {
+        focusTargetReference.current?.focus();
       }
     }
-  }, [focusTargetReference, hasFailed, isRetrying, recoverFocus]);
+  }, [focusTargetReference, hasFailed, isRetrying]);
 
   const retryWithFocus = async () => {
     if (isRetrying) {
       return;
     }
-    rememberPlace();
     setIsRetrying(true);
-    await retry();
+    setRetryFailures(await collectFailures(retries.map((retry) => retry())));
     isFocusDue.current = true;
     setHasRetried(true);
     setIsRetrying(false);
   };
 
-  return { hasRetried, isRetrying, retryWithFocus };
+  return { hasRetried, isRetrying, retryFailures, retryWithFocus };
 };
 
 export default useFocusAfterRetry;
