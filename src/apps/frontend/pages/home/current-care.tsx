@@ -28,6 +28,7 @@ interface CurrentCareProperties {
   carePlans: CarePlanSummary[];
   hasFailed: boolean;
   isLoading: boolean;
+  isOutdated: boolean;
 }
 
 interface CurrentCarePlanRowProperties {
@@ -65,6 +66,7 @@ const CurrentCare: FC<CurrentCareProperties> = ({
   carePlans,
   hasFailed,
   isLoading,
+  isOutdated,
 }) => (
   <Block
     as="section"
@@ -82,6 +84,7 @@ const CurrentCare: FC<CurrentCareProperties> = ({
     <FactValue
       hasFailed={hasFailed}
       isLoading={isLoading}
+      isOutdated={isOutdated}
       testIdentifier="current-care"
     >
       {carePlans.length > 0 ? (

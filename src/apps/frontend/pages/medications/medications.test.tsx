@@ -56,6 +56,7 @@ import {
   PatientProvider,
   RecordSourceProvider,
 } from "../../providers";
+import { expectFocusOnRecord } from "../../test-added-record-focus";
 import { removeArrayMethodsFirefox114Lacks } from "../../test-browser-support";
 import {
   addListedOrganizations,
@@ -83,6 +84,12 @@ import {
   listFilterValues,
   searchRecords,
 } from "../../test-record-filter";
+import {
+  controlSearches,
+  expectFocusLeftWhereMoved,
+  expectNoticeThroughRetries,
+  failBehindNotice,
+} from "../../test-retry-notice";
 import Medications from "./medications.page";
 
 const homer = createReference(HomerSimpson);
@@ -1005,6 +1012,7 @@ describe("Medications", () => {
     expect(screen.getByTestId(`${ALL_MEDICATIONS}-status`).textContent).toBe(
       `${prescriptionCount} records shown`,
     );
+    await expectFocusOnRecord(ALL_MEDICATIONS);
   });
 
   it("shows an error and marks the tab that could not be read", async () => {
@@ -1846,4 +1854,48 @@ describe("Medications, found by the name of the medicine", () => {
       within(screen.getByTestId("medications-error-retry")).getByRole("button"),
     ).toBeInTheDocument();
   }, 15000);
+});
+
+describe("Medications, trying again", () => {
+  const failListBehindNotice = (medplum: MockClient, failingName: string) =>
+    failBehindNotice({
+      answers: controlSearches(medplum),
+      errorTestIdentifier: "medications-error",
+      failingName,
+      focusTargetTestIdentifier: "medications-title",
+      retryTestIdentifier: "medications-error-retry",
+    });
+
+  it.each([
+    [ALL_MEDICATIONS, RESOURCE_TYPE.MEDICATION_REQUEST],
+    [PAST_MEDICATIONS, RESOURCE_TYPE.MEDICATION_REQUEST],
+  ])(
+    "keeps the error and focus on Try again while it asks again for what %s could not read, says each time that it failed again, and moves focus to the heading once it answers",
+    async (tabKey, failingResourceType) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const retryNotice = failListBehindNotice(medplum, failingResourceType);
+      renderMedications(medplum, `${routes.MEDICATIONS}?tab=${tabKey}`);
+
+      await expectNoticeThroughRetries(retryNotice);
+    },
+  );
+
+  it("moves focus to the heading once the sources it asked again for arrive", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failListBehindNotice(medplum, RESOURCE_TYPE.LIST);
+    renderMedications(medplum, `${routes.MEDICATIONS}?tab=${ALL_MEDICATIONS}`);
+
+    await expectNoticeThroughRetries(retryNotice);
+  });
+
+  it("leaves focus on another control, where the patient moved it while Try again asked again", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failListBehindNotice(
+      medplum,
+      RESOURCE_TYPE.MEDICATION_REQUEST,
+    );
+    renderMedications(medplum, `${routes.MEDICATIONS}?tab=${ALL_MEDICATIONS}`);
+
+    await expectFocusLeftWhereMoved(retryNotice);
+  });
 });

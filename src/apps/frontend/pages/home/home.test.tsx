@@ -1,8 +1,10 @@
 import {
+  badRequest,
   createReference,
   forbidden,
   getReferenceString,
   getStatus,
+  OperationOutcomeError,
   Operator,
   parseSearchRequest,
 } from "@medplum/core";
@@ -109,6 +111,11 @@ import {
   receiveRecordsAt,
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
+import {
+  expectFocusLeftWhereMoved,
+  expectNoticeThroughRetries,
+  failBehindNotice,
+} from "../../test-retry-notice";
 import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
 import { VISIT_TIME_CASES } from "../../test-visit-time";
 import Home from "./home.page";
@@ -300,6 +307,11 @@ const tryAgain = async () =>
 const listUnavailableFacts = () =>
   OVERVIEW_TEST_IDENTIFIERS.filter((testIdentifier) =>
     screen.queryByTestId(`${testIdentifier}-unavailable`),
+  );
+
+const listOutdatedParts = () =>
+  HOME_PART_TEST_IDENTIFIERS.filter((testIdentifier) =>
+    screen.queryByTestId(`${testIdentifier}-outdated`),
   );
 
 const buildVisitAddress = (visit: Appointment | undefined): string => {
@@ -505,7 +517,7 @@ describe("Home", () => {
       await screen.findByTestId("home-overview-error"),
     ).toBeInTheDocument();
     expect(screen.getByTestId("last-received")).toHaveTextContent(
-      /^No records received yet\.$/,
+      /^No records received yet\.Could not update$/,
     );
     expect(
       screen.queryByTestId("last-received-unavailable"),
@@ -2211,25 +2223,16 @@ describe("Home, the status of the overview", () => {
   );
 
   it.each([
-    [["active-care-plans"], ["active-care-plans"], CURRENT_CARE_FAILED_STATUS],
-    [
-      ["available-sources"],
-      [],
-      "The overview could not update Available sources.",
-    ],
-    [["next-visit"], ["next-visit"], NEXT_VISIT_FAILED_STATUS],
+    [["active-care-plans"], "The overview could not update Current care."],
+    [["available-sources"], "The overview could not update Available sources."],
+    [["next-visit"], "The overview could not update Next visit."],
     [
       OVERVIEW_TEST_IDENTIFIERS,
-      ["active-care-plans", "next-visit"],
-      "The overview could not load Current care and Next visit, and could not update Available sources.",
+      "The overview could not update Current care, Available sources, and Next visit.",
     ],
   ])(
-    "tells apart on a return to Home what reads that it could not load and what still shows its last answer, when %s cannot be read again, until a retry succeeds",
-    async (
-      failingTestIdentifiers,
-      unavailableTestIdentifiers,
-      failedStatus,
-    ) => {
+    "keeps every last answer on a return to Home, with the error above them, and says what it could not update, when %s cannot be read again, until a retry succeeds",
+    async (failingTestIdentifiers, failedStatus) => {
       const medplum = new MockClient({ profile: HomerSimpson });
       await createOverviewRecord(medplum);
       const { failingNames } = controlHomeAnswers(medplum);
@@ -2246,7 +2249,15 @@ describe("Home, the status of the overview", () => {
         await screen.findByTestId("home-overview-error"),
       ).toBeInTheDocument();
       await waitFor(() => expect(status.textContent).toBe(failedStatus));
-      expect(listUnavailableFacts()).toEqual(unavailableTestIdentifiers);
+      expect(screen.getByTestId("active-care-plans")).toHaveTextContent(
+        /^1 ongoing plan/,
+      );
+      expect(screen.getByTestId("available-sources")).toHaveTextContent(
+        /^1 source/,
+      );
+      expect(screen.getByTestId("next-visit")).toHaveTextContent("10:30 AM");
+      expect(screen.getByTestId("next-visit-link")).toBeInTheDocument();
+      expect(listOutdatedParts()).toEqual(failingTestIdentifiers);
       failingNames.clear();
       await tryAgain();
 
@@ -2640,9 +2651,7 @@ describe("Home, the welcome while the record is empty", () => {
       holdAnswers(failingTestIdentifier);
       await tryAgain();
       await waitUntilStatusMayChange();
-      expect(
-        screen.queryByTestId("home-overview-error"),
-      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("home-overview-error")).toBeInTheDocument();
       expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
       await releaseAnswers(failingTestIdentifier);
       expect(await screen.findByTestId("home-welcome")).toBeInTheDocument();
@@ -2678,13 +2687,10 @@ describe("Home, the welcome while the record is empty", () => {
     failingNames.clear();
     holdAnswers("last-received", "record-check");
     await tryAgain();
-    await waitFor(() =>
-      expect(
-        screen.queryByTestId("home-overview-error"),
-      ).not.toBeInTheDocument(),
-    );
+    expect(screen.getByTestId("home-overview-error")).toBeInTheDocument();
     expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
     await releaseAnswers("last-received");
+    expect(screen.getByTestId("home-overview-error")).toBeInTheDocument();
     expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
     await releaseAnswers("record-check");
     expect(await screen.findByTestId("home-welcome")).toBeInTheDocument();
@@ -2716,24 +2722,24 @@ describe("Home, the welcome while the record is empty", () => {
     expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
   });
 
-  it("shows no welcome until the last of two retries under way has answered", async () => {
+  it("shows no welcome until every read that a retry asks again has answered", async () => {
     const medplum = new MockClient({ profile: newPatient });
     const { failingNames, holdAnswers, releaseAnswers } =
       controlHomeAnswers(medplum);
-    await returnToHome(medplum, () => failingNames.add("active-care-plans"));
-    await screen.findByTestId("home-overview-error");
-    holdAnswers("next-visit");
-    await tryAgain();
+    await returnToHome(medplum, () => {
+      failingNames.add("active-care-plans");
+      failingNames.add("next-visit");
+    });
     await screen.findByTestId("home-overview-error");
     failingNames.clear();
-    holdAnswers("current-care");
+    holdAnswers("active-care-plans", "next-visit");
     await tryAgain();
     await releaseAnswers("next-visit");
     await waitUntilStatusMayChange();
 
-    expect(screen.queryByTestId("home-overview-error")).not.toBeInTheDocument();
+    expect(screen.getByTestId("home-overview-error")).toBeInTheDocument();
     expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
-    await releaseAnswers("current-care");
+    await releaseAnswers("active-care-plans");
     expect(await screen.findByTestId("home-welcome")).toBeInTheDocument();
   });
 
@@ -2821,9 +2827,7 @@ describe("Home, the welcome while the record is empty", () => {
       holdAnswers(failingTestIdentifier);
       await tryAgain();
       await waitUntilStatusMayChange();
-      expect(
-        screen.queryByTestId("home-overview-error"),
-      ).not.toBeInTheDocument();
+      expect(screen.getByTestId("home-overview-error")).toBeInTheDocument();
       expect(screen.queryByTestId("home-welcome")).not.toBeInTheDocument();
       await releaseAnswers(failingTestIdentifier);
       expect(await screen.findByTestId("home-welcome")).toBeInTheDocument();
@@ -2832,4 +2836,223 @@ describe("Home, the welcome while the record is empty", () => {
       ).not.toBeInTheDocument();
     },
   );
+});
+
+describe("Home, trying again", () => {
+  const controlNamedAnswers = (medplum: MockClient) => {
+    const answers = controlHomeAnswers(medplum);
+    const search = vi.mocked(medplum.search);
+    const executeBatch = vi.mocked(medplum.executeBatch);
+    const listReads = () => [
+      ...search.mock.calls.map(([resourceType, query]) =>
+        nameHomeSearch(resourceType, query),
+      ),
+      ...executeBatch.mock.calls.map(() => "last-received"),
+    ];
+    const forgetReads = () => {
+      search.mockClear();
+      executeBatch.mockClear();
+    };
+    return { ...answers, forgetReads, listReads };
+  };
+
+  const failReadBehindNotice = (medplum: MockClient, failingName: string) =>
+    failBehindNotice({
+      answers: controlHomeAnswers(medplum),
+      errorTestIdentifier: "home-overview-error",
+      failingName,
+      focusTargetTestIdentifier: "home-greeting",
+      retryTestIdentifier: "home-overview-retry",
+    });
+
+  it.each(HOME_PART_TEST_IDENTIFIERS)(
+    "asks again for %s alone when nothing else failed",
+    async (failingTestIdentifier) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createOverviewRecord(medplum);
+      const { failingNames, forgetReads, listReads } =
+        controlNamedAnswers(medplum);
+      failingNames.add(failingTestIdentifier);
+      renderHome(medplum);
+      await screen.findByTestId(`${failingTestIdentifier}-unavailable`);
+      expect(new Set(listReads())).toEqual(new Set(HOME_PART_TEST_IDENTIFIERS));
+      await waitUntilStatusMayChange();
+      failingNames.clear();
+      forgetReads();
+
+      await tryAgain();
+
+      expect(
+        await screen.findByTestId(failingTestIdentifier),
+      ).toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId("home-overview-error"),
+        ).not.toBeInTheDocument(),
+      );
+      expect(new Set(listReads())).toEqual(new Set([failingTestIdentifier]));
+    },
+  );
+
+  it("asks again next for the one of two reads that failed a second time, and keeps the error until it answers", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createOverviewRecord(medplum);
+    const { failingNames, forgetReads, listReads } =
+      controlNamedAnswers(medplum);
+    failingNames.add("active-care-plans").add("next-visit");
+    renderHome(medplum);
+    await screen.findByTestId("next-visit-unavailable");
+    await screen.findByTestId("active-care-plans-unavailable");
+    failingNames.delete("active-care-plans");
+    forgetReads();
+
+    await tryAgain();
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("home-overview-retry-status"),
+      ).not.toBeEmptyDOMElement(),
+    );
+    expect(listReads().sort()).toEqual(["active-care-plans", "next-visit"]);
+    expect(screen.getByTestId("active-care-plans")).toBeInTheDocument();
+    expect(screen.getByTestId("home-overview-error")).toBeInTheDocument();
+    failingNames.clear();
+    forgetReads();
+    await tryAgain();
+
+    expect(await screen.findByTestId("next-visit")).toBeInTheDocument();
+    expect(new Set(listReads())).toEqual(new Set(["next-visit"]));
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("home-overview-error"),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("asks once when Try again is pressed twice while it asks", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { failingNames, forgetReads, holdAnswers, listReads } =
+      controlNamedAnswers(medplum);
+    failingNames.add("available-sources");
+    renderHome(medplum);
+    await screen.findByTestId("home-overview-error");
+    forgetReads();
+    holdAnswers("available-sources");
+
+    await tryAgain();
+    await tryAgain();
+    await waitUntilStatusMayChange();
+
+    expect(listReads()).toEqual(["available-sources"]);
+    expect(screen.getByTestId("home-overview-error")).toHaveTextContent(
+      constant.DEFAULT_ERROR_MESSAGE,
+    );
+  });
+
+  it.each(HOME_PART_TEST_IDENTIFIERS)(
+    "keeps the error and focus on Try again while it asks again for %s, says each time that it failed again, and moves focus to the heading once it answers",
+    async (failingTestIdentifier) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const retryNotice = failReadBehindNotice(medplum, failingTestIdentifier);
+      renderHome(medplum);
+
+      await expectNoticeThroughRetries(retryNotice);
+    },
+  );
+
+  it("leaves focus on another control, where the patient moved it while Try again asked again", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failReadBehindNotice(medplum, "available-sources");
+    renderHome(medplum);
+
+    await expectFocusLeftWhereMoved(retryNotice);
+  });
+
+  it.each([
+    ["does not say that the retry failed when it worked", false, ""],
+    [
+      "says that the retry failed when it did",
+      true,
+      "Tried again. It did not work.",
+    ],
+  ])(
+    "%s, while another read, which nobody retried, failed for the first time",
+    async (_, isVisitFailingAgain, expectedStatus) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { failingNames, holdAnswers, releaseAnswers } =
+        controlHomeAnswers(medplum);
+      failingNames.add("active-care-plans").add("next-visit");
+      holdAnswers("active-care-plans");
+      renderHome(medplum);
+      const error = await screen.findByTestId("home-overview-error");
+      holdAnswers("next-visit");
+      await tryAgain();
+      await releaseAnswers("active-care-plans");
+      const status = screen.getByTestId("home-overview-retry-status");
+      expect(status.textContent).toBe("Trying again…");
+      if (!isVisitFailingAgain) {
+        failingNames.delete("next-visit");
+      }
+
+      await releaseAnswers("next-visit");
+
+      await waitFor(() => expect(status.textContent).toBe(expectedStatus));
+      expect(screen.getByTestId("home-overview-error")).toBe(error);
+      expect(
+        screen.getByTestId("active-care-plans-unavailable"),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it.each(HOME_PART_TEST_IDENTIFIERS)(
+    "marks %s alone as not updated when it is the only answer that could not be read again, until a retry reads it",
+    async (failingTestIdentifier) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createOverviewRecord(medplum);
+      const { failingNames } = controlHomeAnswers(medplum);
+      await returnToHome(medplum, () =>
+        failingNames.add(failingTestIdentifier),
+      );
+
+      const outdated = await screen.findByTestId(
+        `${failingTestIdentifier}-outdated`,
+      );
+      expect(outdated).toHaveTextContent(/^Could not update$/);
+      expect(outdated).toBeVisible();
+      expect(listOutdatedParts()).toEqual([failingTestIdentifier]);
+      failingNames.clear();
+      await tryAgain();
+
+      await waitFor(() => expect(listOutdatedParts()).toEqual([]));
+    },
+  );
+
+  it("shows the message of the first read that failed, in the order of the page, and once a retry reads that one, the message of the other", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const messages = new Map([
+      ["available-sources", "The sources did not answer."],
+      ["next-visit", "The visits did not answer."],
+    ]);
+    interceptSearches(medplum, (search, resourceType, query) => {
+      const message = messages.get(nameHomeSearch(resourceType, query));
+      return message
+        ? Promise.reject(new OperationOutcomeError(badRequest(message)))
+        : search();
+    });
+    renderHome(medplum);
+    await screen.findByTestId("next-visit-unavailable");
+    await screen.findByTestId("available-sources-unavailable");
+
+    expect(screen.getByTestId("home-overview-error")).toHaveTextContent(
+      "The sources did not answer.",
+    );
+    messages.delete("available-sources");
+    await tryAgain();
+
+    await waitFor(() =>
+      expect(screen.getByTestId("home-overview-error")).toHaveTextContent(
+        "The visits did not answer.",
+      ),
+    );
+    expect(screen.getByTestId("available-sources")).toBeInTheDocument();
+  });
 });

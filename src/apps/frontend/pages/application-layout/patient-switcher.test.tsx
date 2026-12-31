@@ -75,6 +75,10 @@ import {
   receiveRecordsAt,
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
+import {
+  expectNoticeThroughRetries,
+  failBehindNotice,
+} from "../../test-retry-notice";
 import { getSearchBox, searchRecords } from "../../test-record-filter";
 import { showDatesInChicago } from "../../test-time-zone";
 import "../landing/landing.page";
@@ -1586,6 +1590,66 @@ describe("PatientSwitcher", () => {
     expect(screen.getByTestId("patient-switcher-error")).toBeInTheDocument();
     expect(screen.getByTestId("patient-switcher-retry")).toHaveFocus();
     expect(screen.queryByTestId("patient-switcher")).not.toBeInTheDocument();
+  });
+
+  it("leaves the error, and its Try again, with the record before when the account opens another one while Home asks again", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { answer, failingNames, holdAnswers, releaseAnswers } =
+      controlAnswers<string>();
+    interceptSearches(medplum, (search, resourceType, query) =>
+      answer(resourceType, async () =>
+        resourceType === RESOURCE_TYPE.PATIENT
+          ? answerPatientPage(medplum, query, [accountPatient, theo], 2)
+          : search(),
+      ),
+    );
+    failingNames.add(RESOURCE_TYPE.APPOINTMENT);
+    renderRoutes(medplum);
+    const retry = await screen.findByTestId("home-overview-retry");
+    await screen.findByTestId("patient-switcher");
+    holdAnswers(RESOURCE_TYPE.APPOINTMENT);
+    await user.click(within(retry).getByRole("button"));
+    expect(screen.getByTestId("home-overview-error")).toBeInTheDocument();
+
+    await choosePatient(user, "Theo Synthetic · Record you manage");
+    await waitFor(() =>
+      expect(screen.getByTestId("home-record-owner")).toHaveTextContent(
+        /^Record you manage · Theo Synthetic$/,
+      ),
+    );
+    expect(screen.queryByTestId("home-overview-error")).not.toBeInTheDocument();
+    const focused = document.activeElement;
+    failingNames.clear();
+    await releaseAnswers(RESOURCE_TYPE.APPOINTMENT);
+
+    expect(await screen.findByTestId("next-visit")).toBeInTheDocument();
+    expect(focused).toHaveFocus();
+    expect(screen.queryByTestId("home-overview-error")).not.toBeInTheDocument();
+  });
+
+  it("says each time that trying again failed too, and moves focus to the switcher once the records arrive", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const answers = controlAnswers<string>();
+    interceptSearches(medplum, (search, resourceType, query) =>
+      answers.answer(resourceType, async () =>
+        resourceType === RESOURCE_TYPE.PATIENT
+          ? answerPatientPage(medplum, query, [accountPatient, theo], 2)
+          : search(),
+      ),
+    );
+    const retryNotice = failBehindNotice({
+      answers,
+      errorTestIdentifier: "patient-switcher-error",
+      failingName: RESOURCE_TYPE.PATIENT,
+      focusTargetTestIdentifier: "patient-switcher",
+      hasLoadingButton: true,
+      message: "Could not load the records you can open.",
+      retryTestIdentifier: "patient-switcher-retry",
+    });
+    renderRoutes(medplum);
+
+    await expectNoticeThroughRetries(retryNotice);
   });
 
   it("moves focus to Try again when the error replaces the switcher the account was on, so a keyboard user is not left on no control", async () => {

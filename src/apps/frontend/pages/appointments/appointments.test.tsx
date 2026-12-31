@@ -49,6 +49,7 @@ import {
   PatientProvider,
   RecordSourceProvider,
 } from "../../providers";
+import { expectFocusOnRecord } from "../../test-added-record-focus";
 import { answerJustAfter, holdAnswer } from "../../test-late-answer";
 import {
   addListedOrganizations,
@@ -76,6 +77,12 @@ import {
   chooseRecordSource,
   isSearchOfEverySource,
 } from "../../test-record-filter";
+import {
+  controlSearches,
+  expectFocusLeftWhereMoved,
+  expectNoticeThroughRetries,
+  failBehindNotice,
+} from "../../test-retry-notice";
 import { ShownAddressSearch } from "../../test-shown-address";
 import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
 import {
@@ -1252,6 +1259,7 @@ describe("Appointments", () => {
       expect(readCard(card, PAST_VISITS)).toMatchObject({ place, title });
     }
     expect(screen.queryByTestId(`${PAST_VISITS}-more`)).not.toBeInTheDocument();
+    await expectFocusOnRecord(PAST_VISITS);
   });
 
   it("keeps the past visits already listed when the next page cannot be read, and reads that page when the patient tries again", async () => {
@@ -1977,4 +1985,48 @@ describe("Appointments", () => {
     ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
     expect(getRetryButton()).toBeInTheDocument();
   }, 15000);
+});
+
+describe("Appointments, trying again", () => {
+  const failListBehindNotice = (medplum: MockClient, failingName: string) =>
+    failBehindNotice({
+      answers: controlSearches(medplum),
+      errorTestIdentifier: "appointments-error",
+      failingName,
+      focusTargetTestIdentifier: "appointments-title",
+      retryTestIdentifier: "appointments-error-retry",
+    });
+
+  it.each([
+    [UPCOMING, RESOURCE_TYPE.APPOINTMENT],
+    [PAST_VISITS, RESOURCE_TYPE.APPOINTMENT],
+  ])(
+    "keeps the error and focus on Try again while it asks again for what %s could not read, says each time that it failed again, and moves focus to the heading once it answers",
+    async (tabKey, failingResourceType) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const retryNotice = failListBehindNotice(medplum, failingResourceType);
+      renderAppointments(medplum, `${routes.APPOINTMENTS}?tab=${tabKey}`);
+
+      await expectNoticeThroughRetries(retryNotice);
+    },
+  );
+
+  it("moves focus to the heading once the sources it asked again for arrive", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failListBehindNotice(medplum, RESOURCE_TYPE.LIST);
+    renderAppointments(medplum, `${routes.APPOINTMENTS}?tab=${UPCOMING}`);
+
+    await expectNoticeThroughRetries(retryNotice);
+  });
+
+  it("leaves focus on another control, where the patient moved it while Try again asked again", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failListBehindNotice(
+      medplum,
+      RESOURCE_TYPE.APPOINTMENT,
+    );
+    renderAppointments(medplum, `${routes.APPOINTMENTS}?tab=${UPCOMING}`);
+
+    await expectFocusLeftWhereMoved(retryNotice);
+  });
 });

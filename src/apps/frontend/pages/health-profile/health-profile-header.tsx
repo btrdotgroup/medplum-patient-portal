@@ -1,12 +1,17 @@
 import { HeadingMedium, ParagraphSmall } from "baseui/typography";
-import type { FC } from "react";
+import type { FC, Ref } from "react";
 
-import { useHeadingFocus, usePageTitle, useRecordOwner } from "../../hooks";
+import { usePageTitle, useRecordOwner } from "../../hooks";
+
+interface HealthProfileHeaderProperties {
+  headingReference: Ref<HTMLHeadingElement>;
+}
 
 const TITLE = "Health profile";
 
-const HealthProfileHeader: FC = () => {
-  const headingReference = useHeadingFocus();
+const HealthProfileHeader: FC<HealthProfileHeaderProperties> = ({
+  headingReference,
+}) => {
   usePageTitle(TITLE);
   const { possessivePronoun, recordOwner } = useRecordOwner();
 

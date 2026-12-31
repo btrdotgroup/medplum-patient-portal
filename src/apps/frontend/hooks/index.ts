@@ -17,6 +17,7 @@ import useRecordOwner from "./record-owner.hook";
 import useRecordSearch from "./record-search.hook";
 import useRecordSourceAnswers from "./record-source-answers.hook";
 import useRecordSourceNames from "./record-source-names.hook";
+import useRetryNotice from "./retry-notice.hook";
 import useReturnState from "./return-state.hook";
 import useSessionEndFocus from "./session-end-focus.hook";
 import useSettledStatus from "./settled-status.hook";
@@ -42,6 +43,7 @@ export {
   useRecordSearch,
   useRecordSourceAnswers,
   useRecordSourceNames,
+  useRetryNotice,
   useReturnState,
   useSessionEndFocus,
   useSettledStatus,

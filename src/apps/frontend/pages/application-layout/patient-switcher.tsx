@@ -16,6 +16,7 @@ const labelPatientOption = ({ option }: { option: Option }) => (
 const PatientSwitcher: FC = () => {
   const {
     choosePatient,
+    hasFailedAgain,
     hasPatientList,
     hasPatientListFailed,
     isPatientListLoading,
@@ -32,6 +33,7 @@ const PatientSwitcher: FC = () => {
   const patientListError =
     hasPatientListFailed || isRetrying ? (
       <PatientListError
+        hasFailedAgain={hasFailedAgain}
         isRetrying={isRetrying}
         onRetry={() => void retryPatientList()}
         retryButtonReference={retryButtonReference}

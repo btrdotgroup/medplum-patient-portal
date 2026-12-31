@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { useFamilyCareContext, usePatientContext } from "../../contexts";
-import { useFocusAfterRetry, useReader } from "../../hooks";
+import { useReader, useRetryNotice } from "../../hooks";
 import {
   summarizeFamilyMembers,
   summarizeRequests,
@@ -20,10 +20,14 @@ const useFamilyMembers = () => {
     void Promise.allSettled([listConsents()]);
   }, [listConsents]);
 
-  const { focusTargetReference, isRetrying, retryWithFocus } =
-    useFocusAfterRetry<HTMLHeadingElement>(() =>
-      Promise.allSettled([listPatients(), listConsents()]),
-    );
+  const familyMembersHeadingReference = useRef<HTMLHeadingElement>(null);
+  const { hasFailedAgain, isRetrying, message, retry } = useRetryNotice({
+    focusTargetReference: familyMembersHeadingReference,
+    requests: [
+      { error: patientList.error, retry: listPatients },
+      { error: consentList.error, retry: listConsents },
+    ],
+  });
 
   const hasAnswers = patientList.hasAnswer && consentList.hasAnswer;
   const patients = patientList.result ?? [];
@@ -34,15 +38,16 @@ const useFamilyMembers = () => {
     familyMembers: summaryPatient
       ? summarizeFamilyMembers(summaryPatient, patients, consents, arrivedAt)
       : [],
-    familyMembersHeadingReference: focusTargetReference,
-    hasAccessFailed:
-      patientList.error !== null || consentList.error !== null || isRetrying,
+    familyMembersHeadingReference,
+    hasAccessFailed: message !== null,
     hasAnswers,
+    hasFailedAgain,
     isRequestAllowed,
+    isRetrying,
     requests: summaryPatient
       ? summarizeRequests(summaryPatient, patients, consents, arrivedAt)
       : [],
-    retryAccess: retryWithFocus,
+    retryAccess: retry,
   };
 };
 

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, type Key } from "react";
+import { useCallback, useEffect, useRef, type Key } from "react";
 
 import type {
   Nullable,
+  RecordFilter,
   RecordListFilter,
   RecordListTab,
   RecordListTabText,
@@ -60,6 +61,29 @@ const readCurrentRecordSearch = <Resource, Page extends SearchPage<Resource>>({
   };
 };
 
+const useRetryOfSearch = (
+  recordFilter: Nullable<RecordFilter>,
+  retry: () => Promise<void>,
+) => {
+  const lastRecordFilter = useRef(recordFilter);
+  const endRetry = useRef(() => {});
+
+  useEffect(() => {
+    if (!isSameRecordFilter(lastRecordFilter.current, recordFilter)) {
+      lastRecordFilter.current = recordFilter;
+      endRetry.current();
+    }
+  }, [recordFilter]);
+
+  return () =>
+    Promise.race([
+      retry(),
+      new Promise<void>((resolve) => {
+        endRetry.current = resolve;
+      }),
+    ]);
+};
+
 const useRecordListTab = <
   Resource,
   Page extends SearchPage<Resource>,
@@ -82,19 +106,18 @@ const useRecordListTab = <
   const listPage = useCallback(
     async (previousPage: Nullable<Page>) => {
       if (recordFilter) {
-        await Promise.allSettled([
-          list({ patientReference, previousPage, recordFilter }),
-        ]);
+        await list({ patientReference, previousPage, recordFilter });
       }
     },
     [list, patientReference, recordFilter],
   );
+  const retry = useRetryOfSearch(recordFilter, () => listPage(currentPage));
   const isOpen = activeTabKey === text.key;
   const isNotRequestedYet = recordFilter !== null && !isCurrentRequest;
 
   useEffect(() => {
     if (isOpen && isNotRequestedYet) {
-      void listPage(null);
+      void Promise.allSettled([listPage(null)]);
     }
   }, [isNotRequestedYet, isOpen, listPage]);
 
@@ -107,14 +130,14 @@ const useRecordListTab = <
     isFiltered,
     isLoading: currentPage === null && !hasFailed,
     isRequesting: isCurrentRequest && isRequesting,
-    listMoreRecords: () => void listPage(currentPage),
+    listMoreRecords: () => void Promise.allSettled([listPage(currentPage)]),
     recordOwnerSubjectPronoun: subjectPronoun,
     records: currentPage
       ? currentPage.resources.map((resource) =>
           summarize(resource, currentPage),
         )
       : [],
-    retry: () => listPage(currentPage),
+    retry,
   };
 };
 

@@ -53,6 +53,7 @@ const TestResults: FC = () => {
         errorLabel="Test results error"
         errorTestIdentifier="test-results-error"
         filterControls={<RecordFilterControls {...recordFilterChoices} />}
+        headingReference={headingReference}
         onTabChange={openTab}
         otherRequests={[recordSourceRequest]}
         tabs={tabs}

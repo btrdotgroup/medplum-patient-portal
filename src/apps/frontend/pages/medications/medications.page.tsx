@@ -46,6 +46,7 @@ const Medications: FC = () => {
         errorLabel="Medications error"
         errorTestIdentifier="medications-error"
         filterControls={<RecordFilterControls {...recordFilterChoices} />}
+        headingReference={headingReference}
         onTabChange={openTab}
         otherRequests={[recordSourceRequest]}
         tabs={tabs}

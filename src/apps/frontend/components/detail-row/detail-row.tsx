@@ -3,12 +3,20 @@ import { StyledDivider } from "baseui/divider";
 import { LabelMedium } from "baseui/typography";
 import type { FC, PropsWithChildren, ReactNode } from "react";
 
+import { buildRecordTitleProperties } from "../record-list-tab/record-title";
+
 interface DetailRowProperties extends PropsWithChildren {
   details: ReactNode;
+  recordIdentifier?: string;
   title: string;
 }
 
-const DetailRow: FC<DetailRowProperties> = ({ children, details, title }) => (
+const DetailRow: FC<DetailRowProperties> = ({
+  children,
+  details,
+  recordIdentifier,
+  title,
+}) => (
   <>
     <Block
       display="flex"
@@ -20,7 +28,9 @@ const DetailRow: FC<DetailRowProperties> = ({ children, details, title }) => (
       paddingBottom="scale700"
     >
       <Block display="grid" gridGap="scale100">
-        <LabelMedium>{title}</LabelMedium>
+        <LabelMedium {...buildRecordTitleProperties(recordIdentifier)}>
+          {title}
+        </LabelMedium>
         {details}
       </Block>
       <Block display="flex" alignItems="center" gridGap="scale600">

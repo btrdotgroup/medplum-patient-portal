@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
 import {
   useAppointmentContext,
@@ -6,8 +6,9 @@ import {
   useRecordSourceContext,
 } from "../../contexts";
 import { useRecordOwner } from "../../hooks";
+import type { RetryableRequest } from "../../types";
 
-const useReceivedRecordsRequest = () => {
+const useReceivedRecordsLoad = () => {
   const { isAccountRecord, patientReference } = useRecordOwner();
   const { checkForRecords, findLastReceived } = useRecordSourceContext();
 
@@ -19,42 +20,59 @@ const useReceivedRecordsRequest = () => {
   }, [checkForRecords, findLastReceived, isAccountRecord, patientReference]);
 };
 
-const useHomeRequests = () => {
+const useHomeLoads = () => {
   const { patientReference } = useRecordOwner();
   const { countActiveCarePlans, listCarePlanPreview } = useCarePlanContext();
   const { getNextAppointment } = useAppointmentContext();
   const { listRecordSourceNames } = useRecordSourceContext();
-  const loadReceivedRecords = useReceivedRecordsRequest();
-  const [pendingRetryCount, setPendingRetryCount] = useState(0);
+  const loadReceivedRecords = useReceivedRecordsLoad();
 
-  const loadOverview = useCallback(async () => {
-    await Promise.allSettled([
-      countActiveCarePlans(patientReference),
-      getNextAppointment(patientReference),
-      listRecordSourceNames({ patientReference }),
-      listCarePlanPreview({ patientReference }),
-      loadReceivedRecords(),
-    ]);
-  }, [
-    countActiveCarePlans,
-    getNextAppointment,
-    listCarePlanPreview,
-    listRecordSourceNames,
-    loadReceivedRecords,
-    patientReference,
-  ]);
+  return useMemo(
+    () => ({
+      countCarePlans: () => countActiveCarePlans(patientReference),
+      findNextVisit: () => getNextAppointment(patientReference),
+      listSourceNames: () => listRecordSourceNames({ patientReference }),
+      loadReceivedRecords,
+      previewCarePlans: () => listCarePlanPreview({ patientReference }),
+    }),
+    [
+      countActiveCarePlans,
+      getNextAppointment,
+      listCarePlanPreview,
+      listRecordSourceNames,
+      loadReceivedRecords,
+      patientReference,
+    ],
+  );
+};
+
+const useHomeRequests = (): RetryableRequest[] => {
+  const { activeCarePlanCountError, carePlanPreviewError } =
+    useCarePlanContext();
+  const { nextAppointmentError } = useAppointmentContext();
+  const {
+    lastReceived,
+    lastReceivedError,
+    recordCheckError,
+    recordSourceNamesError,
+  } = useRecordSourceContext();
+  const loads = useHomeLoads();
 
   useEffect(() => {
-    void loadOverview();
-  }, [loadOverview]);
+    void Promise.allSettled(Object.values(loads).map((load) => load()));
+  }, [loads]);
 
-  const retryOverview = async () => {
-    setPendingRetryCount((count) => count + 1);
-    await loadOverview();
-    setPendingRetryCount((count) => count - 1);
-  };
-
-  return { isRetrying: pendingRetryCount > 0, retryOverview };
+  return [
+    { error: activeCarePlanCountError, retry: loads.countCarePlans },
+    { error: recordSourceNamesError, retry: loads.listSourceNames },
+    { error: nextAppointmentError, retry: loads.findNextVisit },
+    { error: carePlanPreviewError, retry: loads.previewCarePlans },
+    {
+      error:
+        lastReceivedError ?? (lastReceived === null ? recordCheckError : null),
+      retry: loads.loadReceivedRecords,
+    },
+  ];
 };
 
 export default useHomeRequests;

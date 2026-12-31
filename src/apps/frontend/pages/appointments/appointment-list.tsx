@@ -13,7 +13,10 @@ import {
 } from "baseui/typography";
 import type { FC } from "react";
 
-import { RecordListTabContent } from "../../components";
+import {
+  buildRecordTitleProperties,
+  RecordListTabContent,
+} from "../../components";
 import type { RecordListTab } from "../../types";
 import { joinDetails, omitRepeatedDetail } from "../../utilities";
 import type { AppointmentSummary } from "./appointment-summary";
@@ -51,6 +54,7 @@ const AppointmentCard: FC<AppointmentCardProperties> = ({
           gridGap="scale300"
         >
           <LabelMedium
+            {...buildRecordTitleProperties(appointment.identifier)}
             as="h2"
             margin="0"
             data-testid={`${testIdentifier}-title`}

@@ -2,6 +2,7 @@ import { nameAccountOwner } from "./account-owner";
 import { replaceStorageItem } from "./browser-storage";
 import { formatCalendarDate, hasEnded } from "./calendar-date";
 import { describeActiveCarePlans, summarizeCarePlan } from "./care-plan-text";
+import { collectFailures } from "./collect-failures";
 import { findContainedResource } from "./contained-resource";
 import { describeCount, describeMinutes } from "./count-text";
 import { joinDetails, omitRepeatedDetail } from "./detail-line";
@@ -40,6 +41,7 @@ import {
   isTimeUnit,
   nameTimeUnit,
 } from "./quantity-text";
+import { describeReadFailure } from "./read-failure";
 import { isSameRecordFilter } from "./record-filter";
 import { addRecordIdentifier, readRecordIdentifier } from "./record-state";
 import { nameRecordReference, nameReference } from "./reference-name";
@@ -58,6 +60,7 @@ export {
   buildHealthRecordsTabPath,
   buildHealthRecordsTabSearch,
   chooseNameInUse,
+  collectFailures,
   describeAccess,
   describeActiveCarePlans,
   describeAddress,
@@ -67,6 +70,7 @@ export {
   describeLoadStatus,
   describeMinutes,
   describeOtherRefusals,
+  describeReadFailure,
   describeTiming,
   fillUnitFromCode,
   findAccessConsent,

@@ -3,52 +3,64 @@ import { Block } from "baseui/block";
 import { Button, KIND as BUTTON_KIND, SIZE } from "baseui/button";
 import type { FC } from "react";
 
+import { RetryStatus } from "../../components";
 import useLimitedAccessNotice from "./limited-access-notice.hook";
 
 interface NoticeErrorProperties {
+  hasFailedAgain: boolean;
   isRetrying: boolean;
   notice: string;
   onRetry: () => void;
 }
 
 const NoticeError: FC<NoticeErrorProperties> = ({
+  hasFailedAgain,
   isRetrying,
   notice,
   onRetry,
 }) => (
-  <Block
-    role="alert"
-    marginBottom="scale600"
-    data-testid="limited-access-notice"
-  >
-    <Banner
-      kind={BANNER_KIND.negative}
-      overrides={{ Root: { props: { "aria-label": "Your access" } } }}
+  <>
+    <Block
+      role="alert"
+      marginBottom="scale600"
+      data-testid="limited-access-notice"
     >
-      <Block
-        display="flex"
-        flexWrap
-        alignItems="center"
-        gridColumnGap="scale300"
+      <Banner
+        kind={BANNER_KIND.negative}
+        overrides={{ Root: { props: { "aria-label": "Your access" } } }}
       >
-        {notice}
-        <Button
-          kind={BUTTON_KIND.tertiary}
-          size={SIZE.compact}
-          isLoading={isRetrying}
-          onClick={onRetry}
-          data-testid="limited-access-notice-retry"
+        <Block
+          display="flex"
+          flexWrap
+          alignItems="center"
+          gridColumnGap="scale300"
         >
-          Try again
-        </Button>
-      </Block>
-    </Banner>
-  </Block>
+          {notice}
+          <Button
+            kind={BUTTON_KIND.tertiary}
+            size={SIZE.compact}
+            isLoading={isRetrying}
+            onClick={onRetry}
+            data-testid="limited-access-notice-retry"
+          >
+            Try again
+          </Button>
+        </Block>
+      </Banner>
+    </Block>
+    <RetryStatus
+      hasFailedAgain={hasFailedAgain}
+      hasLoadingButton
+      isRetrying={isRetrying}
+      testIdentifier="limited-access-notice-retry-status"
+    />
+  </>
 );
 
 const LimitedAccessNotice: FC = () => {
   const {
     hasFailed,
+    hasFailedAgain,
     isRetrying,
     isUnrecorded,
     loadedStatus,
@@ -65,6 +77,7 @@ const LimitedAccessNotice: FC = () => {
     >
       {hasFailed ? (
         <NoticeError
+          hasFailedAgain={hasFailedAgain}
           isRetrying={isRetrying}
           notice={notice}
           onRetry={() => void retryConsentList()}

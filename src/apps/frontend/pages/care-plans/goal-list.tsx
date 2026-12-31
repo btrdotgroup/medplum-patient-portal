@@ -57,6 +57,7 @@ const GoalCard: FC<GoalCardProperties> = ({ goal, testIdentifier }) => (
             testIdentifier: `${testIdentifier}-achievement`,
           },
         ]}
+        recordIdentifier={goal.identifier}
         testIdentifier={testIdentifier}
         title={goal.title}
       />

@@ -98,6 +98,12 @@ import {
   receiveRecordsAt,
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
+import {
+  controlSearches,
+  expectFocusLeftWhereMoved,
+  expectNoticeThroughRetries,
+  failBehindNotice,
+} from "../../test-retry-notice";
 import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
 import Home from "../home/home.page";
 import HealthProfile from "./health-profile.page";
@@ -1507,13 +1513,13 @@ describe("Health profile, where the record comes from", () => {
     await createReceivedCondition(medplum);
     const { answerHeldReads, countReads, failingTestIdentifiers, holdReads } =
       controlRecordSourceReads(medplum);
-    const expectWhatHomeRead = () => {
+    const expectWhatHomeRead = (note = "") => {
       expect(
         screen.getByTestId(CLINICAL_SOURCES_TEST_IDENTIFIER),
-      ).toHaveTextContent(/^1 available source$/);
+      ).toHaveTextContent(`1 available source${note}`);
       expect(
         screen.getByTestId(RECORD_FRESHNESS_TEST_IDENTIFIER).textContent,
-      ).toBe(RECEIVED_ON_OCTOBER_28);
+      ).toBe(`${RECEIVED_ON_OCTOBER_28}${note}`);
     };
 
     const router = renderHomeBesideHealthProfile(medplum);
@@ -1533,7 +1539,7 @@ describe("Health profile, where the record comes from", () => {
     expect(await screen.findByTestId("health-profile-error")).toHaveTextContent(
       constant.DEFAULT_ERROR_MESSAGE,
     );
-    expectWhatHomeRead();
+    expectWhatHomeRead("Could not update");
     expect(countReads()).toEqual({
       [CLINICAL_SOURCES_TEST_IDENTIFIER]: 2,
       [RECORD_FRESHNESS_TEST_IDENTIFIER]: 2,
@@ -1659,6 +1665,8 @@ describe("Health profile, the status of At a glance", () => {
   const FAILED_STATUS = "The At a glance section could not load.";
   const CURRENT_TREATMENT_FAILED_STATUS =
     "The At a glance section could not load Current treatment.";
+  const CURRENT_TREATMENT_OUTDATED_STATUS =
+    "The At a glance section could not update Current treatment.";
   const MEDICATIONS_FAILED_STATUS =
     "The At a glance section could not load Medications.";
   const ALLERGIES_FAILED_STATUS =
@@ -1858,7 +1866,7 @@ describe("Health profile, the status of At a glance", () => {
     ]);
   });
 
-  it("waits for the new answer when the portal still holds the care plan count from Home, on arrival and on a retry", async () => {
+  it("waits for the new answer when the portal still holds the care plan count from Home, on arrival and on a retry, and keeps that count when it cannot be read again", async () => {
     const medplum = new MockClient({ profile: HomerSimpson });
     const { answerSearches, failingResourceTypes, holdNextSearches } =
       holdSearches(medplum);
@@ -1876,9 +1884,15 @@ describe("Health profile, the status of At a glance", () => {
     }
     expect(status.textContent).toBe(LOADING_STATUS);
     await answerSearches(RESOURCE_TYPE.CARE_PLAN);
-    await waitFor(() =>
-      expect(status.textContent).toBe(CURRENT_TREATMENT_FAILED_STATUS),
+    expect(await screen.findByTestId("health-profile-error")).toHaveTextContent(
+      constant.DEFAULT_ERROR_MESSAGE,
     );
+    await waitFor(() =>
+      expect(status.textContent).toBe(CURRENT_TREATMENT_OUTDATED_STATUS),
+    );
+    expect(
+      screen.getByTestId("health-profile-active-care-plans").textContent,
+    ).toBe("No ongoing plansCould not update");
     holdNextSearches(RESOURCE_TYPE.CARE_PLAN);
     failingResourceTypes.clear();
     await tryAgain();
@@ -1891,7 +1905,7 @@ describe("Health profile, the status of At a glance", () => {
     await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
     expect(statuses).toEqual([
       LOADING_STATUS,
-      CURRENT_TREATMENT_FAILED_STATUS,
+      CURRENT_TREATMENT_OUTDATED_STATUS,
       LOADING_STATUS,
       LOADED_STATUS,
     ]);
@@ -1992,9 +2006,18 @@ describe("Health profile, the status of About you", () => {
     },
   );
 
-  it.each(RECORD_SOURCE_TEST_IDENTIFIERS)(
-    "never says that %s could not load while it shows what Home read, and says when a retry of it alone has answered",
-    async (failingTestIdentifier) => {
+  it.each([
+    [
+      CLINICAL_SOURCES_TEST_IDENTIFIER,
+      "The About you section could not update Clinical sources.",
+    ],
+    [
+      RECORD_FRESHNESS_TEST_IDENTIFIER,
+      "The About you section could not update Record freshness.",
+    ],
+  ])(
+    "says that %s could not be updated, and not that it could not load, while it shows what Home read, and says when a retry of it alone has answered",
+    async (failingTestIdentifier, outdatedStatus) => {
       const medplum = new MockClient({ profile: HomerSimpson });
       await createRecordSources(medplum, [oakDermatology]);
       const { answerHeldReads, failingTestIdentifiers, holdReads } =
@@ -2011,7 +2034,10 @@ describe("Health profile, the status of About you", () => {
         await screen.findByTestId("health-profile-error"),
       ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
       await waitUntilStatusMayChange();
-      expect(statuses).toEqual([LOADED_STATUS]);
+      expect(statuses).toEqual([LOADED_STATUS, outdatedStatus]);
+      expect(
+        screen.getByTestId(`${failingTestIdentifier}-outdated`),
+      ).toHaveTextContent(/^Could not update$/);
       failingTestIdentifiers.clear();
       holdReads();
       await tryAgain();
@@ -2019,7 +2045,12 @@ describe("Health profile, the status of About you", () => {
       await answerHeldReads();
 
       await waitFor(() => expect(status.textContent).toBe(LOADED_STATUS));
-      expect(statuses).toEqual([LOADED_STATUS, LOADING_STATUS, LOADED_STATUS]);
+      expect(statuses).toEqual([
+        LOADED_STATUS,
+        outdatedStatus,
+        LOADING_STATUS,
+        LOADED_STATUS,
+      ]);
     },
   );
 });
@@ -2243,4 +2274,48 @@ describe("Health profile, other names on the record", () => {
       within(screen.getByTestId("health-profile-retry")).getByRole("button"),
     ).toBeInTheDocument();
   }, 15000);
+});
+
+describe("Health profile, trying again", () => {
+  const failReadBehindNotice = (medplum: MockClient, failingName: string) => {
+    const answers = controlSearches(medplum);
+    interceptBatches(medplum, (executeBatch) =>
+      answers.answer("last-received", executeBatch),
+    );
+    return failBehindNotice({
+      answers,
+      errorTestIdentifier: "health-profile-error",
+      failingName,
+      focusTargetTestIdentifier: "health-profile-title",
+      retryTestIdentifier: "health-profile-retry",
+    });
+  };
+
+  it.each([
+    RESOURCE_TYPE.CARE_PLAN,
+    RESOURCE_TYPE.MEDICATION_REQUEST,
+    RESOURCE_TYPE.ALLERGY_INTOLERANCE,
+    RESOURCE_TYPE.LIST,
+    "last-received",
+  ])(
+    "keeps the error and focus on Try again while it asks again for %s, says each time that it failed again, and moves focus to the heading once it answers",
+    async (failingName) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const retryNotice = failReadBehindNotice(medplum, failingName);
+      renderHealthProfile(medplum);
+
+      await expectNoticeThroughRetries(retryNotice);
+    },
+  );
+
+  it("leaves focus on another control, where the patient moved it while Try again asked again", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failReadBehindNotice(
+      medplum,
+      RESOURCE_TYPE.MEDICATION_REQUEST,
+    );
+    renderHealthProfile(medplum);
+
+    await expectFocusLeftWhereMoved(retryNotice);
+  });
 });

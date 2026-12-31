@@ -64,6 +64,7 @@ const ServiceRequestCard: FC<ServiceRequestCardProperties> = ({
             testIdentifier: `${testIdentifier}-status`,
           },
         ]}
+        recordIdentifier={serviceRequest.identifier}
         testIdentifier={testIdentifier}
         title={serviceRequest.title}
       />

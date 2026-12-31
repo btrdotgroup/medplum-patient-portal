@@ -54,6 +54,7 @@ import {
   RecordSourceProvider,
   ServiceRequestProvider,
 } from "../../providers";
+import { expectFocusOnRecord } from "../../test-added-record-focus";
 import { answerJustAfter, holdAnswer } from "../../test-late-answer";
 import {
   assertValidResource,
@@ -79,6 +80,12 @@ import {
   chooseRecordSource,
   isSearchOfEverySource,
 } from "../../test-record-filter";
+import {
+  controlSearches,
+  expectFocusLeftWhereMoved,
+  expectNoticeThroughRetries,
+  failBehindNotice,
+} from "../../test-retry-notice";
 import { ShownAddressSearch } from "../../test-shown-address";
 import { showDatesInChicago } from "../../test-time-zone";
 import {
@@ -972,6 +979,7 @@ describe("Care plans", () => {
     expect(
       within(panel).queryByTestId(`${CURRENT_PLANS}-more`),
     ).not.toBeInTheDocument();
+    await expectFocusOnRecord(CURRENT_PLANS);
   });
 
   it("keeps the chosen source when the patient asks for more", async () => {
@@ -1938,6 +1946,7 @@ describe("Care plans: goals, referrals and orders, and care team", () => {
       expect(
         within(panel).queryByTestId(`${tabKey}-more`),
       ).not.toBeInTheDocument();
+      await expectFocusOnRecord(tabKey);
     },
   );
 
@@ -2277,4 +2286,48 @@ describe("Care plans: goals, referrals and orders, and care team", () => {
     ).toHaveTextContent(constant.DEFAULT_ERROR_MESSAGE);
     expect(getRetryButton()).toBeInTheDocument();
   }, 15000);
+});
+
+describe("Care plans, trying again", () => {
+  const failListBehindNotice = (medplum: MockClient, failingName: string) =>
+    failBehindNotice({
+      answers: controlSearches(medplum),
+      errorTestIdentifier: "care-plans-error",
+      failingName,
+      focusTargetTestIdentifier: "care-plans-title",
+      retryTestIdentifier: "care-plans-error-retry",
+    });
+
+  it.each([
+    [CURRENT_PLANS, RESOURCE_TYPE.CARE_PLAN],
+    [PAST_PLANS, RESOURCE_TYPE.CARE_PLAN],
+    [GOALS, RESOURCE_TYPE.GOAL],
+    [REFERRALS_AND_ORDERS, RESOURCE_TYPE.SERVICE_REQUEST],
+    [CARE_TEAM, RESOURCE_TYPE.CARE_TEAM],
+  ])(
+    "keeps the error and focus on Try again while it asks again for what %s could not read, says each time that it failed again, and moves focus to the heading once it answers",
+    async (tabKey, failingResourceType) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const retryNotice = failListBehindNotice(medplum, failingResourceType);
+      renderCarePlans(medplum, openTabAddress(tabKey));
+
+      await expectNoticeThroughRetries(retryNotice);
+    },
+  );
+
+  it("moves focus to the heading once the sources it asked again for arrive", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failListBehindNotice(medplum, RESOURCE_TYPE.LIST);
+    renderCarePlans(medplum, openTabAddress(CURRENT_PLANS));
+
+    await expectNoticeThroughRetries(retryNotice);
+  });
+
+  it("leaves focus on another control, where the patient moved it while Try again asked again", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failListBehindNotice(medplum, RESOURCE_TYPE.CARE_PLAN);
+    renderCarePlans(medplum, openTabAddress(CURRENT_PLANS));
+
+    await expectFocusLeftWhereMoved(retryNotice);
+  });
 });

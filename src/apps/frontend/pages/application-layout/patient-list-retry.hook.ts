@@ -1,8 +1,11 @@
 import type { ImperativeMethods } from "baseui/select";
 import { useEffect, useRef, useState } from "react";
 
+import { collectFailures } from "../../utilities";
+
 const usePatientListRetry = (listPatients: () => Promise<unknown>) => {
   const [isRetrying, setIsRetrying] = useState(false);
+  const [retryFailures, setRetryFailures] = useState<unknown[]>([]);
   const isSwitcherFocusDue = useRef(false);
   const switcherControlReference = useRef<ImperativeMethods>(null);
 
@@ -17,12 +20,17 @@ const usePatientListRetry = (listPatients: () => Promise<unknown>) => {
 
   const retryPatientList = async () => {
     setIsRetrying(true);
-    await Promise.allSettled([listPatients()]);
+    setRetryFailures(await collectFailures([listPatients()]));
     isSwitcherFocusDue.current = true;
     setIsRetrying(false);
   };
 
-  return { isRetrying, retryPatientList, switcherControlReference };
+  return {
+    isRetrying,
+    retryFailures,
+    retryPatientList,
+    switcherControlReference,
+  };
 };
 
 export default usePatientListRetry;

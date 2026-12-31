@@ -1,6 +1,6 @@
 # 0011. How shared data behaves across pages
 
-Status: Accepted
+Status: Accepted; what "Try again" shows and where focus goes after it added by [0049](0049-try-again-and-show-more-keep-the-place.md)
 Date: 2026-11-11
 
 ## Context

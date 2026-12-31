@@ -8,7 +8,11 @@ import {
 } from "baseui/typography";
 import type { FC } from "react";
 
-import { RecordDetail, RecordListTabContent } from "../../components";
+import {
+  buildRecordTitleProperties,
+  RecordDetail,
+  RecordListTabContent,
+} from "../../components";
 import { useRecordDetailColumns } from "../../hooks";
 import type { RecordListTab } from "../../types";
 import { joinDetails, omitRepeatedDetail } from "../../utilities";
@@ -44,7 +48,11 @@ const MedicationCard: FC<MedicationCardProperties> = ({
           gridGap="scale800"
         >
           <Block display="grid" gridGap="scale300">
-            <HeadingSmall as="h2" margin="0">
+            <HeadingSmall
+              {...buildRecordTitleProperties(medication.identifier)}
+              as="h2"
+              margin="0"
+            >
               {medication.title}
             </HeadingSmall>
             {prescriberAndSource ? (

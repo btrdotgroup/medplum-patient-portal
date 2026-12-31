@@ -1,4 +1,5 @@
 import type { Appointment } from "@medplum/fhirtypes";
+import type { RefObject } from "react";
 
 import { RECORD_SOURCE_TEXT } from "../../constants/record-source-text";
 import routes, {
@@ -10,13 +11,18 @@ import {
   useCarePlanContext,
   useRecordSourceContext,
 } from "../../contexts";
-import { useRecordSourceAnswers, useSettledStatus } from "../../hooks";
+import {
+  useRecordSourceAnswers,
+  useRetryNotice,
+  useSettledStatus,
+} from "../../hooks";
 import type { Fact, Nullable } from "../../types";
 import {
   describeActiveCarePlans,
   describeCount,
   describeLoading,
   describeLoadStatus,
+  describeReadFailure,
   formatVisitStart,
   summarizeCarePlan,
 } from "../../utilities";
@@ -44,7 +50,6 @@ const describeNextVisit = (appointment: Nullable<Appointment>) =>
 interface HomeReads extends ReturnType<typeof useRecordSourceAnswers> {
   appointment: ReturnType<typeof useAppointmentContext>;
   carePlan: ReturnType<typeof useCarePlanContext>;
-  isRetrying: boolean;
   recordSource: ReturnType<typeof useRecordSourceContext>;
 }
 
@@ -61,17 +66,24 @@ const describeFacts = ({
   sourceCountAnswer,
 }: HomeReads): HomeFacts => ({
   activeCarePlans: {
-    hasFailed: carePlan.activeCarePlanCountError !== null,
+    ...describeReadFailure({
+      error: carePlan.activeCarePlanCountError,
+      hasAnswer: carePlan.hasActiveCarePlanCountAnswer,
+    }),
     isLoading: carePlan.isActiveCarePlanCountLoading,
     value: describeActiveCarePlans(carePlan.activeCarePlanCount),
   },
   availableSources: {
     hasFailed: sourceCountAnswer.hasFailed,
     isLoading: sourceCountAnswer.isLoading,
+    isOutdated: sourceCountAnswer.isOutdated,
     value: describeCount(sourceCountAnswer.sourceCount, SOURCE_COUNT_WORDS),
   },
   nextVisit: {
-    hasFailed: appointment.nextAppointmentError !== null,
+    ...describeReadFailure({
+      error: appointment.nextAppointmentError,
+      hasAnswer: appointment.hasNextAppointmentAnswer,
+    }),
     isLoading: appointment.isNextAppointmentLoading,
     value: describeNextVisit(appointment.nextAppointment),
   },
@@ -88,49 +100,32 @@ const describeSections = ({
   connectedRecords: {
     hasFailed: lastReceivedAnswer.hasFailed,
     isLoading: lastReceivedAnswer.isLoading,
+    isOutdated: lastReceivedAnswer.isOutdated,
     lastReceived: lastReceivedAnswer.lastReceived,
   },
   currentCare: {
     carePlans: (carePlan.carePlanPreview ?? []).map((plan) =>
       summarizeCarePlan(plan, recordSource.recordSourceNames),
     ),
-    hasFailed:
-      carePlan.carePlanPreviewError !== null &&
-      !carePlan.hasCarePlanPreviewAnswer,
+    ...describeReadFailure({
+      error: carePlan.carePlanPreviewError,
+      hasAnswer: carePlan.hasCarePlanPreviewAnswer,
+    }),
     isLoading: carePlan.isCarePlanPreviewLoading,
   },
 });
 
-const findRecordCheckError = ({ isRetrying, recordSource }: HomeReads) =>
-  recordSource.lastReceived === null && !isRetrying
-    ? recordSource.recordCheckError
-    : null;
-
-const findOverviewError = (reads: HomeReads) => {
-  const { appointment, carePlan, recordSource } = reads;
-  return (
-    carePlan.activeCarePlanCountError ??
-    recordSource.recordSourceNamesError ??
-    appointment.nextAppointmentError ??
-    carePlan.carePlanPreviewError ??
-    recordSource.lastReceivedError ??
-    findRecordCheckError(reads)
-  );
-};
-
-const hasLoaded = (reads: HomeReads): boolean => {
-  const { appointment, carePlan, isRetrying, sourceCountAnswer } = reads;
-  return (
-    !isRetrying &&
-    findOverviewError(reads) === null &&
-    ![
-      appointment.isNextAppointmentLoading,
-      carePlan.isActiveCarePlanCountLoading,
-      carePlan.isCarePlanPreviewLoading,
-      sourceCountAnswer.isLoading,
-    ].includes(true)
-  );
-};
+const hasLoaded = ({
+  appointment,
+  carePlan,
+  sourceCountAnswer,
+}: HomeReads): boolean =>
+  ![
+    appointment.isNextAppointmentLoading,
+    carePlan.isActiveCarePlanCountLoading,
+    carePlan.isCarePlanPreviewLoading,
+    sourceCountAnswer.isLoading,
+  ].includes(true);
 
 const isRecordOnScreen = ({ appointment, carePlan }: HomeReads): boolean =>
   Boolean(
@@ -148,30 +143,31 @@ const isRecordEmpty = (reads: HomeReads): boolean =>
 const useOverviewStatus = (
   reads: HomeReads,
   { activeCarePlans, availableSources, nextVisit }: HomeFacts,
+  isErrorShown: boolean,
 ): string => {
-  const { appointment, carePlan, recordSource, sourceCountAnswer } = reads;
+  const { appointment, carePlan, sourceCountAnswer } = reads;
   return useSettledStatus(
     describeLoadStatus({
       areaName: OVERVIEW_NAME,
       hasOtherParts: false,
-      isErrorShown: findOverviewError(reads) !== null,
+      isErrorShown,
       parts: [
         {
           hasFailed: activeCarePlans.hasFailed,
           isAwaitingAnswer: carePlan.isActiveCarePlanCountRequesting,
+          isOutdated: activeCarePlans.isOutdated,
           title: OVERVIEW_FACT_LABEL.ACTIVE_CARE_PLANS,
         },
         {
           hasFailed: availableSources.hasFailed,
           isAwaitingAnswer: sourceCountAnswer.isRequesting,
-          isOutdated:
-            recordSource.recordSourceNamesError !== null &&
-            !availableSources.hasFailed,
+          isOutdated: availableSources.isOutdated,
           title: OVERVIEW_FACT_LABEL.AVAILABLE_SOURCES,
         },
         {
           hasFailed: nextVisit.hasFailed,
           isAwaitingAnswer: appointment.isNextAppointmentRequesting,
+          isOutdated: nextVisit.isOutdated,
           title: OVERVIEW_FACT_LABEL.NEXT_VISIT,
         },
       ],
@@ -180,24 +176,29 @@ const useOverviewStatus = (
   );
 };
 
-const useHomeOverview = () => {
-  const { isRetrying, retryOverview } = useHomeRequests();
+const useHomeOverview = (headingReference: RefObject<HTMLHeadingElement>) => {
+  const retryNotice = useRetryNotice({
+    focusTargetReference: headingReference,
+    requests: useHomeRequests(),
+  });
   const reads: HomeReads = {
     appointment: useAppointmentContext(),
     carePlan: useCarePlanContext(),
-    isRetrying,
     recordSource: useRecordSourceContext(),
     ...useRecordSourceAnswers(),
   };
   const facts = describeFacts(reads);
-  const status = useOverviewStatus(reads, facts);
+  const status = useOverviewStatus(
+    reads,
+    facts,
+    retryNotice.message !== null && !retryNotice.isRetrying,
+  );
 
   return {
     ...describeSections(reads),
-    isRecordEmpty: isRecordEmpty(reads),
+    isRecordEmpty: retryNotice.message === null && isRecordEmpty(reads),
     overview: { ...facts, status },
-    overviewErrorMessage: findOverviewError(reads)?.message,
-    retryOverview,
+    retryNotice,
   };
 };
 

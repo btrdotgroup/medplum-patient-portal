@@ -21,6 +21,7 @@ interface OverviewFactProperties extends Fact {
 const OverviewFact: FC<OverviewFactProperties> = ({
   hasFailed,
   isLoading,
+  isOutdated,
   label,
   link,
   testIdentifier,
@@ -36,6 +37,7 @@ const OverviewFact: FC<OverviewFactProperties> = ({
         as="dd"
         hasFailed={hasFailed}
         isLoading={isLoading}
+        isOutdated={isOutdated}
         testIdentifier={testIdentifier}
       >
         <HeadingSmall as="div" margin="0">

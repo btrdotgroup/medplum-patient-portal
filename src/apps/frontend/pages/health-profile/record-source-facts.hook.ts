@@ -26,12 +26,13 @@ const describeRecordFreshness = (lastReceived: Nullable<string>): string =>
 const useLastReceivedRequest = (patientReference: string): RetryableRequest => {
   const { findLastReceived, lastReceivedError } = useRecordSourceContext();
 
-  const loadLastReceived = useCallback(async () => {
-    await Promise.allSettled([findLastReceived({ patientReference })]);
-  }, [findLastReceived, patientReference]);
+  const loadLastReceived = useCallback(
+    () => findLastReceived({ patientReference }),
+    [findLastReceived, patientReference],
+  );
 
   useEffect(() => {
-    void loadLastReceived();
+    void Promise.allSettled([loadLastReceived()]);
   }, [loadLastReceived]);
 
   return { error: lastReceivedError, retry: loadLastReceived };
@@ -49,9 +50,13 @@ const useAboutStatus = (): string => {
     describeSectionStatus({
       hasOtherRows: true,
       rows: rows.map(
-        ({ answer: { hasFailed, isLoading, isRequesting }, title }) => ({
+        ({
+          answer: { hasFailed, isLoading, isOutdated, isRequesting },
+          title,
+        }) => ({
           hasFailed,
           isAwaitingAnswer: isLoading || isRequesting,
+          isOutdated,
           title,
         }),
       ),
@@ -73,6 +78,7 @@ const useRecordSourceFacts = () => {
   const clinicalSources: Fact = {
     hasFailed: sourceCountAnswer.hasFailed,
     isLoading: sourceCountAnswer.isLoading,
+    isOutdated: sourceCountAnswer.isOutdated,
     value: describeCount(
       sourceCountAnswer.sourceCount,
       CLINICAL_SOURCE_COUNT_WORDS,
@@ -81,6 +87,7 @@ const useRecordSourceFacts = () => {
   const recordFreshness: Fact = {
     hasFailed: lastReceivedAnswer.hasFailed,
     isLoading: lastReceivedAnswer.isLoading,
+    isOutdated: lastReceivedAnswer.isOutdated,
     value: describeRecordFreshness(lastReceivedAnswer.lastReceived),
   };
 

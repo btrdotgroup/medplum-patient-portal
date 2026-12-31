@@ -27,6 +27,7 @@ const usePatientOptions = () => {
     hasPatientListFailed: error !== null,
     isPatientListLoading: isLoading,
     options,
+    patientListError: error,
     patients: patients ?? [],
     selectedOption: options.find(({ id }) => id === selectedPatient.id),
   };

@@ -26,12 +26,13 @@ const useRecordSourceNames = ({
   recordSourceNames,
   recordSourceNamesError,
 }: RecordSourceNamesSource) => {
-  const listNames = useCallback(async () => {
-    await Promise.allSettled([listRecordSourceNames({ patientReference })]);
-  }, [listRecordSourceNames, patientReference]);
+  const listNames = useCallback(
+    () => listRecordSourceNames({ patientReference }),
+    [listRecordSourceNames, patientReference],
+  );
 
   useEffect(() => {
-    void listNames();
+    void Promise.allSettled([listNames()]);
   }, [listNames]);
 
   const recordSourceRequest: RetryableRequest = {

@@ -26,10 +26,12 @@ const useBookableClinicians = () => {
     }
   }, [chosenClinician]);
 
-  const { focusTargetReference, isRetrying, retryWithFocus } =
-    useFocusAfterRetry<HTMLHeadingElement>(() =>
-      Promise.allSettled([listBookingDirectory()]),
-    );
+  const listHeadingReference = useRef<HTMLHeadingElement>(null);
+  const { isRetrying, retryFailures, retryWithFocus } = useFocusAfterRetry({
+    focusTargetReference: listHeadingReference,
+    hasFailed: error !== null,
+    retries: [listBookingDirectory],
+  });
 
   const chooseClinician = (
     clinician: BookableClinician,
@@ -48,7 +50,9 @@ const useBookableClinicians = () => {
     closeDialog: () => setChosenClinician(null),
     hasAnswer,
     hasFailed: error !== null || isRetrying,
-    listHeadingReference: focusTargetReference,
+    hasFailedAgain: retryFailures.includes(error),
+    isRetrying,
+    listHeadingReference,
     retry: retryWithFocus,
   };
 };
