@@ -13,6 +13,7 @@ import routes, {
 } from "../constants/routes";
 import "../pages/landing/landing.page";
 import { AuthenticationProvider } from "../providers";
+import { demoPatient } from "../test-demo-patient";
 import {
   createAppointment,
   DAY_IN_MILLISECONDS,
@@ -35,29 +36,23 @@ import {
 } from "../test-sign-in";
 import { mockSignUp, signUp } from "../test-sign-up";
 import { FIRST_PAGE_WAIT } from "../test-timeouts";
+import type { DemoPatient } from "../types";
 import { hasRouteState } from "../utilities";
 import { ApplicationRoutes } from "./index";
 import { routeObjects } from "./route-objects";
 
 type User = ReturnType<typeof userEvent.setup>;
 
-vi.mock("../configuration", () => ({
-  configuration: {
-    medplumServerAddress: "http://localhost:8103/",
-    medplumProjectIdentifier: "test-project",
-    isSignUpEnabled: true,
-    demoPatients: [
-      {
-        name: "Eleanor Walsh",
-        journey: "Three clinics",
-        record: "Eczema care.",
-        sources: ["Oak Dermatology"],
-        email: "eleanor.walsh@example.com",
-        password: "synthetic-password",
-      },
-    ],
-  },
+const mockedConfiguration = vi.hoisted(() => ({
+  medplumServerAddress: "http://localhost:8103/",
+  medplumProjectIdentifier: "test-project",
+  isSignUpEnabled: true,
+  demoPatients: [] as DemoPatient[],
 }));
+
+vi.mock("../configuration", () => ({ configuration: mockedConfiguration }));
+
+mockedConfiguration.demoPatients = [demoPatient];
 
 const HOME_PAGE = { title: "Home - Patient portal", heading: "home-greeting" };
 

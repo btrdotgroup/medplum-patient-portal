@@ -1,6 +1,6 @@
 # 0007. Authentication
 
-Status: Accepted; sending no reCAPTCHA token superseded by [0036](0036-recaptcha-on-sign-up.md); extended by [0037](0037-password-reset.md), which decides password recovery, and [0047](0047-requests-end-with-their-session.md), which decides what a late answer may change
+Status: Accepted; sending no reCAPTCHA token superseded by [0036](0036-recaptcha-on-sign-up.md); extended by [0037](0037-password-reset.md), which decides password recovery, [0047](0047-requests-end-with-their-session.md), which decides what a late answer may change, and [0050](0050-fast-clock.md), which decides what a patient sees when the device's clock is fast
 Date: 2026-11-03
 
 ## Context

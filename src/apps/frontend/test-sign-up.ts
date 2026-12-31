@@ -27,13 +27,16 @@ export const mockSignUp = (medplum: MockClient) => {
   });
 };
 
-export const signUp = async (user: ReturnType<typeof userEvent.setup>) => {
+export const signUp = async (
+  user: ReturnType<typeof userEvent.setup>,
+  email: string = SIGN_UP_DETAILS.email,
+) => {
   await user.type(
     await screen.findByTestId("first-name"),
     SIGN_UP_DETAILS.firstName,
   );
   await user.type(screen.getByTestId("last-name"), SIGN_UP_DETAILS.lastName);
-  await user.type(screen.getByTestId("email"), SIGN_UP_DETAILS.email);
+  await user.type(screen.getByTestId("email"), email);
   await user.type(screen.getByTestId("password"), SIGN_UP_DETAILS.password);
   await user.click(screen.getByTestId("continue"));
 };

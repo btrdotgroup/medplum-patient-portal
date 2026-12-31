@@ -9,9 +9,13 @@ const constant = {
   SEARCH_PAGE_SIZE: 100,
   SEARCH_PREVIEW_SIZE: 3,
   DEFAULT_ERROR_MESSAGE: "Something went wrong. Please try again.",
+  DEVICE_CLOCK_ERROR:
+    "This device's date, time or time zone looks wrong. Fix it or use another device.",
   EMAIL_VALIDATION_ERROR: "Please enter a valid email",
   FIRST_NAME_VALIDATION_ERROR: "Please specify your first name",
   INACTIVITY_SIGN_OUT_STORAGE_KEY: "inactivity-sign-out",
+  INCOMPLETE_SIGN_UP_CLOCK_ERROR:
+    'This device\'s date, time or time zone looks wrong. Fix it and choose "Continue", or sign in on another device with the same email and password.',
   INCOMPLETE_SIGN_UP_ERROR:
     "Your account is created, but you are not signed in yet.",
   LAST_ACTIVITY_STORAGE_KEY: "last-activity",

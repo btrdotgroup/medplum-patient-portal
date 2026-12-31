@@ -41,12 +41,13 @@ export const readAddress = ({ state: { location } }: Router) =>
 export const createMedplumAccessToken = (
   secondsUntilExpiry: number,
   loginIdentifier = "synthetic-login",
+  issuedAt = Date.now(),
 ) =>
   [
     { alg: "none" },
     {
       login_id: loginIdentifier,
-      exp: Math.floor(Date.now() / 1000) + secondsUntilExpiry,
+      exp: Math.floor(issuedAt / 1000) + secondsUntilExpiry,
     },
   ]
     .map((part) => encodeBase64Url(JSON.stringify(part)))
