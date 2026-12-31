@@ -31,6 +31,10 @@ export const nameCodeableConcept = (
   concept?.coding?.find(({ display }) => display)?.display ||
   "";
 
+export const listConceptNames = (
+  concepts: CodeableConcept[] = [],
+): string[] => [...new Set(concepts.map(nameCodeableConcept).filter(Boolean))];
+
 export const describeAddress = (address: Address | undefined): string =>
   (address && formatAddress(address)) || address?.text || "";
 

@@ -20,6 +20,7 @@ import {
   formatRecordDate,
   formatRecordDateTime,
   humanizeCode,
+  listConceptNames,
   nameAllergyIntolerance,
   nameCodeableConcept,
 } from "./fhir-text";
@@ -93,6 +94,7 @@ export {
   isTimeUnit,
   joinDetails,
   keepReturnLocation,
+  listConceptNames,
   listDeviceNames,
   nameAccountOwner,
   nameAllergyIntolerance,

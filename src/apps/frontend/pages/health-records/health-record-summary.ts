@@ -37,6 +37,7 @@ import {
   formatRecordDateTime,
   humanizeCode,
   joinDetails,
+  listConceptNames,
   nameAllergyIntolerance,
   nameCodeableConcept,
   summarizeNote,
@@ -134,9 +135,7 @@ const REACTION_SEVERITY_WORDS = {
 } satisfies Record<NonNullable<AllergyIntoleranceReaction["severity"]>, string>;
 
 const nameManifestations = (manifestations: CodeableConcept[]): string =>
-  [...new Set(manifestations.map(nameCodeableConcept).filter(Boolean))].join(
-    NAME_SEPARATOR,
-  ) || "Reaction";
+  listConceptNames(manifestations).join(NAME_SEPARATOR) || "Reaction";
 
 const summarizeReaction = ({
   description,
@@ -208,12 +207,6 @@ const findStatusReasons = (immunization: Immunization): CodeableConcept[] => {
   }
   return isSubpotentDose(immunization) ? subpotentReason : [];
 };
-
-const nameStatusReasons = (immunization: Immunization): string[] => [
-  ...new Set(
-    findStatusReasons(immunization).map(nameCodeableConcept).filter(Boolean),
-  ),
-];
 
 const describePart = (part: ObservationComponent): string => {
   const value = formatMeasurementValue(part);
@@ -336,13 +329,15 @@ export const summarizeProcedure = (
     dateTime,
     device: null,
     identifier: getReferenceString(procedure),
-    notes: [],
+    notes: procedure.note?.map(summarizeNote) ?? [],
     reactions: [],
     received: formatRecordDateTime(procedure.meta?.lastUpdated),
     relative: null,
     source: recordSourceNames.findName(procedure.meta?.source),
     status: humanizeCode(procedure.status),
-    statusReasons: [],
+    statusReasons: listConceptNames(
+      procedure.statusReason && [procedure.statusReason],
+    ),
     title: nameCodeableConcept(procedure.code) || "Procedure",
     value: "",
     verification: "",
@@ -366,7 +361,7 @@ export const summarizeImmunization = (
     relative: null,
     source: recordSourceNames.findName(immunization.meta?.source),
     status: describeImmunizationStatus(immunization),
-    statusReasons: nameStatusReasons(immunization),
+    statusReasons: listConceptNames(findStatusReasons(immunization)),
     title: nameCodeableConcept(immunization.vaccineCode) || "Immunization",
     value: "",
     verification: "",

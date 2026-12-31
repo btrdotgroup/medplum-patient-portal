@@ -31,7 +31,7 @@ import {
   oakDermatology,
   RECEIVED_AT,
 } from "../../test-medplum";
-import { showDatesInChicago } from "../../test-time-zone";
+import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
 import { RecordSourceNames } from "../../types";
 import {
   summarizeAllergyIntolerance,
@@ -57,6 +57,12 @@ const clinicReasonWithoutName = codeFrom(
   CLINIC_REASON_SYSTEM,
   "patient-choice",
 );
+
+const patientDeclined = {
+  system: CLINIC_REASON_SYSTEM,
+  code: "patient-declined",
+  display: "Patient declined",
+};
 
 const clinicVerification = {
   system: "http://example.org/clinic-verification",
@@ -739,6 +745,134 @@ describe("summarizeProcedure", () => {
 
     expect(summarizeSkinBiopsy(performed).date).toBe(date);
   });
+
+  it.each(Object.values(PROCEDURE_STATUS))(
+    "gives the reason the clinic recorded for the status %s",
+    (status) => {
+      expect(
+        summarizeSkinBiopsy({ status, statusReason: patientObjection })
+          .statusReasons,
+      ).toEqual(["Patient objection"]);
+    },
+  );
+
+  it.each<[string, CodeableConcept | undefined, string[]]>([
+    [
+      "in the clinic's own words and as a code",
+      {
+        text: "Wants to discuss with family first",
+        coding: [patientDeclined],
+      },
+      ["Wants to discuss with family first"],
+    ],
+    [
+      "as codes, the first of them with no name",
+      {
+        coding: [
+          ...(clinicReasonWithoutName.coding ?? []),
+          patientDeclined,
+          {
+            system: CLINIC_REASON_SYSTEM,
+            code: "refused",
+            display: "Procedure refused",
+          },
+        ],
+      },
+      [patientDeclined.display],
+    ],
+    ["as a code with no name", clinicReasonWithoutName, []],
+    ["with neither words nor a code", {}, []],
+    ["nowhere", undefined, []],
+  ])(
+    "names the reason for a procedure's status, recorded %s",
+    (_, statusReason, statusReasons) => {
+      expect(
+        summarizeSkinBiopsy({
+          status: PROCEDURE_STATUS.NOT_DONE,
+          statusReason,
+        }).statusReasons,
+      ).toEqual(statusReasons);
+    },
+  );
+
+  it("leaves out why a procedure was performed, which is not the reason for its status", () => {
+    expect(
+      summarizeSkinBiopsy({ reasonCode: [{ text: "Changing mole" }] })
+        .statusReasons,
+    ).toEqual([]);
+  });
+
+  it("keeps each note the clinic wrote on a procedure, in order, with its author and date where the note records them", () => {
+    showDatesInChicago();
+
+    expect(
+      summarizeSkinBiopsy({
+        note: [
+          { text: "Stitches out in 10 days." },
+          {
+            authorString: "Nurse Ana Synthetic",
+            time: "2024-03-13T03:30:00Z",
+            text: "Sample sent to pathology.",
+          },
+          {
+            authorReference: {
+              reference: `${RESOURCE_TYPE.PRACTITIONER}/mira-synthetic`,
+              display: "Dr. Mira Synthetic",
+            },
+            text: "Keep the area dry.",
+          },
+          {
+            authorReference: {
+              reference: `${RESOURCE_TYPE.PRACTITIONER}/unnamed`,
+            },
+            time: "2024-03",
+            text: "Result shared by phone.",
+          },
+        ],
+      }).notes,
+    ).toEqual([
+      { author: "", date: "", text: "Stitches out in 10 days." },
+      {
+        author: "Nurse Ana Synthetic",
+        date: "March 12, 2024",
+        text: "Sample sent to pathology.",
+      },
+      { author: "Dr. Mira Synthetic", date: "", text: "Keep the area dry." },
+      { author: "", date: "March 2024", text: "Result shared by phone." },
+    ]);
+  });
+
+  it.each([
+    ["America/Chicago", "March 12, 2024"],
+    ["Asia/Kolkata", "March 13, 2024"],
+    ["Pacific/Auckland", "March 13, 2024"],
+    ["Pacific/Kiritimati", "March 13, 2024"],
+    ["Pacific/Pago_Pago", "March 12, 2024"],
+  ])(
+    "dates a note on a procedure in %s by the patient's own calendar, and one written on a day by that day",
+    (timeZone, dateOfTime) => {
+      showDatesInTimeZone(timeZone);
+
+      expect(
+        summarizeSkinBiopsy({
+          note: [
+            { time: "2024-03-13T03:30:00Z", text: "Written at a time." },
+            { time: "2024-03-10", text: "Written on a day." },
+          ],
+        }).notes.map(({ date }) => date),
+      ).toEqual([dateOfTime, "March 10, 2024"]);
+    },
+  );
+
+  it.each([
+    ["no note at all", undefined],
+    ["an empty list of notes", []],
+  ])(
+    "keeps no notes for a procedure the clinic wrote none on, given %s",
+    (_, note) => {
+      expect(summarizeSkinBiopsy({ note }).notes).toEqual([]);
+    },
+  );
 
   it("has no verification or value, which a procedure does not record", () => {
     expect(summarizeSkinBiopsy({})).toMatchObject({
@@ -1580,7 +1714,6 @@ describe("the reason for a health record's status", () => {
       "an allergy",
       () => summarizeAllergyStatus(undefined, undefined).statusReasons,
     ],
-    ["a procedure", () => summarizeSkinBiopsy({}).statusReasons],
     [
       "a measurement",
       () =>

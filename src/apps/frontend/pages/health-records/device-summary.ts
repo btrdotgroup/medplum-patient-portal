@@ -1,11 +1,12 @@
 import { getReferenceString, type WithId } from "@medplum/core";
-import type { CodeableConcept, Device } from "@medplum/fhirtypes";
+import type { Device } from "@medplum/fhirtypes";
 
 import type { RecordSourceNames } from "../../types";
 import {
   formatRecordDateTime,
   humanizeCode,
   joinDetails,
+  listConceptNames,
   listDeviceNames,
   nameCodeableConcept,
   nameDevice,
@@ -28,9 +29,6 @@ const MODEL_PART_PATTERNS = [
 const listDistinct = (values: string[]): string[] => [
   ...new Set(values.filter(Boolean)),
 ];
-
-const listConceptNames = (concepts: CodeableConcept[] = []): string[] =>
-  listDistinct(concepts.map(nameCodeableConcept));
 
 const findModelPart = (uniqueIdentifier: string): string | undefined =>
   MODEL_PART_PATTERNS.map(
