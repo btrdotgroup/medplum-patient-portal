@@ -2,28 +2,67 @@ import { Block } from "baseui/block";
 import { HeadingSmall, ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
+import { RetryNotice } from "../../components";
 import useBookableClinicians from "./bookable-clinicians.hook";
 import BookingDialog from "./booking-dialog";
 import ClinicianList from "./clinician-list";
-import CliniciansError from "./clinicians-error";
+
+const ERROR_MESSAGE = "Could not load the clinicians who take bookings.";
+
+type CliniciansContentProperties = Pick<
+  ReturnType<typeof useBookableClinicians>,
+  | "chooseClinician"
+  | "clinicians"
+  | "hasAnswer"
+  | "hasFailed"
+  | "isRetrying"
+  | "retry"
+>;
+
+const CliniciansContent: FC<CliniciansContentProperties> = ({
+  chooseClinician,
+  clinicians,
+  hasAnswer,
+  hasFailed,
+  isRetrying,
+  retry,
+}) => (
+  <>
+    <RetryNotice
+      isRetrying={isRetrying}
+      label="Clinicians error"
+      message={hasFailed ? ERROR_MESSAGE : null}
+      retry={retry}
+      retryTestIdentifier="booking-clinicians-retry"
+      testIdentifier="booking-clinicians-error"
+    />
+    {hasAnswer ? (
+      <ClinicianList
+        clinicians={clinicians}
+        onChooseClinician={chooseClinician}
+      />
+    ) : hasFailed ? null : (
+      <ParagraphSmall
+        margin="0"
+        color="contentSecondary"
+        data-testid="booking-clinicians-loading"
+      >
+        Loading…
+      </ParagraphSmall>
+    )}
+  </>
+);
 
 const CliniciansSection: FC = () => {
-  const {
-    chooseClinician,
-    chosenClinician,
-    clinicians,
-    closeDialog,
-    hasAnswer,
-    hasFailed,
-    listHeadingReference,
-    retry,
-  } = useBookableClinicians();
+  const { chosenClinician, closeDialog, listHeadingReference, ...content } =
+    useBookableClinicians();
 
   return (
     <Block as="section" aria-labelledby="booking-clinicians-heading">
       <HeadingSmall
         ref={listHeadingReference}
         id="booking-clinicians-heading"
+        data-testid="booking-clinicians-heading"
         tabIndex={-1}
         as="h2"
         marginTop="0"
@@ -31,21 +70,7 @@ const CliniciansSection: FC = () => {
       >
         Clinicians
       </HeadingSmall>
-      {hasFailed ? <CliniciansError onRetry={() => void retry()} /> : null}
-      {hasAnswer ? (
-        <ClinicianList
-          clinicians={clinicians}
-          onChooseClinician={chooseClinician}
-        />
-      ) : hasFailed ? null : (
-        <ParagraphSmall
-          margin="0"
-          color="contentSecondary"
-          data-testid="booking-clinicians-loading"
-        >
-          Loading…
-        </ParagraphSmall>
-      )}
+      <CliniciansContent {...content} />
       {chosenClinician ? (
         <BookingDialog
           key={chosenClinician.identifier}

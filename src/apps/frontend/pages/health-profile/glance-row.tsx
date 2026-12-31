@@ -20,7 +20,7 @@ interface GlanceRowProperties {
 }
 
 const GlanceRow: FC<GlanceRowProperties> = ({
-  fact: { hasFailed, isLoading, value },
+  fact: { value, ...factState },
   link,
   testIdentifier,
   title,
@@ -37,11 +37,7 @@ const GlanceRow: FC<GlanceRowProperties> = ({
     >
       <Block display="grid" gridGap="scale100">
         <LabelMedium>{title}</LabelMedium>
-        <FactValue
-          hasFailed={hasFailed}
-          isLoading={isLoading}
-          testIdentifier={testIdentifier}
-        >
+        <FactValue {...factState} testIdentifier={testIdentifier}>
           <ParagraphSmall margin="0" color="contentSecondary">
             {value}
           </ParagraphSmall>

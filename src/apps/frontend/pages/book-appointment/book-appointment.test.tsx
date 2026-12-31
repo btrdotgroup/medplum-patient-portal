@@ -68,6 +68,13 @@ import {
   readSearchRequest,
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
+import {
+  controlSearches,
+  expectFocusLeftWhereMoved,
+  expectNoticeThroughRetries,
+  failBehindNotice,
+  WAYS_TO_MOVE_ON,
+} from "../../test-retry-notice";
 import { showDatesInChicago } from "../../test-time-zone";
 import { formatRecordDateTime } from "../../utilities";
 
@@ -737,6 +744,37 @@ describe("Book an appointment", () => {
     ).not.toBeInTheDocument();
   });
 
+  const failCliniciansBehindNotice = (medplum: MockClient) =>
+    failBehindNotice({
+      answers: controlSearches(medplum),
+      errorTestIdentifier: "booking-clinicians-error",
+      failingName: RESOURCE_TYPE.SCHEDULE,
+      focusTargetTestIdentifier: "booking-clinicians-heading",
+      message: "Could not load the clinicians who take bookings.",
+      retryTestIdentifier: "booking-clinicians-retry",
+    });
+
+  it("says each time that the clinicians could not be loaded again, and moves focus to their heading once they arrive", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createClinic(medplum);
+    const retryNotice = failCliniciansBehindNotice(medplum);
+    renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+
+    await expectNoticeThroughRetries(retryNotice);
+  });
+
+  it.each(WAYS_TO_MOVE_ON)(
+    "leaves focus on %s, where the patient moved it while Try again asked again for the clinicians",
+    async (_, moveOn) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createClinic(medplum);
+      const retryNotice = failCliniciansBehindNotice(medplum);
+      renderRoutes(medplum, routes.BOOK_APPOINTMENT);
+
+      await expectFocusLeftWhereMoved(retryNotice, moveOn);
+    },
+  );
+
   it("names on the review and in the dialog the clinic of the kind of visit being booked, when the clinician's schedule offers kinds of visit at two clinics", async () => {
     const user = userEvent.setup();
     const medplum = new MockClient({ profile: HomerSimpson });
@@ -1019,6 +1057,33 @@ describe("Book an appointment", () => {
       FIRST_TIME,
       FIRST_TIME,
     ]);
+  });
+
+  it("shows the visit just booked on Home, marked as not updated, when Home cannot ask for the next visit again", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const clinic = await createClinic(medplum);
+    answerScheduling(medplum, clinic);
+    const { failingNames } = controlSearches(medplum);
+    const router = renderRoutes(medplum, routes.HOME);
+    expect(await screen.findByTestId("next-visit")).toHaveTextContent(
+      /^None booked$/,
+    );
+    await act(() => router.navigate(routes.BOOK_APPOINTMENT));
+    await reviewFirstTime(user);
+    await user.click(screen.getByTestId("booking-confirm"));
+    await screen.findByTestId("booking-booked");
+    failingNames.add(RESOURCE_TYPE.APPOINTMENT);
+
+    await act(() => router.navigate(routes.HOME));
+
+    expect(await screen.findByTestId("next-visit-outdated")).toHaveTextContent(
+      /^Could not update$/,
+    );
+    expect(screen.getByTestId("next-visit")).not.toHaveTextContent(
+      "None booked",
+    );
+    expect(screen.getByTestId("next-visit-link")).toBeInTheDocument();
   });
 
   it("shows the general message when Medplum fails unexpectedly while booking, and keeps the time chosen", async () => {

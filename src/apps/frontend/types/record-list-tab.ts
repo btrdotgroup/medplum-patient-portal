@@ -1,6 +1,7 @@
 import type { AsynchronousOperationError } from "./asynchronous-operation";
 import type { Nullable } from "./common";
 import type { ListRecordsParameters, RecordFilter } from "./record-filter";
+import type { RetryableRequest } from "./retryable-request";
 import type { SearchPage } from "./search-page";
 
 export interface RecordListTabText {
@@ -12,11 +13,6 @@ export interface RecordListTabText {
 
 export interface RecordSummary {
   identifier: string;
-}
-
-export interface RetryableRequest {
-  error: Nullable<AsynchronousOperationError>;
-  retry: () => Promise<void>;
 }
 
 export interface RecordSearch<

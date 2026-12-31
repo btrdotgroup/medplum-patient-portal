@@ -3,17 +3,18 @@ import { StyledDivider } from "baseui/divider";
 import { ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
-import { useRecordOwner } from "../../hooks";
+import { RetryNotice } from "../../components";
+import { useHeadingFocus, useRecordOwner } from "../../hooks";
 import ConnectedRecords from "./connected-records";
 import CurrentCare from "./current-care";
 import HealthProfileSection from "./health-profile-section";
 import HomeOverview from "./home-overview";
-import HomeOverviewError from "./home-overview-error";
 import useHomeOverview from "./home-overview.hook";
 import HomeTitle from "./home-title";
 import HomeWelcome from "./home-welcome";
 
 const Home: FC = () => {
+  const headingReference = useHeadingFocus();
   const {
     accountOwner: { givenName },
     recordOwner,
@@ -23,9 +24,8 @@ const Home: FC = () => {
     currentCare,
     isRecordEmpty,
     overview,
-    overviewErrorMessage,
-    retryOverview,
-  } = useHomeOverview();
+    retryNotice,
+  } = useHomeOverview(headingReference);
 
   const greeting = givenName ? `Hello, ${givenName}` : "Hello";
 
@@ -39,13 +39,13 @@ const Home: FC = () => {
       >
         {recordOwner}
       </ParagraphSmall>
-      <HomeTitle greeting={greeting} />
-      {overviewErrorMessage ? (
-        <HomeOverviewError
-          message={overviewErrorMessage}
-          onRetry={retryOverview}
-        />
-      ) : null}
+      <HomeTitle greeting={greeting} headingReference={headingReference} />
+      <RetryNotice
+        {...retryNotice}
+        label="Home overview error"
+        retryTestIdentifier="home-overview-retry"
+        testIdentifier="home-overview-error"
+      />
       {isRecordEmpty ? <HomeWelcome givenName={givenName} /> : null}
       <Block as={StyledDivider} margin="0" />
       <HomeOverview {...overview} />

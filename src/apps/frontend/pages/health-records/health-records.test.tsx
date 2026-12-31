@@ -1,9 +1,11 @@
 import {
+  badRequest,
   createReference,
   escapeSearchValue,
   formatSearchQuery,
   getReferenceString,
   getSearchParameter,
+  OperationOutcomeError,
   Operator,
   parseSearchRequest,
   type SearchRequest,
@@ -22,6 +24,7 @@ import type {
   Organization,
   Patient,
   Procedure,
+  ResourceType,
 } from "@medplum/fhirtypes";
 import { HomerSimpson, MockClient } from "@medplum/mock";
 import {
@@ -86,6 +89,8 @@ import {
   ProcedureProvider,
   RecordSourceProvider,
 } from "../../providers";
+import { expectFocusOnRecord } from "../../test-added-record-focus";
+import { holdAnswer } from "../../test-late-answer";
 import {
   addListedOrganizations,
   buildPolicyWithout,
@@ -121,6 +126,18 @@ import {
   listSourceOptionNames,
   searchRecords,
 } from "../../test-record-filter";
+import {
+  controlSearches,
+  expectFocusLeftWhereMoved,
+  expectNoticeThroughRetries,
+  failBehindNotice,
+  findRetryButton,
+  WAYS_TO_MOVE_ON,
+} from "../../test-retry-notice";
+import {
+  EVERY_PAGE_TEST_TIME_LIMIT,
+  FIRST_PAGE_WAIT,
+} from "../../test-timeouts";
 import HealthRecords from "./health-records.page";
 
 const homer = createReference(HomerSimpson);
@@ -1647,6 +1664,7 @@ describe("Health records", () => {
     );
     expect(listRecordTitles(list, "conditions").at(-1)).toBe("Condition 1");
     expect(screen.queryByTestId("conditions-more")).not.toBeInTheDocument();
+    await expectFocusOnRecord("conditions");
   });
 
   it("lists every dated record before the undated ones, even when the undated ones fill a page", async () => {
@@ -3555,6 +3573,7 @@ describe("Health records, procedures", () => {
       ),
     );
     expect(listRecordTitles(list, "procedures").at(-1)).toBe("Procedure 1");
+    await expectFocusOnRecord("procedures");
   });
 
   it("keeps the procedures already listed when the next page cannot be read, and reads that page when the patient tries again", async () => {
@@ -4224,6 +4243,7 @@ describe("Health records, immunizations", () => {
       ),
     );
     expect(listRecordTitles(list, "immunizations").at(-1)).toBe("Vaccine 1");
+    await expectFocusOnRecord("immunizations");
   });
 
   it("keeps the immunizations already listed when the next page cannot be read, and reads that page when the patient tries again", async () => {
@@ -4717,6 +4737,9 @@ describe("Health records, family history", () => {
     expect(
       screen.queryByTestId("health-records-error"),
     ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByTestId("health-records-title")).toHaveFocus(),
+    );
   });
 
   it("shows an error and marks Family history when it could not be read, and lists it once the patient tries again", async () => {
@@ -5783,6 +5806,7 @@ describe("Health records, all records", () => {
     expect(
       screen.getByTestId(`${ALL_HEALTH_RECORDS_TAB.key}-status`).textContent,
     ).toBe(`${conditionCount + 1} records shown`);
+    await expectFocusOnRecord(ALL_HEALTH_RECORDS_TAB.key);
   });
 
   it("keeps every record already shown in place when an evening sits on the page before a day that starts after it on the patient's own calendar", async () => {
@@ -5997,11 +6021,7 @@ describe("Health records, all records", () => {
       ),
     );
 
-    await waitFor(() =>
-      expect(
-        screen.queryByTestId("health-records-error"),
-      ).not.toBeInTheDocument(),
-    );
+    expect(screen.getByTestId("health-records-error")).toBe(error);
     expect(listRecordTitles(panel, ALL_HEALTH_RECORDS_TAB.key)).toEqual([
       "Eczema",
     ]);
@@ -6395,4 +6415,522 @@ describe("Health records, all records", () => {
       ),
     ).toBeInTheDocument();
   }, 15000);
+});
+
+describe("Health records, trying again", () => {
+  const failListBehindNotice = (medplum: MockClient, failingName: string) =>
+    failBehindNotice({
+      answers: controlSearches(medplum),
+      errorTestIdentifier: "health-records-error",
+      failingName,
+      focusTargetTestIdentifier: "health-records-title",
+      retryTestIdentifier: "health-records-error-retry",
+    });
+
+  it.each([
+    [ALL_HEALTH_RECORDS_TAB.key, RESOURCE_TYPE.CONDITION],
+    [HEALTH_RECORDS_TAB.CONDITIONS.key, RESOURCE_TYPE.CONDITION],
+    [HEALTH_RECORDS_TAB.ALLERGIES.key, RESOURCE_TYPE.ALLERGY_INTOLERANCE],
+    [HEALTH_RECORDS_TAB.PROCEDURES.key, RESOURCE_TYPE.PROCEDURE],
+    [HEALTH_RECORDS_TAB.IMMUNIZATIONS.key, RESOURCE_TYPE.IMMUNIZATION],
+    [HEALTH_RECORDS_TAB.MEASUREMENTS.key, RESOURCE_TYPE.OBSERVATION],
+    [
+      HEALTH_RECORDS_TAB.FAMILY_HISTORY.key,
+      RESOURCE_TYPE.FAMILY_MEMBER_HISTORY,
+    ],
+    [HEALTH_RECORDS_TAB.DEVICES.key, RESOURCE_TYPE.DEVICE],
+  ])(
+    "keeps the error and focus on Try again while it asks again for what %s could not read, says each time that it failed again, and moves focus to the heading once it answers",
+    async (tabKey, failingResourceType) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const retryNotice = failListBehindNotice(medplum, failingResourceType);
+      renderHealthRecords(
+        medplum,
+        `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.TAB}=${tabKey}`,
+      );
+
+      await expectNoticeThroughRetries(retryNotice);
+    },
+  );
+
+  const answerConditions = (medplum: MockClient) => {
+    const answers = { answerConditionSearch: (): Promise<void> => failure() };
+    const failure = () =>
+      Promise.reject(
+        new OperationOutcomeError(badRequest("Conditions did not answer.")),
+      );
+    answerAsServer(medplum, async (resourceType) => {
+      if (resourceType === RESOURCE_TYPE.CONDITION) {
+        await answers.answerConditionSearch();
+      }
+    });
+    return { answers, failure };
+  };
+
+  it("takes the error away as soon as the patient searches for something else, though the answer to Try again is still on its way", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createCondition(medplum, "Eczema", "2026-10-20");
+    const { answers } = answerConditions(medplum);
+    renderHealthRecords(medplum);
+    const retryButton = await findRetryButton("health-records-error-retry");
+    answers.answerConditionSearch = () => new Promise(() => {});
+    await user.click(retryButton);
+    expect(screen.getByTestId("health-records-error")).toBeInTheDocument();
+    answers.answerConditionSearch = () => Promise.resolve();
+
+    await searchRecords(user, "eczema");
+
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("health-records-error"),
+      ).not.toBeInTheDocument(),
+    );
+    expect(await screen.findByTestId("conditions-list")).toHaveTextContent(
+      "Eczema",
+    );
+    expect(getSearchBox()).toHaveFocus();
+  });
+
+  it("does not say that it tried again when a new search, which nobody retried, cannot be read", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const { answers, failure } = answerConditions(medplum);
+    renderHealthRecords(medplum);
+    const retryButton = await findRetryButton("health-records-error-retry");
+    answers.answerConditionSearch = () => new Promise(() => {});
+    await user.click(retryButton);
+    const newSearch = holdAnswer();
+    answers.answerConditionSearch = async () => {
+      await newSearch.released;
+      await failure();
+    };
+
+    await searchRecords(user, "eczema");
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId("health-records-error"),
+      ).not.toBeInTheDocument(),
+    );
+    newSearch.release();
+
+    expect(await screen.findByTestId("health-records-error")).toHaveTextContent(
+      "Conditions did not answer.",
+    );
+    expect(
+      screen.getByTestId("health-records-error-retry-status"),
+    ).toBeEmptyDOMElement();
+  });
+
+  it("does not say that it tried again when another kind, which nobody retried, cannot be read", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    interceptSearches(medplum, (search, resourceType) =>
+      resourceType === RESOURCE_TYPE.CONDITION ||
+      resourceType === RESOURCE_TYPE.ALLERGY_INTOLERANCE
+        ? Promise.reject(
+            new OperationOutcomeError(
+              badRequest(`${resourceType} did not answer.`),
+            ),
+          )
+        : search(),
+    );
+    renderHealthRecords(
+      medplum,
+      `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.TAB}=${HEALTH_RECORDS_TAB.ALLERGIES.key}`,
+    );
+    await user.click(await findRetryButton("health-records-error-retry"));
+    const status = screen.getByTestId("health-records-error-retry-status");
+    await waitFor(() =>
+      expect(status.textContent).toBe("Tried again. It did not work."),
+    );
+
+    await openTab(user, HEALTH_RECORDS_TAB.CONDITIONS.key);
+
+    await waitFor(() =>
+      expect(screen.getByTestId("health-records-error")).toHaveTextContent(
+        `${RESOURCE_TYPE.CONDITION} did not answer.`,
+      ),
+    );
+    expect(status).toBeEmptyDOMElement();
+  });
+
+  it("puts the number of records in the same place of the status as before, so that a screen reader is told of a change of words", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createCondition(medplum, "Eczema", "2026-10-20");
+    const { failingNames } = failListBehindNotice(
+      medplum,
+      RESOURCE_TYPE.CONDITION,
+    ).answers;
+    renderHealthRecords(medplum);
+    const retryButton = await findRetryButton("health-records-error-retry");
+    const count = screen.getByTestId("conditions-count");
+    expect(count).toBeEmptyDOMElement();
+    failingNames.clear();
+
+    await user.click(retryButton);
+
+    await waitFor(() => expect(count.textContent).toBe("1 record shown"));
+    expect(screen.getByTestId("conditions-count")).toBe(count);
+    expect(screen.getByTestId("conditions-status")).toContainElement(count);
+  });
+
+  it("moves focus to the heading once the sources it asked again for arrive", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failListBehindNotice(medplum, RESOURCE_TYPE.LIST);
+    renderHealthRecords(
+      medplum,
+      `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.TAB}=${HEALTH_RECORDS_TAB.CONDITIONS.key}`,
+    );
+
+    await expectNoticeThroughRetries(retryNotice);
+  });
+
+  it.each(WAYS_TO_MOVE_ON)(
+    "leaves focus on %s, where the patient moved it while Try again asked again",
+    async (_, moveOn) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const retryNotice = failListBehindNotice(
+        medplum,
+        RESOURCE_TYPE.CONDITION,
+      );
+      renderHealthRecords(
+        medplum,
+        `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.TAB}=${HEALTH_RECORDS_TAB.CONDITIONS.key}`,
+      );
+
+      await expectFocusLeftWhereMoved(retryNotice, moveOn);
+    },
+  );
+});
+
+describe("Health records, focus after Show more", () => {
+  const dayAfterStart = (index: number) =>
+    new Date(Date.UTC(2020, 0, 1 + index)).toISOString().slice(0, 10);
+
+  const createConditions = async (medplum: MockClient, count: number) => {
+    for (let index = 0; index < count; index += 1) {
+      await createCondition(
+        medplum,
+        `Condition ${index + 1}`,
+        dayAfterStart(index),
+      );
+    }
+  };
+
+  const showMoreConditions = async (
+    user: ReturnType<typeof userEvent.setup>,
+  ) => {
+    const showMore = await screen.findByTestId("conditions-more");
+    act(() => showMore.focus());
+    await user.keyboard("{Enter}");
+    return showMore;
+  };
+
+  it.each<
+    [
+      string,
+      (medplum: MockClient, title: string, date: string) => Promise<unknown>,
+    ]
+  >([
+    [
+      HEALTH_RECORDS_TAB.ALLERGIES.key,
+      (medplum, text, date) =>
+        createAllergyIntolerance(medplum, { text }, date),
+    ],
+    [
+      HEALTH_RECORDS_TAB.MEASUREMENTS.key,
+      (medplum, title, effectiveDateTime) =>
+        createObservation(medplum, OBSERVATION_CATEGORY.VITAL_SIGNS, title, {
+          effectiveDateTime,
+        }),
+    ],
+    [HEALTH_RECORDS_TAB.FAMILY_HISTORY.key, createFamilyMemberHistory],
+  ])(
+    "moves focus to the first record that the last page of %s added",
+    async (tabKey, createRecord) => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      for (let index = 0; index <= constant.SEARCH_PAGE_SIZE; index += 1) {
+        await createRecord(
+          medplum,
+          `Record ${index + 1}`,
+          dayAfterStart(index),
+        );
+      }
+      renderHealthRecords(
+        medplum,
+        `${routes.HEALTH_RECORDS}?${ROUTE_SEARCH_PARAMETER.TAB}=${tabKey}`,
+      );
+
+      await user.click(await screen.findByTestId(`${tabKey}-more`));
+
+      await expectFocusOnRecord(tabKey);
+      expect(screen.queryByTestId(`${tabKey}-more`)).not.toBeInTheDocument();
+    },
+  );
+
+  it(
+    "keeps focus on Show more while more pages remain, then moves it to the first record of the last page",
+    async () => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createConditions(medplum, 2 * constant.SEARCH_PAGE_SIZE + 1);
+      renderHealthRecords(medplum);
+      const showMore = await showMoreConditions(user);
+
+      await waitFor(() =>
+        expect(screen.getAllByTestId("conditions-record")).toHaveLength(
+          2 * constant.SEARCH_PAGE_SIZE,
+        ),
+      );
+      expect(screen.getByTestId("conditions-more")).toBe(showMore);
+      expect(showMore).toHaveFocus();
+      await user.keyboard("{Enter}");
+
+      await expectFocusOnRecord("conditions", 2 * constant.SEARCH_PAGE_SIZE);
+      expect(screen.getByTestId("conditions-status").textContent).toBe(
+        `${2 * constant.SEARCH_PAGE_SIZE + 1} records shown`,
+      );
+    },
+    EVERY_PAGE_TEST_TIME_LIMIT,
+  );
+
+  it(
+    "leaves focus on the page itself while more pages remain, when it was on no control",
+    async () => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createConditions(medplum, 2 * constant.SEARCH_PAGE_SIZE + 1);
+      const { holdAnswers, releaseAnswers } = controlSearches(medplum);
+      renderHealthRecords(medplum);
+      await screen.findByTestId("conditions-more");
+      holdAnswers(RESOURCE_TYPE.CONDITION);
+      const showMore = await showMoreConditions(user);
+
+      act(() => showMore.blur());
+      await releaseAnswers(RESOURCE_TYPE.CONDITION);
+
+      await waitFor(() =>
+        expect(screen.getAllByTestId("conditions-record")).toHaveLength(
+          2 * constant.SEARCH_PAGE_SIZE,
+        ),
+      );
+      expect(screen.getByTestId("conditions-more")).toBe(showMore);
+      expect(document.body).toHaveFocus();
+    },
+    EVERY_PAGE_TEST_TIME_LIMIT,
+  );
+
+  it("moves focus to the last record listed when the last page adds none", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createConditions(medplum, constant.SEARCH_PAGE_SIZE + 1);
+    interceptSearches(medplum, async (search, resourceType, query) => {
+      const answer = await search();
+      const { offset = 0 } = readSearchRequest(
+        medplum,
+        resourceType as ResourceType,
+        query,
+      );
+      return resourceType === RESOURCE_TYPE.CONDITION && offset > 0
+        ? { ...answer, entry: [], total: constant.SEARCH_PAGE_SIZE }
+        : answer;
+    });
+    renderHealthRecords(medplum);
+
+    await showMoreConditions(user);
+
+    await expectFocusOnRecord("conditions", constant.SEARCH_PAGE_SIZE - 1);
+    expect(screen.getAllByTestId("conditions-record")).toHaveLength(
+      constant.SEARCH_PAGE_SIZE,
+    );
+  });
+
+  it.each([
+    ["scrolls to the record when the patient has not scrolled", 0, false],
+    ["leaves the page where the patient has scrolled to", 400, true],
+  ])(
+    "%s since they pressed Show more",
+    async (_, scrolledTo, preventScroll) => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createConditions(medplum, constant.SEARCH_PAGE_SIZE + 1);
+      const { holdAnswers, releaseAnswers } = controlSearches(medplum);
+      const scrollY = vi.spyOn(window, "scrollY", "get").mockReturnValue(0);
+      renderHealthRecords(medplum);
+      await screen.findByTestId("conditions-more");
+      holdAnswers(RESOURCE_TYPE.CONDITION);
+      await showMoreConditions(user);
+      const focus = vi.spyOn(HTMLElement.prototype, "focus");
+
+      scrollY.mockReturnValue(scrolledTo);
+      await releaseAnswers(RESOURCE_TYPE.CONDITION);
+
+      await expectFocusOnRecord("conditions");
+      expect(focus).toHaveBeenLastCalledWith({ preventScroll });
+    },
+  );
+
+  it("leaves focus on the page itself when the patient clicked on a place with no control while the last page was on its way", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createConditions(medplum, constant.SEARCH_PAGE_SIZE + 1);
+    const { holdAnswers, releaseAnswers } = controlSearches(medplum);
+    renderHealthRecords(medplum);
+    await screen.findByTestId("conditions-more");
+    holdAnswers(RESOURCE_TYPE.CONDITION);
+    await showMoreConditions(user);
+
+    await user.click(document.body);
+    await releaseAnswers(RESOURCE_TYPE.CONDITION);
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("conditions-more")).not.toBeInTheDocument(),
+    );
+    expect(document.body).toHaveFocus();
+  });
+
+  it("moves focus to the record after the last one listed, not to a newer one of another kind that a retry added above", async () => {
+    showDatesInChicago();
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createConditions(medplum, constant.SEARCH_PAGE_SIZE + 1);
+    await createAllergyIntolerance(
+      medplum,
+      { text: "Penicillin" },
+      "2026-10-20",
+    );
+    const { failingNames, holdAnswers, releaseAnswers } =
+      controlSearches(medplum);
+    failingNames.add(RESOURCE_TYPE.ALLERGY_INTOLERANCE);
+    renderHealthRecords(medplum, routes.HEALTH_RECORDS);
+    const allRecordsKey = ALL_HEALTH_RECORDS_TAB.key;
+    const showMore = await screen.findByTestId(`${allRecordsKey}-more`);
+    holdAnswers(RESOURCE_TYPE.CONDITION);
+    await user.click(showMore);
+    failingNames.clear();
+    await user.click(await findRetryButton("health-records-error-retry"));
+    await waitFor(() =>
+      expect(
+        screen.getAllByTestId(`${allRecordsKey}-record`)[0],
+      ).toHaveTextContent("Penicillin"),
+    );
+    act(() => showMore.focus());
+
+    await releaseAnswers(RESOURCE_TYPE.CONDITION);
+
+    await expectFocusOnRecord(allRecordsKey, constant.SEARCH_PAGE_SIZE + 1);
+    expect(document.activeElement).toHaveTextContent(/^Condition 1$/);
+  });
+
+  it("leaves focus where the patient moved it while the last page was on its way", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createConditions(medplum, constant.SEARCH_PAGE_SIZE + 1);
+    const { holdAnswers, releaseAnswers } = controlSearches(medplum);
+    renderHealthRecords(medplum);
+    await screen.findByTestId("conditions-more");
+    holdAnswers(RESOURCE_TYPE.CONDITION);
+    await showMoreConditions(user);
+
+    await user.tab({ shift: true });
+    const movedTo = document.activeElement;
+    await releaseAnswers(RESOURCE_TYPE.CONDITION);
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("conditions-more")).not.toBeInTheDocument(),
+    );
+    expect(movedTo).toHaveFocus();
+    expect(movedTo).not.toBe(document.body);
+  });
+
+  it("leaves focus on the tab the patient chose while the last page was on its way", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createConditions(medplum, constant.SEARCH_PAGE_SIZE + 1);
+    const { holdAnswers, releaseAnswers } = controlSearches(medplum);
+    renderHealthRecords(medplum);
+    await screen.findByTestId("conditions-more");
+    holdAnswers(RESOURCE_TYPE.CONDITION);
+    await showMoreConditions(user);
+
+    await openTab(user, HEALTH_RECORDS_TAB.ALLERGIES.key);
+    await releaseAnswers(RESOURCE_TYPE.CONDITION);
+    expect(
+      screen.getByTestId(`${HEALTH_RECORDS_TAB.ALLERGIES.key}-tab`),
+    ).toHaveFocus();
+    await openTab(user, HEALTH_RECORDS_TAB.CONDITIONS.key);
+
+    expect(await screen.findAllByTestId("conditions-record")).toHaveLength(
+      constant.SEARCH_PAGE_SIZE + 1,
+    );
+    expect(screen.getByTestId("conditions-tab")).toHaveFocus();
+  });
+
+  it("moves focus to the first record added when the patient returned to the tab, and to Show more, before the last page arrived", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createConditions(medplum, constant.SEARCH_PAGE_SIZE + 1);
+    const { holdAnswers, releaseAnswers } = controlSearches(medplum);
+    renderHealthRecords(medplum);
+    await screen.findByTestId("conditions-more");
+    holdAnswers(RESOURCE_TYPE.CONDITION);
+    await showMoreConditions(user);
+    await openTab(user, HEALTH_RECORDS_TAB.ALLERGIES.key);
+    await openTab(user, HEALTH_RECORDS_TAB.CONDITIONS.key);
+    const showMore = await screen.findByTestId("conditions-more");
+    act(() => showMore.focus());
+
+    await releaseAnswers(RESOURCE_TYPE.CONDITION);
+
+    await expectFocusOnRecord("conditions");
+  });
+
+  it("keeps focus on Show more when the last page cannot be read, and moves it to the first record added once Show more reads it", async () => {
+    const user = userEvent.setup();
+    const medplum = new MockClient({ profile: HomerSimpson });
+    await createConditions(medplum, constant.SEARCH_PAGE_SIZE + 1);
+    const { failingNames } = controlSearches(medplum);
+    renderHealthRecords(medplum);
+    await screen.findByTestId("conditions-more");
+    failingNames.add(RESOURCE_TYPE.CONDITION);
+    const showMore = await showMoreConditions(user);
+
+    expect(await screen.findByTestId("health-records-error")).toHaveTextContent(
+      constant.DEFAULT_ERROR_MESSAGE,
+    );
+    expect(showMore).toHaveFocus();
+    failingNames.clear();
+    await user.keyboard("{Enter}");
+
+    await expectFocusOnRecord("conditions");
+    expect(
+      screen.queryByTestId("health-records-error"),
+    ).not.toBeInTheDocument();
+  });
+
+  it(
+    "leaves focus in the search box when a search leaves no Show more",
+    async () => {
+      const user = userEvent.setup();
+      const medplum = new MockClient({ profile: HomerSimpson });
+      await createConditions(medplum, constant.SEARCH_PAGE_SIZE + 1);
+      answerAsServer(medplum);
+      renderHealthRecords(medplum);
+      await screen.findByTestId("conditions-more");
+
+      await searchRecords(user, "101");
+
+      await waitFor(
+        () =>
+          expect(screen.getAllByTestId("conditions-record")).toHaveLength(1),
+        FIRST_PAGE_WAIT,
+      );
+      expect(screen.queryByTestId("conditions-more")).not.toBeInTheDocument();
+      expect(getSearchBox()).toHaveFocus();
+    },
+    EVERY_PAGE_TEST_TIME_LIMIT,
+  );
 });

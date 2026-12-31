@@ -61,6 +61,7 @@ const HealthRecordRow: FC<HealthRecordRowProperties> = ({
     details={
       <HealthRecordRowDetails record={record} testIdentifier={testIdentifier} />
     }
+    recordIdentifier={record.identifier}
     source={record.source}
     status={record.status}
     testIdentifier={testIdentifier}

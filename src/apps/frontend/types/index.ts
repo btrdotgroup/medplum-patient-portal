@@ -113,7 +113,6 @@ import type {
   RecordListTabText,
   RecordSearch,
   RecordSummary,
-  RetryableRequest,
 } from "./record-list-tab";
 import {
   ListedRecordSourceNames,
@@ -123,6 +122,7 @@ import {
   type ListRecordSourcesParameters,
   type RecordSource,
 } from "./record-source";
+import type { RetryableRequest } from "./retryable-request";
 import type { SearchPage, SearchPosition } from "./search-page";
 import type { SearchPreview } from "./search-preview";
 import type {

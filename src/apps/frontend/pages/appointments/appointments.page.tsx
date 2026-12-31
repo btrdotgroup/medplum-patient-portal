@@ -3,13 +3,14 @@ import { ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
 import { RecordFilterControls, RecordListTabs } from "../../components";
-import { useRecordOwner } from "../../hooks";
+import { useHeadingFocus, useRecordOwner } from "../../hooks";
 import AppointmentDialog from "./appointment-dialog";
 import AppointmentList from "./appointment-list";
 import AppointmentsTitle from "./appointments-title";
 import useAppointments from "./appointments.hook";
 
 const Appointments: FC = () => {
+  const headingReference = useHeadingFocus();
   const { fullName, recordOwner } = useRecordOwner();
   const {
     activeTabKey,
@@ -32,12 +33,13 @@ const Appointments: FC = () => {
       >
         {recordOwner}
       </ParagraphSmall>
-      <AppointmentsTitle />
+      <AppointmentsTitle headingReference={headingReference} />
       <RecordListTabs
         activeTabKey={activeTabKey}
         errorLabel="Appointments error"
         errorTestIdentifier="appointments-error"
         filterControls={<RecordFilterControls {...recordFilterChoices} />}
+        headingReference={headingReference}
         onTabChange={openTab}
         otherRequests={[recordSourceRequest]}
         tabs={tabs}

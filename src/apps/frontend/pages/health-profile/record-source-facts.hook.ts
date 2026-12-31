@@ -49,9 +49,13 @@ const useAboutStatus = (): string => {
     describeSectionStatus({
       hasOtherRows: true,
       rows: rows.map(
-        ({ answer: { hasFailed, isLoading, isRequesting }, title }) => ({
+        ({
+          answer: { hasFailed, isLoading, isOutdated, isRequesting },
+          title,
+        }) => ({
           hasFailed,
           isAwaitingAnswer: isLoading || isRequesting,
+          isOutdated,
           title,
         }),
       ),
@@ -73,6 +77,7 @@ const useRecordSourceFacts = () => {
   const clinicalSources: Fact = {
     hasFailed: sourceCountAnswer.hasFailed,
     isLoading: sourceCountAnswer.isLoading,
+    isOutdated: sourceCountAnswer.isOutdated,
     value: describeCount(
       sourceCountAnswer.sourceCount,
       CLINICAL_SOURCE_COUNT_WORDS,
@@ -81,6 +86,7 @@ const useRecordSourceFacts = () => {
   const recordFreshness: Fact = {
     hasFailed: lastReceivedAnswer.hasFailed,
     isLoading: lastReceivedAnswer.isLoading,
+    isOutdated: lastReceivedAnswer.isOutdated,
     value: describeRecordFreshness(lastReceivedAnswer.lastReceived),
   };
 

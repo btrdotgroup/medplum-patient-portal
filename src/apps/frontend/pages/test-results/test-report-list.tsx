@@ -10,7 +10,10 @@ import {
 } from "baseui/typography";
 import type { FC } from "react";
 
-import { RecordListTabContent } from "../../components";
+import {
+  buildRecordTitleProperties,
+  RecordListTabContent,
+} from "../../components";
 import type { RecordListTab } from "../../types";
 import { joinDetails, omitRepeatedDetail } from "../../utilities";
 import type {
@@ -144,6 +147,7 @@ const TestReportHeader: FC<TestReportCardProperties> = ({
     >
       <Block display="grid" gridGap="scale300">
         <HeadingSmall
+          {...buildRecordTitleProperties(report.identifier)}
           as="h2"
           margin="0"
           data-testid={`${testIdentifier}-title`}

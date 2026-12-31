@@ -1,13 +1,13 @@
-import { Banner, KIND } from "baseui/banner";
-import { Block } from "baseui/block";
 import { Tab, Tabs } from "baseui/tabs-motion";
-import type { Key, ReactNode } from "react";
+import type { Key, ReactNode, RefObject } from "react";
 
+import { useRetryNotice } from "../../hooks";
 import type {
   RecordListTab,
   RecordSummary,
   RetryableRequest,
 } from "../../types";
+import RetryNotice from "../retry-notice/retry-notice";
 
 interface RecordListTabsProperties<Summary extends RecordSummary> {
   activeTabKey: Key;
@@ -15,6 +15,7 @@ interface RecordListTabsProperties<Summary extends RecordSummary> {
   errorLabel: string;
   errorTestIdentifier: string;
   filterControls: ReactNode;
+  headingReference: RefObject<HTMLHeadingElement>;
   onTabChange: (tabKey: Key) => void;
   otherRequests: RetryableRequest[];
   tabs: RecordListTab<Summary>[];
@@ -26,35 +27,24 @@ const RecordListTabs = <Summary extends RecordSummary>({
   errorLabel,
   errorTestIdentifier,
   filterControls,
+  headingReference,
   onTabChange,
   otherRequests,
   tabs,
 }: RecordListTabsProperties<Summary>) => {
-  const failedRequests = [...tabs, ...otherRequests].filter(
-    ({ error }) => error !== null,
-  );
-  const retryFailedRequests = async () => {
-    await Promise.all(failedRequests.map(({ retry }) => retry()));
-  };
+  const retryNotice = useRetryNotice({
+    focusTargetReference: headingReference,
+    requests: [...tabs, ...otherRequests],
+  });
 
   return (
     <>
-      {failedRequests.length > 0 ? (
-        <Block role="alert" data-testid={errorTestIdentifier}>
-          <Banner
-            kind={KIND.negative}
-            action={{ label: "Try again", onClick: retryFailedRequests }}
-            overrides={{
-              Root: { props: { "aria-label": errorLabel } },
-              TrailingButtonContainer: {
-                props: { "data-testid": `${errorTestIdentifier}-retry` },
-              },
-            }}
-          >
-            {failedRequests[0].error?.message}
-          </Banner>
-        </Block>
-      ) : null}
+      <RetryNotice
+        {...retryNotice}
+        label={errorLabel}
+        retryTestIdentifier={`${errorTestIdentifier}-retry`}
+        testIdentifier={errorTestIdentifier}
+      />
       <Tabs
         activeKey={activeTabKey}
         onChange={({ activeKey }) => onTabChange(activeKey)}

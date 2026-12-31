@@ -3,6 +3,8 @@ import { Tag, KIND as TAG_KIND } from "baseui/tag";
 import { HeadingSmall, LabelMedium, ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
+import { buildRecordTitleProperties } from "../record-list-tab/record-title";
+
 interface RecordCardTag {
   kind?: (typeof TAG_KIND)[keyof typeof TAG_KIND];
   label: string;
@@ -13,6 +15,7 @@ interface RecordCardHeaderProperties {
   byline: string;
   headingLevel?: "h2" | "h3";
   isCompact?: boolean;
+  recordIdentifier?: string;
   tags: RecordCardTag[];
   testIdentifier: string;
   title: string;
@@ -22,6 +25,7 @@ const RecordCardHeader: FC<RecordCardHeaderProperties> = ({
   byline,
   headingLevel = "h2",
   isCompact = false,
+  recordIdentifier,
   tags,
   testIdentifier,
   title,
@@ -36,6 +40,7 @@ const RecordCardHeader: FC<RecordCardHeaderProperties> = ({
     <Block display="grid" gridGap={isCompact ? "scale100" : "scale300"}>
       {isCompact ? (
         <LabelMedium
+          {...buildRecordTitleProperties(recordIdentifier)}
           as={headingLevel}
           margin="0"
           data-testid={`${testIdentifier}-title`}
@@ -44,6 +49,7 @@ const RecordCardHeader: FC<RecordCardHeaderProperties> = ({
         </LabelMedium>
       ) : (
         <HeadingSmall
+          {...buildRecordTitleProperties(recordIdentifier)}
           as={headingLevel}
           margin="0"
           data-testid={`${testIdentifier}-title`}

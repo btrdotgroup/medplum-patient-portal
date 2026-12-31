@@ -10,6 +10,7 @@ interface RecordRowProperties extends PropsWithChildren {
   author: string;
   date: string;
   details?: ReactNode;
+  recordIdentifier?: string;
   source: string;
   status: string;
   testIdentifier: string;
@@ -21,6 +22,7 @@ const RecordRow: FC<RecordRowProperties> = ({
   children,
   date,
   details,
+  recordIdentifier,
   source,
   status,
   testIdentifier,
@@ -32,6 +34,7 @@ const RecordRow: FC<RecordRowProperties> = ({
   return (
     <Block as="li" display="block" data-testid={testIdentifier}>
       <DetailRow
+        recordIdentifier={recordIdentifier}
         title={title}
         details={
           <>

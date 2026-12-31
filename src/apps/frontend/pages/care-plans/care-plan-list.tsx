@@ -135,6 +135,7 @@ const CarePlanCard: FC<CarePlanCardProperties> = ({
             testIdentifier: `${testIdentifier}-status`,
           },
         ]}
+        recordIdentifier={carePlan.identifier}
         testIdentifier={testIdentifier}
         title={carePlan.title}
       />

@@ -1,22 +1,19 @@
 import { Block } from "baseui/block";
-import { HeadingMedium, ParagraphSmall } from "baseui/typography";
 import type { FC } from "react";
 
 import { RecordFilterControls, RecordListTabs } from "../../components";
 import { ALL_HEALTH_RECORDS_TAB } from "../../constants/routes";
-import { useHeadingFocus, usePageTitle, useRecordOwner } from "../../hooks";
+import { useHeadingFocus, useRecordOwner } from "../../hooks";
 import HealthRecordDialog from "./health-record-dialog";
 import HealthRecordList from "./health-record-list";
+import HealthRecordsTitle from "./health-records-title";
 import useHealthRecords from "./health-records.hook";
 import UnreadKindsNotice from "./unread-kinds-notice";
 import useViewedRecord from "./viewed-record.hook";
 
-const TITLE = "Health records";
-
 const HealthRecords: FC = () => {
   const headingReference = useHeadingFocus();
-  usePageTitle(TITLE);
-  const { fullName, possessivePronoun, recordOwner } = useRecordOwner();
+  const { fullName } = useRecordOwner();
   const {
     activeTabKey,
     openTab,
@@ -32,37 +29,13 @@ const HealthRecords: FC = () => {
 
   return (
     <Block data-testid="health-records">
-      <ParagraphSmall
-        marginTop="0"
-        marginBottom="scale800"
-        color="contentSecondary"
-        data-testid="health-records-record-owner"
-      >
-        {recordOwner}
-      </ParagraphSmall>
-      <HeadingMedium
-        ref={headingReference}
-        tabIndex={-1}
-        as="h1"
-        marginTop="0"
-        marginBottom="scale300"
-        data-testid="health-records-title"
-      >
-        {TITLE}
-      </HeadingMedium>
-      <ParagraphSmall
-        marginTop="0"
-        marginBottom="scale900"
-        color="contentSecondary"
-        data-testid="health-records-description"
-      >
-        Browse {possessivePronoun} available history by type.
-      </ParagraphSmall>
+      <HealthRecordsTitle headingReference={headingReference} />
       <RecordListTabs
         activeTabKey={activeTabKey}
         errorLabel="Health records error"
         errorTestIdentifier="health-records-error"
         filterControls={<RecordFilterControls {...recordFilterChoices} />}
+        headingReference={headingReference}
         onTabChange={openTab}
         otherRequests={[recordSourceRequest]}
         tabs={tabs}

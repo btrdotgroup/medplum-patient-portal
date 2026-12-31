@@ -48,6 +48,7 @@ import { AuthenticationProvider } from "../../providers";
 import { ApplicationRoutes } from "../../routes";
 import { routeObjects } from "../../routes/route-objects";
 import { KEY_CODE } from "../../test-key-code";
+import { controlAnswers } from "../../test-load-status";
 import {
   assertValidResource,
   createAppointment,
@@ -60,6 +61,13 @@ import {
   readSearchRequest,
 } from "../../test-medplum";
 import { TestProviders } from "../../test-providers";
+import {
+  controlSearches,
+  expectFocusLeftWhereMoved,
+  expectNoticeThroughRetries,
+  failBehindNotice,
+  WAYS_TO_MOVE_ON,
+} from "../../test-retry-notice";
 import { showDatesInChicago, showDatesInTimeZone } from "../../test-time-zone";
 
 type User = ReturnType<typeof userEvent.setup>;
@@ -1797,4 +1805,128 @@ describe("People & access", () => {
       );
     });
   });
+});
+
+describe("People & access, trying again", () => {
+  const LIST_CASES = [
+    ["the records the account can open", RESOURCE_TYPE.PATIENT],
+    ["the family care requests", RESOURCE_TYPE.CONSENT],
+  ] as const;
+
+  const failListBehindNotice = (medplum: MockClient, failingName: string) =>
+    failBehindNotice({
+      answers: controlSearches(medplum),
+      errorTestIdentifier: "family-members-error",
+      failingName,
+      focusTargetTestIdentifier: "family-members-heading",
+      message: "Could not load the records this account can open.",
+      retryTestIdentifier: "family-members-retry",
+    });
+
+  const failAccessToRobertBehindNotice = async (medplum: MockClient) => {
+    await createApproval(medplum, robert);
+    const answers = controlAnswers<string>();
+    interceptSearches(medplum, (search, resourceType, query) =>
+      answers.answer(resourceType, async () =>
+        resourceType === RESOURCE_TYPE.PATIENT
+          ? answerPage(
+              medplum,
+              RESOURCE_TYPE.PATIENT,
+              query,
+              [accountPatient, robert],
+              100,
+            )
+          : search(),
+      ),
+    );
+    const retryNotice = failBehindNotice({
+      answers,
+      errorTestIdentifier: "limited-access-notice",
+      failingName: RESOURCE_TYPE.CONSENT,
+      focusTargetTestIdentifier: "limited-access-notice-region",
+      hasLoadingButton: true,
+      message:
+        "Could not load what your access to Robert Synthetic's record covers.",
+      retryTestIdentifier: "limited-access-notice-retry",
+    });
+    renderRoutes(medplum, routes.HOME);
+    await retryNotice.user.click(await screen.findByTestId("patient-switcher"));
+    await retryNotice.user.click(
+      await screen.findByTestId(`patient-option-${robert.id}`),
+    );
+    return retryNotice;
+  };
+
+  const listAccessSearches = (medplum: MockClient) =>
+    vi
+      .mocked(medplum.search)
+      .mock.calls.map(([resourceType]) => resourceType)
+      .filter((resourceType) =>
+        LIST_CASES.some(([, listed]) => listed === resourceType),
+      );
+
+  it.each(LIST_CASES)(
+    "asks again for %s alone when nothing else failed",
+    async (_, failingName) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const { answers, user } = failListBehindNotice(medplum, failingName);
+      renderRoutes(medplum);
+      const retry = await screen.findByTestId("family-members-retry");
+      answers.failingNames.clear();
+      vi.mocked(medplum.search).mockClear();
+
+      await user.click(within(retry).getByRole("button"));
+
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId("family-members-error"),
+        ).not.toBeInTheDocument(),
+      );
+      expect(new Set(listAccessSearches(medplum))).toEqual(
+        new Set([failingName]),
+      );
+    },
+  );
+
+  it.each(LIST_CASES)(
+    "keeps the error and focus on Try again while it asks again for %s, says each time that it failed again, and moves focus to the heading once they arrive",
+    async (_, failingName) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const retryNotice = failListBehindNotice(medplum, failingName);
+      renderRoutes(medplum);
+
+      await expectNoticeThroughRetries(retryNotice);
+    },
+  );
+
+  it.each(WAYS_TO_MOVE_ON)(
+    "leaves focus on %s, where the account moved it while Try again asked again",
+    async (_, moveOn) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const retryNotice = failListBehindNotice(medplum, RESOURCE_TYPE.CONSENT);
+      renderRoutes(medplum);
+
+      await expectFocusLeftWhereMoved(retryNotice, moveOn);
+    },
+  );
+
+  it("says each time that what the access to a family member's record covers failed to load again, then moves focus to where the notice was", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+
+    await expectNoticeThroughRetries(
+      await failAccessToRobertBehindNotice(medplum),
+    );
+  });
+
+  it.each(WAYS_TO_MOVE_ON)(
+    "leaves focus on %s, where the account moved it while Try again asked again what the access covers",
+    async (_, moveOn) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+
+      await expectFocusLeftWhereMoved(
+        await failAccessToRobertBehindNotice(medplum),
+        moveOn,
+      );
+    },
+  );
 });

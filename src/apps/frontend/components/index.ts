@@ -14,7 +14,10 @@ import RecordDetail from "./record-detail/record-detail";
 import RecordFilterControls from "./record-filter/record-filter-controls";
 import RecordListTabContent from "./record-list-tab/record-list-tab-content";
 import RecordListTabs from "./record-list-tab/record-list-tabs";
+import { buildRecordTitleProperties } from "./record-list-tab/record-title";
 import RecordRow from "./record-row/record-row";
+import RetryNotice from "./retry-notice/retry-notice";
+import RetryStatus from "./retry-status/retry-status";
 import RouterLink from "./router-link/router-link";
 import SignOutWarning from "./sign-out-warning/sign-out-warning";
 
@@ -23,6 +26,7 @@ export {
   ApplicationShell,
   AuthenticationPageLayout,
   BrandMark,
+  buildRecordTitleProperties,
   createPasswordOverrides,
   DetailRow,
   ErrorMessage,
@@ -36,6 +40,8 @@ export {
   RecordListTabContent,
   RecordListTabs,
   RecordRow,
+  RetryNotice,
+  RetryStatus,
   RouterLink,
   SignOutWarning,
 };

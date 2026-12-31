@@ -1,6 +1,6 @@
 import type { WithId } from "@medplum/core";
 import type { Consent, Patient } from "@medplum/fhirtypes";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { useFamilyCareContext, usePatientContext } from "../../contexts";
 import { useFocusAfterRetry, useReader, useRecordOwner } from "../../hooks";
@@ -67,10 +67,12 @@ const useLimitedAccessNotice = () => {
     }
   }, [isAccountRecord, listConsents]);
 
-  const { focusTargetReference, hasRetried, isRetrying, retryWithFocus } =
-    useFocusAfterRetry<HTMLDivElement>(() =>
-      Promise.allSettled([listConsents()]),
-    );
+  const noticeReference = useRef<HTMLDivElement>(null);
+  const { hasRetried, isRetrying, retryWithFocus } = useFocusAfterRetry({
+    focusTargetReference: noticeReference,
+    hasFailed: error !== null,
+    retry: () => Promise.allSettled([listConsents()]),
+  });
   const recordName = fullName ? `${fullName}'s record` : "this record";
 
   const noticeState = isAccountRecord
@@ -90,7 +92,7 @@ const useLimitedAccessNotice = () => {
       hasRetried && isAccessLoaded
         ? `Loaded your access to ${recordName}: full access.`
         : "",
-    noticeReference: focusTargetReference,
+    noticeReference,
     retryConsentList: retryWithFocus,
   };
 };

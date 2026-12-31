@@ -1,7 +1,8 @@
 import type { Appointment } from "@medplum/fhirtypes";
 import { useState } from "react";
 
-import { useBookingContext } from "../../contexts";
+import { useAppointmentContext, useBookingContext } from "../../contexts";
+import { useRecordOwner } from "../../hooks";
 import {
   AsynchronousOperationError,
   type BookedAppointmentSearch,
@@ -142,6 +143,8 @@ const useBookingSubmission = (
   loadOpenTimes: () => Promise<Nullable<OpenTimes>>,
 ) => {
   const { bookAppointment, findBookedAppointment } = useBookingContext();
+  const { getNextAppointment } = useAppointmentContext();
+  const { patientReference } = useRecordOwner();
   const { showOutcome, ...outcome } = useBookingOutcome(onTaken);
   const [isBooking, setIsBooking] = useState(false);
 
@@ -157,13 +160,15 @@ const useBookingSubmission = (
     setIsBooking(true);
     outcome.clearBookingError();
     try {
-      showOutcome(
-        await submitBooking(search, visit, {
-          bookAppointment,
-          findBookedAppointment,
-          loadOpenTimes,
-        }),
-      );
+      const bookingOutcome = await submitBooking(search, visit, {
+        bookAppointment,
+        findBookedAppointment,
+        loadOpenTimes,
+      });
+      showOutcome(bookingOutcome);
+      if (bookingOutcome.bookedAppointment) {
+        void Promise.allSettled([getNextAppointment(patientReference)]);
+      }
     } finally {
       setIsBooking(false);
     }

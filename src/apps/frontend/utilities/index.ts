@@ -40,6 +40,7 @@ import {
   isTimeUnit,
   nameTimeUnit,
 } from "./quantity-text";
+import { describeReadFailure } from "./read-failure";
 import { isSameRecordFilter } from "./record-filter";
 import { addRecordIdentifier, readRecordIdentifier } from "./record-state";
 import { nameRecordReference, nameReference } from "./reference-name";
@@ -67,6 +68,7 @@ export {
   describeLoadStatus,
   describeMinutes,
   describeOtherRefusals,
+  describeReadFailure,
   describeTiming,
   fillUnitFromCode,
   findAccessConsent,

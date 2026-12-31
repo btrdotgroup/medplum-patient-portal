@@ -12,6 +12,7 @@ import type { Nullable } from "../../types";
 interface ConnectedRecordsProperties {
   hasFailed: boolean;
   isLoading: boolean;
+  isOutdated: boolean;
   lastReceived: Nullable<string>;
 }
 
@@ -27,6 +28,7 @@ const describeLastReceived = (lastReceived: Nullable<string>): string => {
 const ConnectedRecords: FC<ConnectedRecordsProperties> = ({
   hasFailed,
   isLoading,
+  isOutdated,
   lastReceived,
 }) => (
   <Block
@@ -52,6 +54,7 @@ const ConnectedRecords: FC<ConnectedRecordsProperties> = ({
     <FactValue
       hasFailed={hasFailed}
       isLoading={isLoading}
+      isOutdated={isOutdated}
       testIdentifier="last-received"
     >
       <ParagraphSmall margin="0" color="contentSecondary">

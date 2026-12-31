@@ -32,6 +32,7 @@ const CareTeamMemberCard: FC<CareTeamMemberCardProperties> = ({
         byline={joinDetails(member.clinic, member.roles.join(ROLE_SEPARATOR))}
         isCompact
         tags={[]}
+        recordIdentifier={member.identifier}
         testIdentifier={testIdentifier}
         title={member.name}
       />

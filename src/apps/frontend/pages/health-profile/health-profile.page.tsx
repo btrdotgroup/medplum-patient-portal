@@ -1,15 +1,17 @@
 import { Block } from "baseui/block";
 import type { FC } from "react";
 
+import { RetryNotice } from "../../components";
+import { useHeadingFocus } from "../../hooks";
 import AboutYou from "./about-you";
 import AtAGlance from "./at-a-glance";
 import HealthHistory from "./health-history";
-import HealthProfileError from "./health-profile-error";
 import HealthProfileHeader from "./health-profile-header";
 import useHealthProfile from "./health-profile.hook";
 import SummaryMeaning from "./summary-meaning";
 
 const HealthProfile: FC = () => {
+  const headingReference = useHeadingFocus();
   const {
     aboutStatus,
     activeAllergies,
@@ -17,20 +19,19 @@ const HealthProfile: FC = () => {
     activePrescriptions,
     atAGlanceStatus,
     clinicalSources,
-    healthProfileErrorMessage,
     recordFreshness,
-    retryFailedRequests,
-  } = useHealthProfile();
+    retryNotice,
+  } = useHealthProfile(headingReference);
 
   return (
     <Block data-testid="health-profile">
-      <HealthProfileHeader />
-      {healthProfileErrorMessage ? (
-        <HealthProfileError
-          message={healthProfileErrorMessage}
-          onRetry={retryFailedRequests}
-        />
-      ) : null}
+      <HealthProfileHeader headingReference={headingReference} />
+      <RetryNotice
+        {...retryNotice}
+        label="Health profile error"
+        retryTestIdentifier="health-profile-retry"
+        testIdentifier="health-profile-error"
+      />
       <Block
         display="grid"
         gridTemplateColumns={["1fr", "1fr", "1fr", "1fr 1.1fr"]}

@@ -47,6 +47,7 @@ import {
   PatientProvider,
   RecordSourceProvider,
 } from "../../providers";
+import { expectFocusOnRecord } from "../../test-added-record-focus";
 import {
   addListedOrganizations,
   codeFrom,
@@ -77,6 +78,13 @@ import {
   listFilterValues,
   searchRecords,
 } from "../../test-record-filter";
+import {
+  controlSearches,
+  expectFocusLeftWhereMoved,
+  expectNoticeThroughRetries,
+  failBehindNotice,
+  WAYS_TO_MOVE_ON,
+} from "../../test-retry-notice";
 import { showDatesInChicago } from "../../test-time-zone";
 import { EVERY_PAGE_TEST_TIME_LIMIT } from "../../test-timeouts";
 import TestResults from "./test-results.page";
@@ -1343,6 +1351,7 @@ describe("Test results", () => {
     expect(screen.getByTestId(`${LABORATORY_RESULTS}-status`).textContent).toBe(
       `${reportCount} records shown`,
     );
+    await expectFocusOnRecord(LABORATORY_RESULTS);
   });
 
   it("shows a full page of reports with ten results each", async () => {
@@ -2014,4 +2023,58 @@ describe("Test results, narrowed to a source or a search", () => {
       ),
     ).toBeInTheDocument();
   }, 15000);
+});
+
+describe("Test results, trying again", () => {
+  const failListBehindNotice = (medplum: MockClient, failingName: string) =>
+    failBehindNotice({
+      answers: controlSearches(medplum),
+      errorTestIdentifier: "test-results-error",
+      failingName,
+      focusTargetTestIdentifier: "test-results-title",
+      retryTestIdentifier: "test-results-error-retry",
+    });
+
+  it.each([
+    [LABORATORY_RESULTS, RESOURCE_TYPE.DIAGNOSTIC_REPORT],
+    [IMAGING, RESOURCE_TYPE.DIAGNOSTIC_REPORT],
+    [OTHER_REPORTS, RESOURCE_TYPE.DIAGNOSTIC_REPORT],
+  ])(
+    "keeps the error and focus on Try again while it asks again for what %s could not read, says each time that it failed again, and moves focus to the heading once it answers",
+    async (tabKey, failingResourceType) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const retryNotice = failListBehindNotice(medplum, failingResourceType);
+      renderTestResults(medplum, `${routes.TEST_RESULTS}?tab=${tabKey}`);
+
+      await expectNoticeThroughRetries(retryNotice);
+    },
+  );
+
+  it("moves focus to the heading once the sources it asked again for arrive", async () => {
+    const medplum = new MockClient({ profile: HomerSimpson });
+    const retryNotice = failListBehindNotice(medplum, RESOURCE_TYPE.LIST);
+    renderTestResults(
+      medplum,
+      `${routes.TEST_RESULTS}?tab=${LABORATORY_RESULTS}`,
+    );
+
+    await expectNoticeThroughRetries(retryNotice);
+  });
+
+  it.each(WAYS_TO_MOVE_ON)(
+    "leaves focus on %s, where the patient moved it while Try again asked again",
+    async (_, moveOn) => {
+      const medplum = new MockClient({ profile: HomerSimpson });
+      const retryNotice = failListBehindNotice(
+        medplum,
+        RESOURCE_TYPE.DIAGNOSTIC_REPORT,
+      );
+      renderTestResults(
+        medplum,
+        `${routes.TEST_RESULTS}?tab=${LABORATORY_RESULTS}`,
+      );
+
+      await expectFocusLeftWhereMoved(retryNotice, moveOn);
+    },
+  );
 });

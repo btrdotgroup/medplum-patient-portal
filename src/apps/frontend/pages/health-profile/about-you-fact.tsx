@@ -11,7 +11,7 @@ interface AboutYouFactProperties {
 }
 
 const AboutYouFact: FC<AboutYouFactProperties> = ({
-  fact: { hasFailed, isLoading, value },
+  fact: { value, ...factState },
   label,
   testIdentifier,
 }) => (
@@ -19,12 +19,7 @@ const AboutYouFact: FC<AboutYouFactProperties> = ({
     <ParagraphSmall as="dt" margin="0" color="contentSecondary">
       {label}
     </ParagraphSmall>
-    <FactValue
-      as="dd"
-      hasFailed={hasFailed}
-      isLoading={isLoading}
-      testIdentifier={testIdentifier}
-    >
+    <FactValue {...factState} as="dd" testIdentifier={testIdentifier}>
       <ParagraphSmall margin="0">{value}</ParagraphSmall>
     </FactValue>
   </>

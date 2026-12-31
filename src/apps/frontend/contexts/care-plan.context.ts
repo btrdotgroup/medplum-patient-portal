@@ -47,6 +47,7 @@ export const useCarePlanContext = () => {
       carePlanPreview: carePlanPreviewReader.result,
       carePlanPreviewError: carePlanPreviewReader.error,
       countActiveCarePlans,
+      hasActiveCarePlanCountAnswer: activeCarePlanCountReader.hasAnswer,
       hasCarePlanPreviewAnswer: carePlanPreviewReader.hasAnswer,
       isActiveCarePlanCountLoading: activeCarePlanCountReader.isLoading,
       isActiveCarePlanCountRequesting: activeCarePlanCountReader.isRequesting,
@@ -55,6 +56,7 @@ export const useCarePlanContext = () => {
     }),
     [
       activeCarePlanCountReader.error,
+      activeCarePlanCountReader.hasAnswer,
       activeCarePlanCountReader.isLoading,
       activeCarePlanCountReader.isRequesting,
       activeCarePlanCountReader.result,

@@ -1,19 +1,24 @@
 import { Block } from "baseui/block";
 import { Button, SIZE } from "baseui/button";
 import { HeadingMedium, ParagraphSmall } from "baseui/typography";
-import type { FC } from "react";
+import type { FC, Ref } from "react";
 
 import { RouterLink } from "../../components";
 import routes from "../../constants/routes";
 import { useBookingAccessContext } from "../../contexts";
-import { useHeadingFocus, usePageTitle, useRecordOwner } from "../../hooks";
+import { usePageTitle, useRecordOwner } from "../../hooks";
+
+interface AppointmentsTitleProperties {
+  headingReference: Ref<HTMLHeadingElement>;
+}
 
 const TITLE = "Appointments";
 
-const AppointmentsTitle: FC = () => {
+const AppointmentsTitle: FC<AppointmentsTitleProperties> = ({
+  headingReference,
+}) => {
   const { isAccountRecord } = useRecordOwner();
   const { isBookingAllowed } = useBookingAccessContext();
-  const headingReference = useHeadingFocus();
   usePageTitle(TITLE);
 
   return (

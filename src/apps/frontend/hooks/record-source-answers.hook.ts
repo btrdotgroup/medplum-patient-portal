@@ -1,4 +1,5 @@
 import { useRecordSourceContext } from "../contexts";
+import { describeReadFailure } from "../utilities";
 
 const useRecordSourceAnswers = () => {
   const {
@@ -16,13 +17,19 @@ const useRecordSourceAnswers = () => {
 
   return {
     lastReceivedAnswer: {
-      hasFailed: lastReceivedError !== null && !hasLastReceivedAnswer,
+      ...describeReadFailure({
+        error: lastReceivedError,
+        hasAnswer: hasLastReceivedAnswer,
+      }),
       isLoading: isLastReceivedLoading,
       isRequesting: isLastReceivedRequesting,
       lastReceived,
     },
     sourceCountAnswer: {
-      hasFailed: recordSourceNamesError !== null && !hasRecordSourceNamesAnswer,
+      ...describeReadFailure({
+        error: recordSourceNamesError,
+        hasAnswer: hasRecordSourceNamesAnswer,
+      }),
       isLoading: isRecordSourceNamesLoading,
       isRequesting: isRecordSourceNamesRequesting,
       sourceCount: recordSourceNames?.sourceCount ?? null,

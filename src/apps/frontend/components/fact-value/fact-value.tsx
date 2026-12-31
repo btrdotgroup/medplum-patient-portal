@@ -1,5 +1,5 @@
 import { Block, type BlockProps } from "baseui/block";
-import { ParagraphSmall } from "baseui/typography";
+import { ParagraphSmall, ParagraphXSmall } from "baseui/typography";
 import type { FC, PropsWithChildren } from "react";
 
 import type { Fact } from "../../types";
@@ -14,6 +14,7 @@ const FactValue: FC<FactValueProperties> = ({
   children,
   hasFailed,
   isLoading,
+  isOutdated,
   testIdentifier,
 }) => {
   if (isLoading) {
@@ -43,6 +44,16 @@ const FactValue: FC<FactValueProperties> = ({
   return (
     <Block as={as} margin="0" data-testid={testIdentifier}>
       {children}
+      {isOutdated ? (
+        <ParagraphXSmall
+          marginTop="scale100"
+          marginBottom="0"
+          color="contentSecondary"
+          data-testid={`${testIdentifier}-outdated`}
+        >
+          Could not update
+        </ParagraphXSmall>
+      ) : null}
     </Block>
   );
 };
